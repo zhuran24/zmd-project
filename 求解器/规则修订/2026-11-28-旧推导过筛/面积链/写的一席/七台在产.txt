@@ -1,0 +1,1 @@
+(39, 35, 31, 35) 24 任意 placements 578 INFEASIBLE branches 2026 wall 0.121

@@ -1,0 +1,12 @@
+('wall', 0, 'count', 13) INFEASIBLE 0.116
+('wall', 0, 'weight', 29) INFEASIBLE 0.119
+('corner', 0, 'count', 8) INFEASIBLE 0.071
+('side', 0, 'count', 13) INFEASIBLE 0.138
+('side', 1, 'count', 14) INFEASIBLE 0.15
+('side', 2, 'count', 14) INFEASIBLE 0.161
+('side', 3, 'count', 17) INFEASIBLE 0.174
+('general', 0, 'weight', 54) INFEASIBLE 2.908
+('side', 5, 'count', 19) INFEASIBLE 0.221
+('side', 4, 'count', 18) INFEASIBLE 2.276
+('side', 6, 'count', 22) INFEASIBLE 0.23
+('general', 0, 'count', 23) INFEASIBLE 4.349

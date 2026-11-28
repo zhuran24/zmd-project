@@ -1,0 +1,92 @@
+{
+ "下限无箱|10": {
+  "hash": "129555ac5d881054cf474c7c795bca66303fa66bd14db95b9444d5fa9ac97f6a",
+  "lb": 26,
+  "status": "OPTIMAL",
+  "best": 26
+ },
+ "下限无箱|11": {
+  "hash": "86131535117723db514d9543325bedc180b8d99559f4aa93b10b091d78518b54",
+  "lb": 24,
+  "status": "OPTIMAL",
+  "best": 24
+ },
+ "下限无箱|12": {
+  "hash": "cff30503ae1572d0e634542905adbfbea818dd1a6d8f6188bc03149607715bc4",
+  "lb": 23,
+  "status": "OPTIMAL",
+  "best": 23
+ },
+ "塑形七台在产|10": {
+  "hash": "129555ac5d881054cf474c7c795bca66303fa66bd14db95b9444d5fa9ac97f6a",
+  "lb": 26,
+  "status": "OPTIMAL",
+  "best": 26
+ },
+ "塑形七台在产|11": {
+  "hash": "86131535117723db514d9543325bedc180b8d99559f4aa93b10b091d78518b54",
+  "lb": 24,
+  "status": "OPTIMAL",
+  "best": 24
+ },
+ "塑形七台在产|12": {
+  "hash": "cff30503ae1572d0e634542905adbfbea818dd1a6d8f6188bc03149607715bc4",
+  "lb": 23,
+  "status": "OPTIMAL",
+  "best": 23
+ },
+ "一块自由小块|10": {
+  "hash": "7a8d168271a61916a4c74aa14a62e6a54928ef8a7c791bd86abad566a8d8df33",
+  "lb": 23,
+  "status": "OPTIMAL",
+  "best": 23
+ },
+ "一块自由小块|11": {
+  "hash": "0cb51eb405c833f90bbdb318795c45003bc54df4fe089cc325c05520da9082fd",
+  "lb": 21,
+  "status": "OPTIMAL",
+  "best": 21
+ },
+ "一块自由小块|12": {
+  "hash": "206eb2f6c561185d661f487c94727a3fffed42b50e3d93d691cde8250e671710",
+  "lb": 21,
+  "status": "OPTIMAL",
+  "best": 21
+ },
+ "箱加小机|10": {
+  "hash": "6e30f23cd19b0c25fe57fc9eed8a54e2d1e88679d5d237a38095a4ed048c5b58",
+  "lb": 22,
+  "status": "OPTIMAL",
+  "best": 22
+ },
+ "箱加小机|11": {
+  "hash": "c902a8c8777ffada5ed0b55e23bdae2c0002cfafde68f9a428863a30600fbcb6",
+  "lb": 19,
+  "status": "OPTIMAL",
+  "best": 19
+ },
+ "箱加小机|12": {
+  "hash": "625f2782acb0b8a56d2a5431c1d2bd800ac2580856ad63c0fd94369ab507d170",
+  "lb": 19,
+  "status": "OPTIMAL",
+  "best": 19
+ },
+ "粉碎采种各加一|10": {
+  "hash": "1f7dbc873435a2a82b3fd0ac72b03ee8a7846a521ccff14b4cd6bb02449c76e5",
+  "lb": 21,
+  "status": "OPTIMAL",
+  "best": 21
+ },
+ "粉碎采种各加一|11": {
+  "hash": "3cf762386e3467dbc822957e2aa2a54cb76bf3532937719ac3036bc04bb393be",
+  "lb": 18,
+  "status": "OPTIMAL",
+  "best": 18
+ },
+ "粉碎采种各加一|12": {
+  "hash": "df8b2b7feb92bca6944c1796a718e6e6886c133ec316c9d38e898fdeaf108759",
+  "lb": 18,
+  "status": "OPTIMAL",
+  "best": 18
+ }
+}
