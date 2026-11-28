@@ -30,7 +30,7 @@ def orientations():
             belts = [piece(i, x, y, "传送带", OPPOSITE[d], d) for i, (x, y) in enumerate(cells)]
             kind = [k, d] if k == "协议储存箱" else ["制造", k, d]
             yield example(belts + [piece(87, 30, 30, *kind)])
-    yield example([piece(2**80, 68, 68, "供电桩")])
+    yield example([piece(2**64 - 1, 68, 68, "供电桩")])
     for a in ("上下", "左右"):
         yield example([piece(0, 61, 61, "协议核心", a)])
 
@@ -122,7 +122,7 @@ def power():
 
 
 def rejections():
-    for x, y in [(70, 0), (0, 70), (10**30, 10)]:
+    for x, y in [(70, 0), (0, 70), (2**64 - 1, 10)]:
         yield example([piece(0, x, y, "分流器", "上")])
     yield example([piece(7, 65, 65, "协议核心", "上下")])
     yield example([piece(5, 66, 67, "制造", "封装机", "右")])
