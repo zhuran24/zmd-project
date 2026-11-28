@@ -1,6 +1,8 @@
 //! Static field geometry. The only inputs to the step model are ordinary events,
 //! powered unit ids and outlet numbers.
+mod empty_rect;
 mod geometry;
+pub use empty_rect::EmptyRect;
 pub use geometry::{CorePortOrder, Dir, GridPos, MachineKind, Parallel, Placement, PlacementKind};
 use geometry::{Port, SIDE};
 

@@ -1,0 +1,1189 @@
+/tmp/tmp.gg8rBO9929/pkg/src/probe.rs:
+    1|       |//! 仅作单轨迹探针，不作布局合格证明。调用方给出已调试的正式基地。
+    2|       |//! 每步按耗补给并取走全部指定产物。满仓停收再恢复及离线重排由调用方另行考察。
+    3|       |use crate::{Action, Item, LegalBase, Res, model::ITEMS};
+    4|       |
+    5|       |/// Both lists are kept in item order and contain each item at most once.
+    6|       |#[derive(Clone, Debug, PartialEq, Eq)]
+    7|       |pub struct ProbeSpec {
+    8|       |    replenish: Vec<Item>,
+    9|       |    collect: Vec<Item>,
+   10|       |}
+   11|       |impl ProbeSpec {
+   12|     50|    pub fn new(mut replenish: Vec<Item>, mut collect: Vec<Item>) -> Res<Self> {
+   13|     50|        replenish.sort();
+   14|     50|        replenish.dedup();
+   15|     50|        collect.sort();
+   16|     50|        collect.dedup();
+   17|     64|        if let Some(item) = replenish.iter().find(|x| collect.contains(x)) {
+  ------------------
+  | Unexecuted instantiation: _RNCNvMNtCsdQAFZfC8QrG_12endfield_sim5probeNtB4_9ProbeSpec3new0B6_
+  ------------------
+  | _RNCNvMNtCs8fbHY0CiI3k_12endfield_sim5probeNtB4_9ProbeSpec3new0B6_:
+  |   17|     64|        if let Some(item) = replenish.iter().find(|x| collect.contains(x)) {
+  ------------------
+  |  Branch (17:16): [True: 0, False: 0]
+  ------------------
+  |  Branch (17:16): [True: 2, False: 48]
+  ------------------
+   18|      2|            return Err(format!("{item:?} 同时列入补给与收计"));
+   19|     48|        }
+   20|     48|        Ok(Self { replenish, collect })
+   21|     50|    }
+  ------------------
+  | Unexecuted instantiation: _RNvMNtCsdQAFZfC8QrG_12endfield_sim5probeNtB2_9ProbeSpec3new
+  ------------------
+  | _RNvMNtCs8fbHY0CiI3k_12endfield_sim5probeNtB2_9ProbeSpec3new:
+  |   12|     50|    pub fn new(mut replenish: Vec<Item>, mut collect: Vec<Item>) -> Res<Self> {
+  |   13|     50|        replenish.sort();
+  |   14|     50|        replenish.dedup();
+  |   15|     50|        collect.sort();
+  |   16|     50|        collect.dedup();
+  |   17|     50|        if let Some(item) = replenish.iter().find(|x| collect.contains(x)) {
+  |  ------------------
+  |  |  Branch (17:16): [True: 2, False: 48]
+  |  ------------------
+  |   18|      2|            return Err(format!("{item:?} 同时列入补给与收计"));
+  |   19|     48|        }
+  |   20|     48|        Ok(Self { replenish, collect })
+  |   21|     50|    }
+  ------------------
+   22|       |
+   23|      8|    pub fn problem() -> Self {
+   24|       |        use Item::*;
+   25|      8|        Self::new(vec![源矿, 蓝铁矿], vec![高容谷地电池, 精选荞愈胶囊])
+   26|      8|            .expect("题面原料与产物无交集")
+   27|      8|    }
+  ------------------
+  | Unexecuted instantiation: _RNvMNtCsdQAFZfC8QrG_12endfield_sim5probeNtB2_9ProbeSpec7problem
+  ------------------
+  | _RNvMNtCs8fbHY0CiI3k_12endfield_sim5probeNtB2_9ProbeSpec7problem:
+  |   23|      8|    pub fn problem() -> Self {
+  |   24|       |        use Item::*;
+  |   25|      8|        Self::new(vec![源矿, 蓝铁矿], vec![高容谷地电池, 精选荞愈胶囊])
+  |   26|      8|            .expect("题面原料与产物无交集")
+  |   27|      8|    }
+  ------------------
+   28|       |
+   29|     82|    pub fn replenish(&self) -> &[Item] {
+   30|     82|        &self.replenish
+   31|     82|    }
+  ------------------
+  | Unexecuted instantiation: _RNvMNtCsdQAFZfC8QrG_12endfield_sim5probeNtB2_9ProbeSpec9replenish
+  ------------------
+  | _RNvMNtCs8fbHY0CiI3k_12endfield_sim5probeNtB2_9ProbeSpec9replenish:
+  |   29|     82|    pub fn replenish(&self) -> &[Item] {
+  |   30|     82|        &self.replenish
+  |   31|     82|    }
+  ------------------
+   32|     82|    pub fn collect(&self) -> &[Item] {
+   33|     82|        &self.collect
+   34|     82|    }
+  ------------------
+  | Unexecuted instantiation: _RNvMNtCsdQAFZfC8QrG_12endfield_sim5probeNtB2_9ProbeSpec7collect
+  ------------------
+  | _RNvMNtCs8fbHY0CiI3k_12endfield_sim5probeNtB2_9ProbeSpec7collect:
+  |   32|     82|    pub fn collect(&self) -> &[Item] {
+  |   33|     82|        &self.collect
+  |   34|     82|    }
+  ------------------
+   35|       |}
+   36|       |
+   37|       |/// Does one positive-length period meet both problem delivery rates?
+   38|     20|pub fn meets_problem_target(period_steps: u64, battery: u64, capsule: u64) -> bool {
+   39|     20|    let steps = u128::from(period_steps);
+   40|     20|    steps > 0 && u128::from(battery) * 40 >= 3 * steps && u128::from(capsule) * 160 >= 11 * steps
+  ------------------
+  |  Branch (40:5): [True: 0, False: 0]
+  |  Branch (40:18): [True: 0, False: 0]
+  ------------------
+  |  Branch (40:5): [True: 18, False: 2]
+  |  Branch (40:18): [True: 12, False: 6]
+  ------------------
+   41|     20|}
+  ------------------
+  | Unexecuted instantiation: _RNvNtCsdQAFZfC8QrG_12endfield_sim5probe20meets_problem_target
+  ------------------
+  | _RNvNtCs8fbHY0CiI3k_12endfield_sim5probe20meets_problem_target:
+  |   38|     20|pub fn meets_problem_target(period_steps: u64, battery: u64, capsule: u64) -> bool {
+  |   39|     20|    let steps = u128::from(period_steps);
+  |   40|     20|    steps > 0 && u128::from(battery) * 40 >= 3 * steps && u128::from(capsule) * 160 >= 11 * steps
+  |  ------------------
+  |  |  Branch (40:5): [True: 18, False: 2]
+  |  |  Branch (40:18): [True: 12, False: 6]
+  |  ------------------
+  |   41|     20|}
+  ------------------
+   42|       |
+   43|       |/// 仅作单轨迹探针，不作布局合格证明。交付表按物品枚举顺序列出所有指定产物，包括交付量为零的项。
+   44|       |pub enum ProbeReport {
+   45|       |    /// The first state of the cycle and deliveries over one whole period from it.
+   46|       |    Cycled {
+   47|       |        entry_step: u64,
+   48|       |        period_steps: u64,
+   49|       |        cycle_deliveries: Vec<(Item, u64)>,
+   50|       |        cycle_base: LegalBase,
+   51|       |    },
+   52|       |    /// Brent did not detect a cycle within the search budget. This can reflect
+   53|       |    /// warehouse drift or a short budget (detection can take about 3·(μ + λ) steps).
+   54|       |    Unsettled {
+   55|       |        steps_run: u64,
+   56|       |        total_deliveries: Vec<(Item, u64)>,
+   57|       |        drifting_warehouse_items: Vec<(Item, usize, usize)>,
+   58|       |        end_base: LegalBase,
+   59|       |    },
+   60|       |}
+   61|       |
+   62|       |// These are all the operations a probe can issue. The acceptance replay records
+   63|       |// this same stream, including the separate cursors used to locate the entry.
+   64|       |enum Command {
+   65|       |    Step,
+   66|       |    Store(Item, usize),
+   67|       |    Retrieve(Item, usize),
+   68|       |}
+   69|       |impl Command {
+   70|   143k|    fn execute(self, base: &mut LegalBase) -> Res<()> {
+   71|   143k|        match self {
+   72|       |            Self::Step => {
+   73|   122k|                base.step();
+   74|   122k|                Ok(())
+   75|       |            }
+   76|  17.5k|            Self::Store(x, n) => base.apply(&Action::Store(x, n)),
+   77|  3.32k|            Self::Retrieve(x, n) => base.apply(&Action::Retrieve(x, n)),
+   78|       |        }
+   79|   143k|    }
+  ------------------
+  | Unexecuted instantiation: _RNvMs_NtCsdQAFZfC8QrG_12endfield_sim5probeNtB4_7Command7execute
+  ------------------
+  | _RNvMs_NtCs8fbHY0CiI3k_12endfield_sim5probeNtB4_7Command7execute:
+  |   70|   143k|    fn execute(self, base: &mut LegalBase) -> Res<()> {
+  |   71|   143k|        match self {
+  |   72|       |            Self::Step => {
+  |   73|   122k|                base.step();
+  |   74|   122k|                Ok(())
+  |   75|       |            }
+  |   76|  17.5k|            Self::Store(x, n) => base.apply(&Action::Store(x, n)),
+  |   77|  3.32k|            Self::Retrieve(x, n) => base.apply(&Action::Retrieve(x, n)),
+  |   78|       |        }
+  |   79|   143k|    }
+  ------------------
+   80|       |}
+   81|       |
+   82|       |/// Follow the zero-intervention trajectory starting at an already prepared base.
+   83|       |/// Only Brent's search is limited by `max_steps`. Once found, the cycle is
+   84|       |/// located and measured by replaying from the cleared step-zero state.
+   85|    102|pub fn probe_cycle(base: &LegalBase, spec: &ProbeSpec, max_steps: u64) -> Res<ProbeReport> {
+   86|    102|    run_probe(base, spec, max_steps, Command::execute)
+   87|    102|}
+  ------------------
+  | Unexecuted instantiation: _RNvNtCsdQAFZfC8QrG_12endfield_sim5probe11probe_cycle
+  ------------------
+  | _RNvNtCs8fbHY0CiI3k_12endfield_sim5probe11probe_cycle:
+  |   85|    102|pub fn probe_cycle(base: &LegalBase, spec: &ProbeSpec, max_steps: u64) -> Res<ProbeReport> {
+  |   86|    102|    run_probe(base, spec, max_steps, Command::execute)
+  |   87|    102|}
+  ------------------
+   88|       |
+   89|    182|fn run_probe(
+   90|    182|    base: &LegalBase,
+   91|    182|    spec: &ProbeSpec,
+   92|    182|    max_steps: u64,
+   93|    182|    mut execute: impl FnMut(Command, &mut LegalBase) -> Res<()>,
+   94|    182|) -> Res<ProbeReport> {
+   95|    182|    let outlets: usize = base
+   96|    182|        .0
+   97|    182|        .tables
+   98|    182|        .layout
+   99|    182|        .built
+  100|    182|        .iter()
+  101|  1.14k|        .map(|(_, k)| k.outlets())
+  ------------------
+  | Unexecuted instantiation: _RNCINvNtCsdQAFZfC8QrG_12endfield_sim5probe9run_probeNvMs_B4_NtB4_7Command7executeE0B6_
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvMNtB4_6replayNtBT_5Suite3run0E0B6_:
+  |  101|    294|        .map(|(_, k)| k.outlets())
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvNtNtB4_6replay11probe_audit6record0E0B6_:
+  |  101|    220|        .map(|(_, k)| k.outlets())
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNvMs_B4_NtB4_7Command7executeE0B6_:
+  |  101|    626|        .map(|(_, k)| k.outlets())
+  ------------------
+  102|       |        .sum();
+  103|    182|    let minimum = outlets.max(52);
+  104|    182|    let initial_stock = base.0.state.warehouse;
+  105|    182|    for &x in &spec.replenish {
+  106|    188|        let n = initial_stock[x as usize];
+  107|    188|        if n < minimum {
+  ------------------
+  |  Branch (107:12): [True: 0, False: 0]
+  ------------------
+  |  Branch (107:12): [True: 0, False: 46]
+  ------------------
+  |  Branch (107:12): [True: 0, False: 44]
+  ------------------
+  |  Branch (107:12): [True: 6, False: 92]
+  ------------------
+  108|      6|            return Err(format!("{x:?} 起点库存 {n} 低于 {minimum}"));
+  109|    182|        }
+  110|       |    }
+  111|    176|    let mut start = base.clone();
+  112|    176|    for &x in &spec.collect {
+  113|    160|        let n = initial_stock[x as usize];
+  114|    160|        if n > 0 {
+  ------------------
+  |  Branch (114:12): [True: 0, False: 0]
+  ------------------
+  |  Branch (114:12): [True: 8, False: 40]
+  ------------------
+  |  Branch (114:12): [True: 24, False: 8]
+  ------------------
+  |  Branch (114:12): [True: 32, False: 48]
+  ------------------
+  115|     64|            execute(Command::Retrieve(x, n), &mut start)?;
+  116|     96|        }
+  117|       |    }
+  118|   122k|    let mut advance = |base: &mut LegalBase, mut totals: Option<&mut [(Item, u64)]>| -> Res<()> {
+  119|   122k|        execute(Command::Step, base)?;
+  120|   122k|        for &x in &spec.replenish {
+  121|   187k|            let initial = initial_stock[x as usize];
+  122|   187k|            let current = base.0.state.warehouse[x as usize];
+  123|   187k|            if current < initial {
+  ------------------
+  |  Branch (123:16): [True: 0, False: 0]
+  ------------------
+  |  Branch (123:16): [True: 666, False: 6.99k]
+  ------------------
+  |  Branch (123:16): [True: 8.08k, False: 77.7k]
+  ------------------
+  |  Branch (123:16): [True: 8.75k, False: 84.7k]
+  ------------------
+  124|  17.5k|                execute(Command::Store(x, initial - current), base)?;
+  125|   169k|            }
+  126|       |        }
+  127|   122k|        for (i, &y) in spec.collect.iter().enumerate() {
+  128|   122k|            let n = base.0.state.warehouse[y as usize];
+  129|   122k|            if n > 0 {
+  ------------------
+  |  Branch (129:16): [True: 0, False: 0]
+  ------------------
+  |  Branch (129:16): [True: 236, False: 7.35k]
+  ------------------
+  |  Branch (129:16): [True: 1.39k, False: 52.3k]
+  ------------------
+  |  Branch (129:16): [True: 1.63k, False: 59.6k]
+  ------------------
+  130|  3.26k|                execute(Command::Retrieve(y, n), base)?;
+  131|  3.26k|                if let Some(counts) = totals.as_deref_mut() {
+  ------------------
+  |  Branch (131:24): [True: 0, False: 0]
+  ------------------
+  |  Branch (131:24): [True: 150, False: 86]
+  ------------------
+  |  Branch (131:24): [True: 606, False: 788]
+  ------------------
+  |  Branch (131:24): [True: 756, False: 874]
+  ------------------
+  132|  1.51k|                    let count = &mut counts[i].1;
+  133|  1.51k|                    *count = count
+  134|  1.51k|                        .checked_add(u64::try_from(n).map_err(|e| e.to_string())?)
+  ------------------
+  | Unexecuted instantiation: _RNCNCINvNtCsdQAFZfC8QrG_12endfield_sim5probe9run_probeNvMs_B6_NtB6_7Command7executeEs_00B8_
+  ------------------
+  | Unexecuted instantiation: _RNCNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvMNtB6_6replayNtBV_5Suite3run0Es_00B8_
+  ------------------
+  | Unexecuted instantiation: _RNCNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvNtNtB6_6replay11probe_audit6record0Es_00B8_
+  ------------------
+  | Unexecuted instantiation: _RNCNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNvMs_B6_NtB6_7Command7executeEs_00B8_
+  ------------------
+  135|  1.51k|                        .ok_or("交付件数超过 u64")?;
+  136|  1.74k|                }
+  137|   119k|            }
+  138|       |        }
+  139|   122k|        Ok(())
+  140|   122k|    };
+  ------------------
+  | Unexecuted instantiation: _RNCINvNtCsdQAFZfC8QrG_12endfield_sim5probe9run_probeNvMs_B4_NtB4_7Command7executeEs_0B6_
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvMNtB4_6replayNtBT_5Suite3run0Es_0B6_:
+  |  118|  7.40k|    let mut advance = |base: &mut LegalBase, mut totals: Option<&mut [(Item, u64)]>| -> Res<()> {
+  |  119|  7.40k|        execute(Command::Step, base)?;
+  |  120|  7.40k|        for &x in &spec.replenish {
+  |  121|  7.66k|            let initial = initial_stock[x as usize];
+  |  122|  7.66k|            let current = base.0.state.warehouse[x as usize];
+  |  123|  7.66k|            if current < initial {
+  |  ------------------
+  |  |  Branch (123:16): [True: 666, False: 6.99k]
+  |  ------------------
+  |  124|    666|                execute(Command::Store(x, initial - current), base)?;
+  |  125|  6.99k|            }
+  |  126|       |        }
+  |  127|  7.40k|        for (i, &y) in spec.collect.iter().enumerate() {
+  |  128|  7.58k|            let n = base.0.state.warehouse[y as usize];
+  |  129|  7.58k|            if n > 0 {
+  |  ------------------
+  |  |  Branch (129:16): [True: 236, False: 7.35k]
+  |  ------------------
+  |  130|    236|                execute(Command::Retrieve(y, n), base)?;
+  |  131|    236|                if let Some(counts) = totals.as_deref_mut() {
+  |  ------------------
+  |  |  Branch (131:24): [True: 150, False: 86]
+  |  ------------------
+  |  132|    150|                    let count = &mut counts[i].1;
+  |  133|    150|                    *count = count
+  |  134|    150|                        .checked_add(u64::try_from(n).map_err(|e| e.to_string())?)
+  |  135|    150|                        .ok_or("交付件数超过 u64")?;
+  |  136|     86|                }
+  |  137|  7.35k|            }
+  |  138|       |        }
+  |  139|  7.40k|        Ok(())
+  |  140|  7.40k|    };
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvNtNtB4_6replay11probe_audit6record0Es_0B6_:
+  |  118|  53.7k|    let mut advance = |base: &mut LegalBase, mut totals: Option<&mut [(Item, u64)]>| -> Res<()> {
+  |  119|  53.7k|        execute(Command::Step, base)?;
+  |  120|  53.7k|        for &x in &spec.replenish {
+  |  121|  85.8k|            let initial = initial_stock[x as usize];
+  |  122|  85.8k|            let current = base.0.state.warehouse[x as usize];
+  |  123|  85.8k|            if current < initial {
+  |  ------------------
+  |  |  Branch (123:16): [True: 8.08k, False: 77.7k]
+  |  ------------------
+  |  124|  8.08k|                execute(Command::Store(x, initial - current), base)?;
+  |  125|  77.7k|            }
+  |  126|       |        }
+  |  127|  53.7k|        for (i, &y) in spec.collect.iter().enumerate() {
+  |  128|  53.7k|            let n = base.0.state.warehouse[y as usize];
+  |  129|  53.7k|            if n > 0 {
+  |  ------------------
+  |  |  Branch (129:16): [True: 1.39k, False: 52.3k]
+  |  ------------------
+  |  130|  1.39k|                execute(Command::Retrieve(y, n), base)?;
+  |  131|  1.39k|                if let Some(counts) = totals.as_deref_mut() {
+  |  ------------------
+  |  |  Branch (131:24): [True: 606, False: 788]
+  |  ------------------
+  |  132|    606|                    let count = &mut counts[i].1;
+  |  133|    606|                    *count = count
+  |  134|    606|                        .checked_add(u64::try_from(n).map_err(|e| e.to_string())?)
+  |  135|    606|                        .ok_or("交付件数超过 u64")?;
+  |  136|    788|                }
+  |  137|  52.3k|            }
+  |  138|       |        }
+  |  139|  53.7k|        Ok(())
+  |  140|  53.7k|    };
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNvMs_B4_NtB4_7Command7executeEs_0B6_:
+  |  118|  61.2k|    let mut advance = |base: &mut LegalBase, mut totals: Option<&mut [(Item, u64)]>| -> Res<()> {
+  |  119|  61.2k|        execute(Command::Step, base)?;
+  |  120|  61.2k|        for &x in &spec.replenish {
+  |  121|  93.5k|            let initial = initial_stock[x as usize];
+  |  122|  93.5k|            let current = base.0.state.warehouse[x as usize];
+  |  123|  93.5k|            if current < initial {
+  |  ------------------
+  |  |  Branch (123:16): [True: 8.75k, False: 84.7k]
+  |  ------------------
+  |  124|  8.75k|                execute(Command::Store(x, initial - current), base)?;
+  |  125|  84.7k|            }
+  |  126|       |        }
+  |  127|  61.2k|        for (i, &y) in spec.collect.iter().enumerate() {
+  |  128|  61.3k|            let n = base.0.state.warehouse[y as usize];
+  |  129|  61.3k|            if n > 0 {
+  |  ------------------
+  |  |  Branch (129:16): [True: 1.63k, False: 59.6k]
+  |  ------------------
+  |  130|  1.63k|                execute(Command::Retrieve(y, n), base)?;
+  |  131|  1.63k|                if let Some(counts) = totals.as_deref_mut() {
+  |  ------------------
+  |  |  Branch (131:24): [True: 756, False: 874]
+  |  ------------------
+  |  132|    756|                    let count = &mut counts[i].1;
+  |  133|    756|                    *count = count
+  |  134|    756|                        .checked_add(u64::try_from(n).map_err(|e| e.to_string())?)
+  |  135|    756|                        .ok_or("交付件数超过 u64")?;
+  |  136|    874|                }
+  |  137|  59.6k|            }
+  |  138|       |        }
+  |  139|  61.2k|        Ok(())
+  |  140|  61.2k|    };
+  ------------------
+  141|       |
+  142|    298|    let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
+  ------------------
+  | Unexecuted instantiation: _RNCINvNtCsdQAFZfC8QrG_12endfield_sim5probe9run_probeNvMs_B4_NtB4_7Command7executeEs0_0B6_
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvMNtB4_6replayNtBT_5Suite3run0Es0_0B6_:
+  |  142|     80|    let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvNtNtB4_6replay11probe_audit6record0Es0_0B6_:
+  |  142|     60|    let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNvMs_B4_NtB4_7Command7executeEs0_0B6_:
+  |  142|    158|    let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
+  ------------------
+  | Unexecuted instantiation: _RNCNCINvNtCsdQAFZfC8QrG_12endfield_sim5probe9run_probeNvMs_B6_NtB6_7Command7executeEs0_00B8_
+  ------------------
+  | _RNCNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvMNtB6_6replayNtBV_5Suite3run0Es0_00B8_:
+  |  142|     84|    let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
+  ------------------
+  | _RNCNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvNtNtB6_6replay11probe_audit6record0Es0_00B8_:
+  |  142|     60|    let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
+  ------------------
+  | _RNCNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNvMs_B6_NtB6_7Command7executeEs0_00B8_:
+  |  142|    144|    let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
+  ------------------
+  143|    176|    let mut total = zero_counts();
+  144|    176|    let mut hare = start.clone();
+  145|       |    // All cursors have the same fixed layout and parameters. Only the canonical
+  146|       |    // resident State varies, and its equality is exactly snapshot equality here.
+  147|    176|    let mut tortoise = start.0.state.clone();
+  148|    176|    let mut power = 1u128;
+  149|    176|    let mut lam = 0;
+  150|    176|    for _ in 0..max_steps {
+  151|  55.9k|        advance(&mut hare, Some(&mut total))?;
+  152|  55.9k|        lam += 1;
+  153|  55.9k|        if tortoise == hare.0.state {
+  ------------------
+  |  Branch (153:12): [True: 0, False: 0]
+  ------------------
+  |  Branch (153:12): [True: 32, False: 3.83k]
+  ------------------
+  |  Branch (153:12): [True: 28, False: 24.0k]
+  ------------------
+  |  Branch (153:12): [True: 62, False: 27.9k]
+  ------------------
+  154|    122|            return measure_cycle(start, lam, zero_counts(), advance);
+  155|  55.7k|        }
+  156|  55.7k|        if u128::from(lam) == power {
+  ------------------
+  |  Branch (156:12): [True: 0, False: 0]
+  ------------------
+  |  Branch (156:12): [True: 214, False: 3.62k]
+  ------------------
+  |  Branch (156:12): [True: 260, False: 23.7k]
+  ------------------
+  |  Branch (156:12): [True: 498, False: 27.4k]
+  ------------------
+  157|    972|            tortoise = hare.0.state.clone();
+  158|    972|            power *= 2;
+  159|    972|            lam = 0;
+  160|  54.8k|        }
+  161|       |    }
+  162|     54|    let drifting_warehouse_items = ITEMS
+  163|     54|        .into_iter()
+  164|  1.02k|        .filter_map(|x| {
+  165|  1.02k|            let a = start.0.state.warehouse[x as usize];
+  166|  1.02k|            let b = hare.0.state.warehouse[x as usize];
+  167|  1.02k|            (a != b).then_some((x, a, b))
+  168|  1.02k|        })
+  ------------------
+  | Unexecuted instantiation: _RNCINvNtCsdQAFZfC8QrG_12endfield_sim5probe9run_probeNvMs_B4_NtB4_7Command7executeEs1_0B6_
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvMNtB4_6replayNtBT_5Suite3run0Es1_0B6_:
+  |  164|    304|        .filter_map(|x| {
+  |  165|    304|            let a = start.0.state.warehouse[x as usize];
+  |  166|    304|            let b = hare.0.state.warehouse[x as usize];
+  |  167|    304|            (a != b).then_some((x, a, b))
+  |  168|    304|        })
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvNtNtB4_6replay11probe_audit6record0Es1_0B6_:
+  |  164|     76|        .filter_map(|x| {
+  |  165|     76|            let a = start.0.state.warehouse[x as usize];
+  |  166|     76|            let b = hare.0.state.warehouse[x as usize];
+  |  167|     76|            (a != b).then_some((x, a, b))
+  |  168|     76|        })
+  ------------------
+  | _RNCINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNvMs_B4_NtB4_7Command7executeEs1_0B6_:
+  |  164|    646|        .filter_map(|x| {
+  |  165|    646|            let a = start.0.state.warehouse[x as usize];
+  |  166|    646|            let b = hare.0.state.warehouse[x as usize];
+  |  167|    646|            (a != b).then_some((x, a, b))
+  |  168|    646|        })
+  ------------------
+  169|       |        .collect();
+  170|     54|    Ok(ProbeReport::Unsettled {
+  171|     54|        steps_run: max_steps,
+  172|     54|        total_deliveries: total,
+  173|     54|        drifting_warehouse_items,
+  174|     54|        end_base: hare,
+  175|     54|    })
+  176|    182|}
+  ------------------
+  | Unexecuted instantiation: _RINvNtCsdQAFZfC8QrG_12endfield_sim5probe9run_probeNvMs_B2_NtB2_7Command7executeEB4_
+  ------------------
+  | _RINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvMNtB2_6replayNtBR_5Suite3run0EB4_:
+  |   89|     48|fn run_probe(
+  |   90|     48|    base: &LegalBase,
+  |   91|     48|    spec: &ProbeSpec,
+  |   92|     48|    max_steps: u64,
+  |   93|     48|    mut execute: impl FnMut(Command, &mut LegalBase) -> Res<()>,
+  |   94|     48|) -> Res<ProbeReport> {
+  |   95|     48|    let outlets: usize = base
+  |   96|     48|        .0
+  |   97|     48|        .tables
+  |   98|     48|        .layout
+  |   99|     48|        .built
+  |  100|     48|        .iter()
+  |  101|       |        .map(|(_, k)| k.outlets())
+  |  102|       |        .sum();
+  |  103|     48|    let minimum = outlets.max(52);
+  |  104|     48|    let initial_stock = base.0.state.warehouse;
+  |  105|     48|    for &x in &spec.replenish {
+  |  106|     46|        let n = initial_stock[x as usize];
+  |  107|     46|        if n < minimum {
+  |  ------------------
+  |  |  Branch (107:12): [True: 0, False: 46]
+  |  ------------------
+  |  108|      0|            return Err(format!("{x:?} 起点库存 {n} 低于 {minimum}"));
+  |  109|     46|        }
+  |  110|       |    }
+  |  111|     48|    let mut start = base.clone();
+  |  112|     48|    for &x in &spec.collect {
+  |  113|     48|        let n = initial_stock[x as usize];
+  |  114|     48|        if n > 0 {
+  |  ------------------
+  |  |  Branch (114:12): [True: 8, False: 40]
+  |  ------------------
+  |  115|      8|            execute(Command::Retrieve(x, n), &mut start)?;
+  |  116|     40|        }
+  |  117|       |    }
+  |  118|       |    let mut advance = |base: &mut LegalBase, mut totals: Option<&mut [(Item, u64)]>| -> Res<()> {
+  |  119|       |        execute(Command::Step, base)?;
+  |  120|       |        for &x in &spec.replenish {
+  |  121|       |            let initial = initial_stock[x as usize];
+  |  122|       |            let current = base.0.state.warehouse[x as usize];
+  |  123|       |            if current < initial {
+  |  124|       |                execute(Command::Store(x, initial - current), base)?;
+  |  125|       |            }
+  |  126|       |        }
+  |  127|       |        for (i, &y) in spec.collect.iter().enumerate() {
+  |  128|       |            let n = base.0.state.warehouse[y as usize];
+  |  129|       |            if n > 0 {
+  |  130|       |                execute(Command::Retrieve(y, n), base)?;
+  |  131|       |                if let Some(counts) = totals.as_deref_mut() {
+  |  132|       |                    let count = &mut counts[i].1;
+  |  133|       |                    *count = count
+  |  134|       |                        .checked_add(u64::try_from(n).map_err(|e| e.to_string())?)
+  |  135|       |                        .ok_or("交付件数超过 u64")?;
+  |  136|       |                }
+  |  137|       |            }
+  |  138|       |        }
+  |  139|       |        Ok(())
+  |  140|       |    };
+  |  141|       |
+  |  142|       |    let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
+  |  143|     48|    let mut total = zero_counts();
+  |  144|     48|    let mut hare = start.clone();
+  |  145|       |    // All cursors have the same fixed layout and parameters. Only the canonical
+  |  146|       |    // resident State varies, and its equality is exactly snapshot equality here.
+  |  147|     48|    let mut tortoise = start.0.state.clone();
+  |  148|     48|    let mut power = 1u128;
+  |  149|     48|    let mut lam = 0;
+  |  150|     48|    for _ in 0..max_steps {
+  |  151|  3.86k|        advance(&mut hare, Some(&mut total))?;
+  |  152|  3.86k|        lam += 1;
+  |  153|  3.86k|        if tortoise == hare.0.state {
+  |  ------------------
+  |  |  Branch (153:12): [True: 32, False: 3.83k]
+  |  ------------------
+  |  154|     32|            return measure_cycle(start, lam, zero_counts(), advance);
+  |  155|  3.83k|        }
+  |  156|  3.83k|        if u128::from(lam) == power {
+  |  ------------------
+  |  |  Branch (156:12): [True: 214, False: 3.62k]
+  |  ------------------
+  |  157|    214|            tortoise = hare.0.state.clone();
+  |  158|    214|            power *= 2;
+  |  159|    214|            lam = 0;
+  |  160|  3.62k|        }
+  |  161|       |    }
+  |  162|     16|    let drifting_warehouse_items = ITEMS
+  |  163|     16|        .into_iter()
+  |  164|       |        .filter_map(|x| {
+  |  165|       |            let a = start.0.state.warehouse[x as usize];
+  |  166|       |            let b = hare.0.state.warehouse[x as usize];
+  |  167|       |            (a != b).then_some((x, a, b))
+  |  168|       |        })
+  |  169|       |        .collect();
+  |  170|     16|    Ok(ProbeReport::Unsettled {
+  |  171|     16|        steps_run: max_steps,
+  |  172|     16|        total_deliveries: total,
+  |  173|     16|        drifting_warehouse_items,
+  |  174|     16|        end_base: hare,
+  |  175|     16|    })
+  |  176|     48|}
+  ------------------
+  | _RINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNCNvNtNtB2_6replay11probe_audit6record0EB4_:
+  |   89|     32|fn run_probe(
+  |   90|     32|    base: &LegalBase,
+  |   91|     32|    spec: &ProbeSpec,
+  |   92|     32|    max_steps: u64,
+  |   93|     32|    mut execute: impl FnMut(Command, &mut LegalBase) -> Res<()>,
+  |   94|     32|) -> Res<ProbeReport> {
+  |   95|     32|    let outlets: usize = base
+  |   96|     32|        .0
+  |   97|     32|        .tables
+  |   98|     32|        .layout
+  |   99|     32|        .built
+  |  100|     32|        .iter()
+  |  101|       |        .map(|(_, k)| k.outlets())
+  |  102|       |        .sum();
+  |  103|     32|    let minimum = outlets.max(52);
+  |  104|     32|    let initial_stock = base.0.state.warehouse;
+  |  105|     32|    for &x in &spec.replenish {
+  |  106|     44|        let n = initial_stock[x as usize];
+  |  107|     44|        if n < minimum {
+  |  ------------------
+  |  |  Branch (107:12): [True: 0, False: 44]
+  |  ------------------
+  |  108|      0|            return Err(format!("{x:?} 起点库存 {n} 低于 {minimum}"));
+  |  109|     44|        }
+  |  110|       |    }
+  |  111|     32|    let mut start = base.clone();
+  |  112|     32|    for &x in &spec.collect {
+  |  113|     32|        let n = initial_stock[x as usize];
+  |  114|     32|        if n > 0 {
+  |  ------------------
+  |  |  Branch (114:12): [True: 24, False: 8]
+  |  ------------------
+  |  115|     24|            execute(Command::Retrieve(x, n), &mut start)?;
+  |  116|      8|        }
+  |  117|       |    }
+  |  118|       |    let mut advance = |base: &mut LegalBase, mut totals: Option<&mut [(Item, u64)]>| -> Res<()> {
+  |  119|       |        execute(Command::Step, base)?;
+  |  120|       |        for &x in &spec.replenish {
+  |  121|       |            let initial = initial_stock[x as usize];
+  |  122|       |            let current = base.0.state.warehouse[x as usize];
+  |  123|       |            if current < initial {
+  |  124|       |                execute(Command::Store(x, initial - current), base)?;
+  |  125|       |            }
+  |  126|       |        }
+  |  127|       |        for (i, &y) in spec.collect.iter().enumerate() {
+  |  128|       |            let n = base.0.state.warehouse[y as usize];
+  |  129|       |            if n > 0 {
+  |  130|       |                execute(Command::Retrieve(y, n), base)?;
+  |  131|       |                if let Some(counts) = totals.as_deref_mut() {
+  |  132|       |                    let count = &mut counts[i].1;
+  |  133|       |                    *count = count
+  |  134|       |                        .checked_add(u64::try_from(n).map_err(|e| e.to_string())?)
+  |  135|       |                        .ok_or("交付件数超过 u64")?;
+  |  136|       |                }
+  |  137|       |            }
+  |  138|       |        }
+  |  139|       |        Ok(())
+  |  140|       |    };
+  |  141|       |
+  |  142|       |    let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
+  |  143|     32|    let mut total = zero_counts();
+  |  144|     32|    let mut hare = start.clone();
+  |  145|       |    // All cursors have the same fixed layout and parameters. Only the canonical
+  |  146|       |    // resident State varies, and its equality is exactly snapshot equality here.
+  |  147|     32|    let mut tortoise = start.0.state.clone();
+  |  148|     32|    let mut power = 1u128;
+  |  149|     32|    let mut lam = 0;
+  |  150|     32|    for _ in 0..max_steps {
+  |  151|  24.0k|        advance(&mut hare, Some(&mut total))?;
+  |  152|  24.0k|        lam += 1;
+  |  153|  24.0k|        if tortoise == hare.0.state {
+  |  ------------------
+  |  |  Branch (153:12): [True: 28, False: 24.0k]
+  |  ------------------
+  |  154|     28|            return measure_cycle(start, lam, zero_counts(), advance);
+  |  155|  24.0k|        }
+  |  156|  24.0k|        if u128::from(lam) == power {
+  |  ------------------
+  |  |  Branch (156:12): [True: 260, False: 23.7k]
+  |  ------------------
+  |  157|    260|            tortoise = hare.0.state.clone();
+  |  158|    260|            power *= 2;
+  |  159|    260|            lam = 0;
+  |  160|  23.7k|        }
+  |  161|       |    }
+  |  162|      4|    let drifting_warehouse_items = ITEMS
+  |  163|      4|        .into_iter()
+  |  164|       |        .filter_map(|x| {
+  |  165|       |            let a = start.0.state.warehouse[x as usize];
+  |  166|       |            let b = hare.0.state.warehouse[x as usize];
+  |  167|       |            (a != b).then_some((x, a, b))
+  |  168|       |        })
+  |  169|       |        .collect();
+  |  170|      4|    Ok(ProbeReport::Unsettled {
+  |  171|      4|        steps_run: max_steps,
+  |  172|      4|        total_deliveries: total,
+  |  173|      4|        drifting_warehouse_items,
+  |  174|      4|        end_base: hare,
+  |  175|      4|    })
+  |  176|     32|}
+  ------------------
+  | _RINvNtCs8fbHY0CiI3k_12endfield_sim5probe9run_probeNvMs_B2_NtB2_7Command7executeEB4_:
+  |   89|    102|fn run_probe(
+  |   90|    102|    base: &LegalBase,
+  |   91|    102|    spec: &ProbeSpec,
+  |   92|    102|    max_steps: u64,
+  |   93|    102|    mut execute: impl FnMut(Command, &mut LegalBase) -> Res<()>,
+  |   94|    102|) -> Res<ProbeReport> {
+  |   95|    102|    let outlets: usize = base
+  |   96|    102|        .0
+  |   97|    102|        .tables
+  |   98|    102|        .layout
+  |   99|    102|        .built
+  |  100|    102|        .iter()
+  |  101|       |        .map(|(_, k)| k.outlets())
+  |  102|       |        .sum();
+  |  103|    102|    let minimum = outlets.max(52);
+  |  104|    102|    let initial_stock = base.0.state.warehouse;
+  |  105|    102|    for &x in &spec.replenish {
+  |  106|     98|        let n = initial_stock[x as usize];
+  |  107|     98|        if n < minimum {
+  |  ------------------
+  |  |  Branch (107:12): [True: 6, False: 92]
+  |  ------------------
+  |  108|      6|            return Err(format!("{x:?} 起点库存 {n} 低于 {minimum}"));
+  |  109|     92|        }
+  |  110|       |    }
+  |  111|     96|    let mut start = base.clone();
+  |  112|     96|    for &x in &spec.collect {
+  |  113|     80|        let n = initial_stock[x as usize];
+  |  114|     80|        if n > 0 {
+  |  ------------------
+  |  |  Branch (114:12): [True: 32, False: 48]
+  |  ------------------
+  |  115|     32|            execute(Command::Retrieve(x, n), &mut start)?;
+  |  116|     48|        }
+  |  117|       |    }
+  |  118|       |    let mut advance = |base: &mut LegalBase, mut totals: Option<&mut [(Item, u64)]>| -> Res<()> {
+  |  119|       |        execute(Command::Step, base)?;
+  |  120|       |        for &x in &spec.replenish {
+  |  121|       |            let initial = initial_stock[x as usize];
+  |  122|       |            let current = base.0.state.warehouse[x as usize];
+  |  123|       |            if current < initial {
+  |  124|       |                execute(Command::Store(x, initial - current), base)?;
+  |  125|       |            }
+  |  126|       |        }
+  |  127|       |        for (i, &y) in spec.collect.iter().enumerate() {
+  |  128|       |            let n = base.0.state.warehouse[y as usize];
+  |  129|       |            if n > 0 {
+  |  130|       |                execute(Command::Retrieve(y, n), base)?;
+  |  131|       |                if let Some(counts) = totals.as_deref_mut() {
+  |  132|       |                    let count = &mut counts[i].1;
+  |  133|       |                    *count = count
+  |  134|       |                        .checked_add(u64::try_from(n).map_err(|e| e.to_string())?)
+  |  135|       |                        .ok_or("交付件数超过 u64")?;
+  |  136|       |                }
+  |  137|       |            }
+  |  138|       |        }
+  |  139|       |        Ok(())
+  |  140|       |    };
+  |  141|       |
+  |  142|       |    let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
+  |  143|     96|    let mut total = zero_counts();
+  |  144|     96|    let mut hare = start.clone();
+  |  145|       |    // All cursors have the same fixed layout and parameters. Only the canonical
+  |  146|       |    // resident State varies, and its equality is exactly snapshot equality here.
+  |  147|     96|    let mut tortoise = start.0.state.clone();
+  |  148|     96|    let mut power = 1u128;
+  |  149|     96|    let mut lam = 0;
+  |  150|     96|    for _ in 0..max_steps {
+  |  151|  27.9k|        advance(&mut hare, Some(&mut total))?;
+  |  152|  27.9k|        lam += 1;
+  |  153|  27.9k|        if tortoise == hare.0.state {
+  |  ------------------
+  |  |  Branch (153:12): [True: 62, False: 27.9k]
+  |  ------------------
+  |  154|     62|            return measure_cycle(start, lam, zero_counts(), advance);
+  |  155|  27.9k|        }
+  |  156|  27.9k|        if u128::from(lam) == power {
+  |  ------------------
+  |  |  Branch (156:12): [True: 498, False: 27.4k]
+  |  ------------------
+  |  157|    498|            tortoise = hare.0.state.clone();
+  |  158|    498|            power *= 2;
+  |  159|    498|            lam = 0;
+  |  160|  27.4k|        }
+  |  161|       |    }
+  |  162|     34|    let drifting_warehouse_items = ITEMS
+  |  163|     34|        .into_iter()
+  |  164|       |        .filter_map(|x| {
+  |  165|       |            let a = start.0.state.warehouse[x as usize];
+  |  166|       |            let b = hare.0.state.warehouse[x as usize];
+  |  167|       |            (a != b).then_some((x, a, b))
+  |  168|       |        })
+  |  169|       |        .collect();
+  |  170|     34|    Ok(ProbeReport::Unsettled {
+  |  171|     34|        steps_run: max_steps,
+  |  172|     34|        total_deliveries: total,
+  |  173|     34|        drifting_warehouse_items,
+  |  174|     34|        end_base: hare,
+  |  175|     34|    })
+  |  176|    102|}
+  ------------------
+  177|       |
+  178|       |// Phase two has no search budget. Locate the earliest matching pair, then
+  179|       |// count only the deliveries made while traversing the period from that state.
+  180|    122|fn measure_cycle(
+  181|    122|    start: LegalBase,
+  182|    122|    period_steps: u64,
+  183|    122|    mut cycle_deliveries: Vec<(Item, u64)>,
+  184|    122|    mut advance: impl FnMut(&mut LegalBase, Option<&mut [(Item, u64)]>) -> Res<()>,
+  185|    122|) -> Res<ProbeReport> {
+  186|    122|    let mut slow = start.clone();
+  187|    122|    let mut fast = start;
+  188|    122|    for _ in 0..period_steps {
+  189|  4.37k|        advance(&mut fast, None)?;
+  190|       |    }
+  191|    122|    let mut entry_step = 0;
+  192|  28.9k|    while slow.0.state != fast.0.state {
+  ------------------
+  |  Branch (192:11): [True: 0, False: 0]
+  ------------------
+  |  Branch (192:11): [True: 1.40k, False: 32]
+  |  Branch (192:11): [True: 13.0k, False: 28]
+  |  Branch (192:11): [True: 14.4k, False: 62]
+  ------------------
+  193|  28.8k|        advance(&mut slow, None)?;
+  194|  28.8k|        advance(&mut fast, None)?;
+  195|  28.8k|        entry_step += 1;
+  196|       |    }
+  197|       |
+  198|       |    // Both cursors now hold the entry state. Keep slow for the caller.
+  199|    122|    for _ in 0..period_steps {
+  200|  4.37k|        advance(&mut fast, Some(&mut cycle_deliveries))?;
+  201|       |    }
+  202|    122|    Ok(ProbeReport::Cycled {
+  203|    122|        entry_step,
+  204|    122|        period_steps,
+  205|    122|        cycle_deliveries,
+  206|    122|        cycle_base: slow,
+  207|    122|    })
+  208|    122|}
+  ------------------
+  | Unexecuted instantiation: _RINvNtCsdQAFZfC8QrG_12endfield_sim5probe13measure_cycleNCINvB2_9run_probeNvMs_B2_NtB2_7Command7executeEs_0EB4_
+  ------------------
+  | _RINvNtCs8fbHY0CiI3k_12endfield_sim5probe13measure_cycleNCINvB2_9run_probeNCNvMNtB2_6replayNtB1e_5Suite3run0Es_0EB4_:
+  |  180|     32|fn measure_cycle(
+  |  181|     32|    start: LegalBase,
+  |  182|     32|    period_steps: u64,
+  |  183|     32|    mut cycle_deliveries: Vec<(Item, u64)>,
+  |  184|     32|    mut advance: impl FnMut(&mut LegalBase, Option<&mut [(Item, u64)]>) -> Res<()>,
+  |  185|     32|) -> Res<ProbeReport> {
+  |  186|     32|    let mut slow = start.clone();
+  |  187|     32|    let mut fast = start;
+  |  188|     32|    for _ in 0..period_steps {
+  |  189|    368|        advance(&mut fast, None)?;
+  |  190|       |    }
+  |  191|     32|    let mut entry_step = 0;
+  |  192|  1.43k|    while slow.0.state != fast.0.state {
+  |  ------------------
+  |  |  Branch (192:11): [True: 1.40k, False: 32]
+  |  ------------------
+  |  193|  1.40k|        advance(&mut slow, None)?;
+  |  194|  1.40k|        advance(&mut fast, None)?;
+  |  195|  1.40k|        entry_step += 1;
+  |  196|       |    }
+  |  197|       |
+  |  198|       |    // Both cursors now hold the entry state. Keep slow for the caller.
+  |  199|     32|    for _ in 0..period_steps {
+  |  200|    368|        advance(&mut fast, Some(&mut cycle_deliveries))?;
+  |  201|       |    }
+  |  202|     32|    Ok(ProbeReport::Cycled {
+  |  203|     32|        entry_step,
+  |  204|     32|        period_steps,
+  |  205|     32|        cycle_deliveries,
+  |  206|     32|        cycle_base: slow,
+  |  207|     32|    })
+  |  208|     32|}
+  ------------------
+  | _RINvNtCs8fbHY0CiI3k_12endfield_sim5probe13measure_cycleNCINvB2_9run_probeNCNvNtNtB2_6replay11probe_audit6record0Es_0EB4_:
+  |  180|     28|fn measure_cycle(
+  |  181|     28|    start: LegalBase,
+  |  182|     28|    period_steps: u64,
+  |  183|     28|    mut cycle_deliveries: Vec<(Item, u64)>,
+  |  184|     28|    mut advance: impl FnMut(&mut LegalBase, Option<&mut [(Item, u64)]>) -> Res<()>,
+  |  185|     28|) -> Res<ProbeReport> {
+  |  186|     28|    let mut slow = start.clone();
+  |  187|     28|    let mut fast = start;
+  |  188|     28|    for _ in 0..period_steps {
+  |  189|  1.81k|        advance(&mut fast, None)?;
+  |  190|       |    }
+  |  191|     28|    let mut entry_step = 0;
+  |  192|  13.0k|    while slow.0.state != fast.0.state {
+  |  ------------------
+  |  |  Branch (192:11): [True: 13.0k, False: 28]
+  |  ------------------
+  |  193|  13.0k|        advance(&mut slow, None)?;
+  |  194|  13.0k|        advance(&mut fast, None)?;
+  |  195|  13.0k|        entry_step += 1;
+  |  196|       |    }
+  |  197|       |
+  |  198|       |    // Both cursors now hold the entry state. Keep slow for the caller.
+  |  199|     28|    for _ in 0..period_steps {
+  |  200|  1.81k|        advance(&mut fast, Some(&mut cycle_deliveries))?;
+  |  201|       |    }
+  |  202|     28|    Ok(ProbeReport::Cycled {
+  |  203|     28|        entry_step,
+  |  204|     28|        period_steps,
+  |  205|     28|        cycle_deliveries,
+  |  206|     28|        cycle_base: slow,
+  |  207|     28|    })
+  |  208|     28|}
+  ------------------
+  | _RINvNtCs8fbHY0CiI3k_12endfield_sim5probe13measure_cycleNCINvB2_9run_probeNvMs_B2_NtB2_7Command7executeEs_0EB4_:
+  |  180|     62|fn measure_cycle(
+  |  181|     62|    start: LegalBase,
+  |  182|     62|    period_steps: u64,
+  |  183|     62|    mut cycle_deliveries: Vec<(Item, u64)>,
+  |  184|     62|    mut advance: impl FnMut(&mut LegalBase, Option<&mut [(Item, u64)]>) -> Res<()>,
+  |  185|     62|) -> Res<ProbeReport> {
+  |  186|     62|    let mut slow = start.clone();
+  |  187|     62|    let mut fast = start;
+  |  188|     62|    for _ in 0..period_steps {
+  |  189|  2.19k|        advance(&mut fast, None)?;
+  |  190|       |    }
+  |  191|     62|    let mut entry_step = 0;
+  |  192|  14.4k|    while slow.0.state != fast.0.state {
+  |  ------------------
+  |  |  Branch (192:11): [True: 14.4k, False: 62]
+  |  ------------------
+  |  193|  14.4k|        advance(&mut slow, None)?;
+  |  194|  14.4k|        advance(&mut fast, None)?;
+  |  195|  14.4k|        entry_step += 1;
+  |  196|       |    }
+  |  197|       |
+  |  198|       |    // Both cursors now hold the entry state. Keep slow for the caller.
+  |  199|     62|    for _ in 0..period_steps {
+  |  200|  2.19k|        advance(&mut fast, Some(&mut cycle_deliveries))?;
+  |  201|       |    }
+  |  202|     62|    Ok(ProbeReport::Cycled {
+  |  203|     62|        entry_step,
+  |  204|     62|        period_steps,
+  |  205|     62|        cycle_deliveries,
+  |  206|     62|        cycle_base: slow,
+  |  207|     62|    })
+  |  208|     62|}
+  ------------------
+  209|       |
+  210|       |#[cfg(test)]
+  211|       |#[path = "../验收/probe_replay.rs"]
+  212|       |mod replay;
+
+/tmp/tmp.gg8rBO9929/pkg/src/site/empty_rect.rs:
+    1|       |use super::{GridPos, SIDE, Site};
+    2|       |use std::cmp::Reverse;
+    3|       |
+    4|       |#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    5|       |pub struct EmptyRect {
+    6|       |    pub pos: GridPos,
+    7|       |    pub width: u8,
+    8|       |    pub height: u8,
+    9|       |    pub area: u16,
+   10|       |    pub short_side: u8,
+   11|       |}
+   12|       |
+   13|       |impl EmptyRect {
+   14|   103M|    fn rank(self) -> (u16, u8, Reverse<(GridPos, u8, u8)>) {
+   15|   103M|        (
+   16|   103M|            self.area,
+   17|   103M|            self.short_side,
+   18|   103M|            Reverse((self.pos, self.width, self.height)),
+   19|   103M|        )
+   20|   103M|    }
+  ------------------
+  | _RNvMNtNtCsdQAFZfC8QrG_12endfield_sim4site10empty_rectNtB2_9EmptyRect4rank:
+  |   14|  9.70M|    fn rank(self) -> (u16, u8, Reverse<(GridPos, u8, u8)>) {
+  |   15|  9.70M|        (
+  |   16|  9.70M|            self.area,
+  |   17|  9.70M|            self.short_side,
+  |   18|  9.70M|            Reverse((self.pos, self.width, self.height)),
+  |   19|  9.70M|        )
+  |   20|  9.70M|    }
+  ------------------
+  | _RNvMNtNtCs8fbHY0CiI3k_12endfield_sim4site10empty_rectNtB2_9EmptyRect4rank:
+  |   14|  93.6M|    fn rank(self) -> (u16, u8, Reverse<(GridPos, u8, u8)>) {
+  |   15|  93.6M|        (
+  |   16|  93.6M|            self.area,
+  |   17|  93.6M|            self.short_side,
+  |   18|  93.6M|            Reverse((self.pos, self.width, self.height)),
+  |   19|  93.6M|        )
+  |   20|  93.6M|    }
+  ------------------
+   21|       |}
+   22|       |
+   23|       |impl Site {
+   24|       |    /// Maximize (area, short side) among empty rectangles with both sides ≥ 6.
+   25|       |    /// Remaining ties prefer smaller (left, top, width, height), in that order.
+   26|    676|    pub fn max_empty_rect(&self) -> Option<EmptyRect> {
+   27|       |        const N: usize = SIDE as usize;
+   28|    676|        let mut occupied = [[false; N]; N];
+   29|    676|        for piece in self.pieces.values() {
+   30|   220k|            let p = piece.placement;
+   31|   220k|            let (w, h) = p.kind.size();
+   32|   220k|            for j in p.pos.j()..p.pos.j() + h {
+   33|   263k|                for i in p.pos.i()..p.pos.i() + w {
+   34|   437k|                    occupied[j as usize][i as usize] = true;
+   35|       |                }
+   36|       |            }
+   37|       |        }
+   38|       |
+   39|    676|        let mut best: Option<EmptyRect> = None;
+   40|    676|        for top in 0..SIDE {
+   41|  47.3k|            let mut clear = [true; N];
+   42|  47.3k|            for bottom in top..SIDE {
+   43|  1.67M|                let height = bottom - top + 1;
+   44|  1.67M|                let mut width = 0;
+   45|  1.67M|                for i in 0..SIDE {
+   46|   117M|                    let col = i as usize;
+   47|   117M|                    clear[col] &= !occupied[bottom as usize][col];
+   48|   117M|                    width = if clear[col] { width + 1 } else { 0 };
+  ------------------
+  |  Branch (48:32): [True: 13.7M, False: 26.6M]
+  ------------------
+  |  Branch (48:32): [True: 62.6M, False: 14.5M]
+  ------------------
+   49|   117M|                    if height < 6 || width < 6 {
+  ------------------
+  |  Branch (49:24): [True: 5.52M, False: 34.8M]
+  |  Branch (49:38): [True: 29.9M, False: 4.85M]
+  ------------------
+  |  Branch (49:24): [True: 10.5M, False: 66.6M]
+  |  Branch (49:38): [True: 19.8M, False: 46.8M]
+  ------------------
+   50|  65.8M|                        continue;
+   51|  51.6M|                    }
+   52|       |                    // For these rows and this right edge, any shorter run loses area.
+   53|  51.6M|                    let rect = EmptyRect {
+   54|  51.6M|                        pos: GridPos::new(i + 1 - width, top).expect("rectangle inside field"),
+   55|  51.6M|                        width,
+   56|  51.6M|                        height,
+   57|  51.6M|                        area: u16::from(width) * u16::from(height),
+   58|  51.6M|                        short_side: width.min(height),
+   59|  51.6M|                    };
+   60|  51.6M|                    if best.is_none_or(|old| rect.rank() > old.rank()) {
+  ------------------
+  | _RNCNvMs_NtNtCsdQAFZfC8QrG_12endfield_sim4site10empty_rectNtB8_4Site14max_empty_rect0Ba_:
+  |   60|  4.85M|                    if best.is_none_or(|old| rect.rank() > old.rank()) {
+  ------------------
+  | _RNCNvMs_NtNtCs8fbHY0CiI3k_12endfield_sim4site10empty_rectNtB8_4Site14max_empty_rect0Ba_:
+  |   60|  46.8M|                    if best.is_none_or(|old| rect.rank() > old.rank()) {
+  ------------------
+  |  Branch (60:24): [True: 9.94k, False: 4.84M]
+  ------------------
+  |  Branch (60:24): [True: 90.1k, False: 46.7M]
+  ------------------
+   61|   100k|                        best = Some(rect);
+   62|  51.5M|                    }
+   63|       |                }
+   64|       |            }
+   65|       |        }
+   66|    676|        best
+   67|    676|    }
+  ------------------
+  | _RNvMs_NtNtCsdQAFZfC8QrG_12endfield_sim4site10empty_rectNtB6_4Site14max_empty_rect:
+  |   26|    232|    pub fn max_empty_rect(&self) -> Option<EmptyRect> {
+  |   27|       |        const N: usize = SIDE as usize;
+  |   28|    232|        let mut occupied = [[false; N]; N];
+  |   29|    232|        for piece in self.pieces.values() {
+  |   30|   131k|            let p = piece.placement;
+  |   31|   131k|            let (w, h) = p.kind.size();
+  |   32|   131k|            for j in p.pos.j()..p.pos.j() + h {
+  |   33|   166k|                for i in p.pos.i()..p.pos.i() + w {
+  |   34|   303k|                    occupied[j as usize][i as usize] = true;
+  |   35|       |                }
+  |   36|       |            }
+  |   37|       |        }
+  |   38|       |
+  |   39|    232|        let mut best: Option<EmptyRect> = None;
+  |   40|    232|        for top in 0..SIDE {
+  |   41|  16.2k|            let mut clear = [true; N];
+  |   42|  16.2k|            for bottom in top..SIDE {
+  |   43|   576k|                let height = bottom - top + 1;
+  |   44|   576k|                let mut width = 0;
+  |   45|   576k|                for i in 0..SIDE {
+  |   46|  40.3M|                    let col = i as usize;
+  |   47|  40.3M|                    clear[col] &= !occupied[bottom as usize][col];
+  |   48|  40.3M|                    width = if clear[col] { width + 1 } else { 0 };
+  |  ------------------
+  |  |  Branch (48:32): [True: 13.7M, False: 26.6M]
+  |  ------------------
+  |   49|  40.3M|                    if height < 6 || width < 6 {
+  |  ------------------
+  |  |  Branch (49:24): [True: 5.52M, False: 34.8M]
+  |  |  Branch (49:38): [True: 29.9M, False: 4.85M]
+  |  ------------------
+  |   50|  35.5M|                        continue;
+  |   51|  4.85M|                    }
+  |   52|       |                    // For these rows and this right edge, any shorter run loses area.
+  |   53|  4.85M|                    let rect = EmptyRect {
+  |   54|  4.85M|                        pos: GridPos::new(i + 1 - width, top).expect("rectangle inside field"),
+  |   55|  4.85M|                        width,
+  |   56|  4.85M|                        height,
+  |   57|  4.85M|                        area: u16::from(width) * u16::from(height),
+  |   58|  4.85M|                        short_side: width.min(height),
+  |   59|  4.85M|                    };
+  |   60|  4.85M|                    if best.is_none_or(|old| rect.rank() > old.rank()) {
+  |  ------------------
+  |  |  Branch (60:24): [True: 9.94k, False: 4.84M]
+  |  ------------------
+  |   61|  9.94k|                        best = Some(rect);
+  |   62|  4.84M|                    }
+  |   63|       |                }
+  |   64|       |            }
+  |   65|       |        }
+  |   66|    232|        best
+  |   67|    232|    }
+  ------------------
+  | _RNvMs_NtNtCs8fbHY0CiI3k_12endfield_sim4site10empty_rectNtB6_4Site14max_empty_rect:
+  |   26|    444|    pub fn max_empty_rect(&self) -> Option<EmptyRect> {
+  |   27|       |        const N: usize = SIDE as usize;
+  |   28|    444|        let mut occupied = [[false; N]; N];
+  |   29|    444|        for piece in self.pieces.values() {
+  |   30|  89.0k|            let p = piece.placement;
+  |   31|  89.0k|            let (w, h) = p.kind.size();
+  |   32|  89.0k|            for j in p.pos.j()..p.pos.j() + h {
+  |   33|  96.6k|                for i in p.pos.i()..p.pos.i() + w {
+  |   34|   133k|                    occupied[j as usize][i as usize] = true;
+  |   35|       |                }
+  |   36|       |            }
+  |   37|       |        }
+  |   38|       |
+  |   39|    444|        let mut best: Option<EmptyRect> = None;
+  |   40|    444|        for top in 0..SIDE {
+  |   41|  31.0k|            let mut clear = [true; N];
+  |   42|  31.0k|            for bottom in top..SIDE {
+  |   43|  1.10M|                let height = bottom - top + 1;
+  |   44|  1.10M|                let mut width = 0;
+  |   45|  1.10M|                for i in 0..SIDE {
+  |   46|  77.2M|                    let col = i as usize;
+  |   47|  77.2M|                    clear[col] &= !occupied[bottom as usize][col];
+  |   48|  77.2M|                    width = if clear[col] { width + 1 } else { 0 };
+  |  ------------------
+  |  |  Branch (48:32): [True: 62.6M, False: 14.5M]
+  |  ------------------
+  |   49|  77.2M|                    if height < 6 || width < 6 {
+  |  ------------------
+  |  |  Branch (49:24): [True: 10.5M, False: 66.6M]
+  |  |  Branch (49:38): [True: 19.8M, False: 46.8M]
+  |  ------------------
+  |   50|  30.3M|                        continue;
+  |   51|  46.8M|                    }
+  |   52|       |                    // For these rows and this right edge, any shorter run loses area.
+  |   53|  46.8M|                    let rect = EmptyRect {
+  |   54|  46.8M|                        pos: GridPos::new(i + 1 - width, top).expect("rectangle inside field"),
+  |   55|  46.8M|                        width,
+  |   56|  46.8M|                        height,
+  |   57|  46.8M|                        area: u16::from(width) * u16::from(height),
+  |   58|  46.8M|                        short_side: width.min(height),
+  |   59|  46.8M|                    };
+  |   60|  46.8M|                    if best.is_none_or(|old| rect.rank() > old.rank()) {
+  |  ------------------
+  |  |  Branch (60:24): [True: 90.1k, False: 46.7M]
+  |  ------------------
+  |   61|  90.1k|                        best = Some(rect);
+  |   62|  46.7M|                    }
+  |   63|       |                }
+  |   64|       |            }
+  |   65|       |        }
+  |   66|    444|        best
+  |   67|    444|    }
+  ------------------
+   68|       |}
+

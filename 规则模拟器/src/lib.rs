@@ -5,6 +5,7 @@ mod json;
 mod model;
 mod movement;
 pub mod oracle;
+pub mod probe;
 pub mod site;
 mod site_input;
 mod snapshot;
@@ -31,6 +32,7 @@ pub fn run_script(input: &str, out: &mut impl std::io::Write) -> Res<()> {
 
 /// A base with a compliant event history, port limits at every prefix, and a
 /// route to a terminal for every connected transport unit in the final layout.
+#[derive(Clone)]
 pub struct LegalBase(Simulation);
 impl LegalBase {
     fn tables(h: &History) -> Res<Tables> {

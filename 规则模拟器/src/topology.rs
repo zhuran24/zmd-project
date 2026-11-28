@@ -281,6 +281,7 @@ impl History {
 }
 
 type Channels<G> = Vec<(G, Vec<Channel>)>;
+#[derive(Clone)]
 pub(crate) struct Tables {
     pub layout: Layout,
     pub belts: Vec<Channel>,

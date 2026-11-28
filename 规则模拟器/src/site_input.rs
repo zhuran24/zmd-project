@@ -84,7 +84,7 @@ fn read_example(v: &Value) -> Res<(Vec<RawPlacement>, CorePortOrder)> {
     Ok((raw, ranks))
 }
 
-fn columns(history: Vec<Event>, powered: &[Id], ports: &[(Channel, usize)]) -> Value {
+pub(crate) fn columns(history: Vec<Event>, powered: &[Id], ports: &[(Channel, usize)]) -> Value {
     let events: Vec<_> = history.into_iter().map(event_row).collect();
     let mut row = json!({"历史":events, "供电":powered, "端口":ports});
     row.sort_all_objects();

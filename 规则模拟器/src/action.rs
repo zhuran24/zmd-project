@@ -19,6 +19,7 @@ pub enum Action {
     Retrieve(Item, usize),
     Offline(Vec<Event>),
 }
+#[derive(Clone)]
 pub(crate) struct Simulation {
     pub events: Vec<Event>,
     pub state: State,

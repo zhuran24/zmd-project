@@ -256,6 +256,7 @@ pub struct CounterPolicy {
     pub quotas: Counter,
 }
 /// Per-segment external observations and counter policies, also used by LegalBase.
+#[derive(Clone)]
 pub struct Parameters {
     pub powered: Vec<Id>,
     pub ports: Vec<(Channel, usize)>,

@@ -1,0 +1,210 @@
+✔ [2/50] Built Endfield.«计量与基础» (113ms)
+✔ [3/50] Built Endfield.«判定与轮询» (176ms)
+✔ [4/50] Built Endfield.«计量与基础»:c.o (60ms)
+✔ [5/50] Built Endfield.«判定与轮询»:c.o (123ms)
+✔ [6/50] Built Endfield.«配方» (364ms)
+✔ [7/50] Built Endfield.«单位» (168ms)
+✔ [8/50] Built Endfield.«配方»:c.o (206ms)
+✔ [9/50] Built Endfield.«单位»:c.o (97ms)
+✔ [10/50] Built Endfield.«通道与移动» (196ms)
+✔ [11/50] Built Endfield.«拓扑与级别» (241ms)
+✔ [12/50] Built Endfield.«通道与移动»:c.o (189ms)
+✔ [13/50] Built Endfield.«格子».«几何与端口» (372ms)
+✔ [14/50] Built Endfield.«框架» (314ms)
+✔ [15/50] Built Endfield.«拓扑与级别»:c.o (253ms)
+✔ [16/50] Built Endfield.«格子».«场地与建造» (213ms)
+✔ [17/50] Built Endfield.«物品格» (217ms)
+✔ [18/50] Built Endfield.«格子».«几何与端口»:c.o (389ms)
+✔ [19/50] Built Endfield.«格子».«场地与建造»:c.o (243ms)
+✔ [20/50] Built Endfield.«框架»:c.o (247ms)
+✔ [21/50] Built Endfield.«判定» (264ms)
+✔ [22/50] Built Endfield.«物品格»:c.o (233ms)
+✔ [23/50] Built Endfield.«走步不改历史» (174ms)
+✔ [24/50] Built Endfield.«走步不改历史»:c.o (79ms)
+✔ [25/50] Built Endfield.«判定»:c.o (352ms)
+✔ [26/50] Built Endfield.«作用» (741ms)
+✔ [27/50] Built Endfield.«物品格的规矩» (165ms)
+✔ [28/50] Built Endfield.«合法基地» (145ms)
+✔ [29/50] Built Endfield.«格子».«供电与操作» (242ms)
+✔ [30/50] Built Endfield.«回放».«工具» (209ms)
+✔ [31/50] Built Endfield.«物品格的规矩»:c.o (110ms)
+✔ [32/50] Built Endfield.«回放».«格子工具» (158ms)
+✔ [33/50] Built Endfield.«作用»:c.o (398ms)
+✔ [34/50] Built Endfield.«格子».«供电与操作»:c.o (217ms)
+✔ [35/50] Built Endfield.«回放».«工具»:c.o (247ms)
+✔ [36/50] Built Endfield.«回放».«格子工具»:c.o (106ms)
+✔ [37/50] Built «对拍».«编码» (437ms)
+✔ [38/50] Built «对拍».«状态» (446ms)
+✔ [39/50] Built «对拍».«编码»:c.o (577ms)
+✔ [40/50] Built «对拍».«执行» (317ms)
+✔ [41/50] Built «对拍».«取样» (167ms)
+✔ [42/50] Built «对拍».«场地» (322ms)
+✔ [43/50] Built «对拍».«场地取样» (154ms)
+✔ [45/50] Built «对拍».«执行»:c.o (496ms)
+✔ [46/50] Built «对拍».Main (198ms)
+✔ [47/50] Built «对拍».Main:c.o (124ms)
+✔ [48/50] Built «对拍».«状态»:c.o (937ms)
+✔ [49/50] Built «对拍».«场地»:c.o (349ms)
+✔ [50/50] Built «对拍»:exe (584ms)
+Build completed successfully (50 jobs).
+     Removed 0 files
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.26
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.151
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling syn v3.0.6
+   Compiling serde_derive v1.0.229
+   Compiling endfield-sim v0.1.0 (/tmp/tmp.2mLFAtpEhu/规则模拟器)
+    Finished `release` profile [optimized] target(s) in 3.48s
+site_golden
+    Finished `release` profile [optimized] target(s) in 0.01s
+26 份，3361 例，建成 3312、拒绝 49，三方逐字节全等
+    Finished `release` profile [optimized] target(s) in 0.01s
+43 份，1430 段，10422 步，11502 行，三方逐字节全等
+    Finished `release` profile [optimized] target(s) in 0.01s
+    Finished `release` profile [optimized] target(s) in 0.01s
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.26
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling hashbrown v0.17.1
+   Compiling serde_json v1.0.151
+   Compiling equivalent v1.0.2
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling indexmap v2.14.2
+   Compiling syn v3.0.6
+   Compiling serde_derive v1.0.229
+   Compiling endfield-sim v0.1.0 (/tmp/tmp.2mLFAtpEhu/规则模拟器)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.79s
+     Running tests/legal_base.rs (target/debug/build/endfield-sim/c1ec0cb15fc15123/out/legal_base-c1ec0cb15fc15123)
+
+running 6 tests
+test checks_compliance_port_history_and_current_paths_separately ... ok
+test current_rule_reselects_after_item_reaches_warehouse ... ok
+test solver_rejects_non_integer_and_out_of_range_snapshot_numbers ... ok
+test failed_operation_and_illegal_offline_are_atomic ... ok
+test snapshot_objects_have_strictly_increasing_utf8_keys ... ok
+test input_port_limits_apply_to_every_prefix ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+通过：四种计数组合、离线重排、仓储操作、默认值、错误退出与零步。
+核接口.py 原断言 62 次（成功 29，拒绝 33），补充双端用例 166 次（成功 26，拒绝 140），正式入口测试全部通过
+    Finished `release` profile [optimized] target(s) in 0.01s
+种子 0x5eed20261128，25 种布局，200 份 × 300 步，61704 行，0 差异
+site_interfaces
+    Finished `release` profile [optimized] target(s) in 0.01s
+   Compiling endfield-sim v0.1.0 (/tmp/tmp.2mLFAtpEhu/规则模拟器)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/site.rs (target/debug/build/endfield-sim/8c39158f530f643c/out/site-8c39158f530f643c)
+
+running 13 tests
+test blueprint_uses_whole_rectangles_and_batch_local_order ... ok
+test core_order_must_match_the_site ... ok
+test footprint_intersects_inclusive_power_rectangle ... ok
+test gate_at_last_straight_belt_cell_in_final_blueprint ... ok
+test gate_can_use_earlier_and_same_batch_including_later_belts ... ok
+test core_ranks_change_events_only ... ok
+test permutations_use_placement_ids_including_pylons ... ok
+test horizontal_core_outlet_numbers ... ok
+test footprints_and_occupied_ids ... ok
+test general_and_formal_warehouse_edges ... ok
+test gate_support_at_observed_ports_and_empty_sides ... ok
+test gate_rate_limit_after_offline_reorder ... ok
+test gate_rate_limit_load_update_and_rollback ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+上游 66 份格式错误及 1 份首核错表双端拒绝，零例及大数 3 例双端全等，Rust 5 份机器字长越界非零退出
+site_random
+    Finished `release` profile [optimized] target(s) in 0.01s
+密铺 1000 张 × 3 个排列，另 1000 个拒绝例，0 差异，种子 20261128
+模板 100 张 × 3 个排列，另 100 个拒绝例，0 差异，种子 20261128
+   Compiling hashbrown v0.17.1
+   Compiling serde_json v1.0.151
+   Compiling equivalent v1.0.2
+   Compiling indexmap v2.14.2
+   Compiling endfield-sim v0.1.0 (/tmp/tmp.2mLFAtpEhu/规则模拟器)
+    Finished `release` profile [optimized] target(s) in 2.62s
+     Running unittests src/lib.rs (target/release/build/endfield-sim/e8db1c5fc40df559/out/endfield_sim-e8db1c5fc40df559)
+
+running 1 test
+test site_input::site_reorder::chain_columns ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.03s
+
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running unittests src/lib.rs (target/release/build/endfield-sim/e8db1c5fc40df559/out/endfield_sim-e8db1c5fc40df559)
+
+running 1 test
+正式入口与 Lean 逐字节全等 2097 行
+test oracle::legal_replay::legal_chain ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.06s
+
+串联 100 张 × 100 步，10457 行，80 张含断头、1 张含普通带环，Lean 判合法和 LegalBase 逐行核对 20 张，0 差异，种子 0xb20261128
+   Compiling endfield-sim v0.1.0 (/tmp/tmp.2mLFAtpEhu/规则模拟器)
+    Finished `release` profile [optimized] target(s) in 1.61s
+     Running 验收/empty_rect.rs (target/release/build/endfield-sim/6957ffb08605820f/out/empty_rect-6957ffb08605820f)
+
+running 1 test
+224 张随机场地，8 张定向边界，232/232 与四重穷举全等
+test random_and_boundaries ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.17s
+
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running unittests src/lib.rs (target/release/build/endfield-sim/e8db1c5fc40df559/out/endfield_sim-e8db1c5fc40df559)
+
+running 3 tests
+test probe::replay::specification_and_targets ... ok
+test probe::replay::stock_errors_and_exact_brent_budget ... ok
+随机走步状态比较：相等 1326 次，不等 2514 次，0 分歧
+test probe::replay::export ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.08s
+
+粉碎冷启 [18, 8] [['源石粉末', 1]] []
+粉碎循环起点 [0, 8] [['源石粉末', 1]] []
+满原料 [18, 8] [['源石粉末', 1]] []
+两种残留 [18, 8] [['源石粉末', 1], ['高容谷地电池', 0]] []
+零预算清残留 未检出 [['源石粉末', 0], ['高容谷地电池', 0]] []
+零预算无动作 未检出 [['源石粉末', 0]] []
+漏收粉末 未检出 [['高容谷地电池', 0]] [['源石粉末', 0, 13]]
+有限库存被消耗 未检出 [['源石粉末', 13]] [['源矿', 52, 36]]
+一减一增 未检出 [] [['源矿', 52, 36], ['源石粉末', 0, 13]]
+补给净回流 未检出 [] [['源石粉末', 52, 65]]
+机器关停 [408, 1] [['源石粉末', 0]] []
+预装原料 [10, 8] [['源石粉末', 1]] []
+限速一件 [26, 40] [['源石粉末', 1]] []
+累计封口 [71, 4] [['源石粉末', 0]] []
+离线后再探 [72, 4] [['源石粉末', 0]] []
+预算不足已重现 未检出 [] []
+孤立准入口 [0, 4] [] []
+空基地 [0, 1] [] []
+五十三口恰足 [0, 1] [['源石粉末', 0]] []
+双线同步 [18, 8] [['源石粉末', 1], ['蓝铁块', 1]] []
+补收与漂移并存 未检出 [['蓝铁块', 13]] [['源石粉末', 0, 13], ['蓝铁矿', 60, 44]]
+无线箱首次交付 [1, 40] [['高容谷地电池', 0], ['精选荞愈胶囊', 0]] []
+箱仓储模式 [0, 1] [['高容谷地电池', 0], ['精选荞愈胶囊', 0]] []
+原料先回流再耗尽 [41, 40] [['源石粉末', 5]] []
+24 组 Lean 轨迹，16 组循环、8 组未检出，3703 个宏步、4158 条探针指令，另 24 行初态观测和 1 次离线，0 差异
+   Compiling endfield-sim v0.1.0 (/tmp/tmp.2mLFAtpEhu/规则模拟器)
+    Finished `release` profile [optimized] target(s) in 0.25s
+     Running 验收/probe_baseline.rs (target/release/build/endfield-sim/dab61ccf4c72133b/out/probe_baseline-dab61ccf4c72133b)
+
+running 1 test
+208 台制造单位，312 格传送带，52 个出矿口（46 个仓库取货口和核心 6 口），52 个无线箱
+release 平均步时 184.843 µs（10000 步共 1.848432 s），探针 10000 步 1.849930 s，蓝铁粉末净增 64220
+test full_factory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.69s
+

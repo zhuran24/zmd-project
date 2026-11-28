@@ -1,0 +1,38 @@
+running 1 test
+208 台制造单位，312 格传送带，52 个出矿口（46 个仓库取货口和核心 6 口），52 个无线箱
+release 平均步时 184.143 µs（10000 步共 1.841428 s），探针 10000 步 1.841465 s，蓝铁粉末净增 64220
+test full_factory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.87s
+step 245258.466415 245259.387129 918 samples
+39.54% <endfield_sim::state::State>::step::<endfield_sim::step::Twice>
+25.16% <endfield_sim::state::State>::source
+9.15% <endfield_sim::state::State>::move_one
+9.04% <endfield_sim::state::State>::judge::<<endfield_sim::state::State>::step<endfield_sim::step::Twice>::{closure#1}>
+4.25% <endfield_sim::state::State>::timers
+3.81% <endfield_sim::state::State>::destination
+3.59% <endfield_sim::state::State>::facility_groups::<<endfield_sim::state::State>::step<endfield_sim::step::Twice>::{closure#1}>
+1.20% <endfield_sim::state::State>::transfer
+0.98% cfree
+0.87% <endfield_sim::state::Machine>::start
+0.76% <endfield_sim::state::State>::deposit
+0.44% <alloc::vec::Vec<endfield_sim::model::Channel> as alloc::vec::spec_from_iter::SpecFromIter<endfield_sim::model::Channel, core::iter::adapters::copied::Copied<core::iter::adapters::filter::Filter<core::slice::iter::Iter<endfield_sim::model::Channel>, <endfield_sim::state::State>::facility_groups<<endfield_sim::state::State>::step<endfield_sim::step::Twice>::{closure#1}>::{closure#0}>>>>::from_iter
+0.33% <endfield_sim::state::State>::selections::<endfield_sim::step::Twice>
+0.22% malloc
+0.11% __rustc::__rdl_alloc
+probe 245260.307852 245261.228585 920 samples
+39.89% <endfield_sim::state::State>::step::<endfield_sim::step::Twice>
+29.02% <endfield_sim::state::State>::source
+10.00% <endfield_sim::state::State>::judge::<<endfield_sim::state::State>::step<endfield_sim::step::Twice>::{closure#1}>
+6.52% <endfield_sim::state::State>::move_one
+3.91% <endfield_sim::state::State>::destination
+2.93% <endfield_sim::state::State>::timers
+2.50% <endfield_sim::state::State>::facility_groups::<<endfield_sim::state::State>::step<endfield_sim::step::Twice>::{closure#1}>
+0.87% malloc
+0.76% <endfield_sim::state::State>::deposit
+0.65% cfree
+0.65% <endfield_sim::state::State>::transfer
+0.43% <alloc::raw_vec::RawVecInner>::finish_grow
+0.33% __rustc::__rdl_dealloc
+0.22% <[endfield_sim::model::Channel]>::rotate_left
+0.22% __rustc::__rdl_alloc

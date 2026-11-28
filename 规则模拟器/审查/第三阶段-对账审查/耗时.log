@@ -1,0 +1,42 @@
+rustc 1.100.0 (0ef1bc386 2026-11-09) (Arch Linux rust 1:1.100.0-1)
+Model name:                              13th Gen Intel(R) Core(TM) i9-13900KS
+
+running 1 test
+208 台制造单位，312 格传送带，52 个出矿口（46 个仓库取货口和核心 6 口），52 个无线箱
+release 平均步时 184.446 µs（10000 步共 1.844458 s），探针 10000 步 1.844422 s，蓝铁粉末净增 64220
+test full_factory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.69s
+
+
+running 1 test
+208 台制造单位，312 格传送带，52 个出矿口（46 个仓库取货口和核心 6 口），52 个无线箱
+release 平均步时 184.534 µs（10000 步共 1.845342 s），探针 10000 步 1.844919 s，蓝铁粉末净增 64220
+test full_factory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.69s
+
+
+running 1 test
+208 台制造单位，312 格传送带，52 个出矿口（46 个仓库取货口和核心 6 口），52 个无线箱
+release 平均步时 184.654 µs（10000 步共 1.846539 s），探针 10000 步 1.847142 s，蓝铁粉末净增 64220
+test full_factory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.73s
+
+
+running 1 test
+208 台制造单位，312 格传送带，52 个出矿口（46 个仓库取货口和核心 6 口），52 个无线箱
+release 平均步时 184.913 µs（10000 步共 1.849130 s），探针 10000 步 1.849093 s，蓝铁粉末净增 64220
+test full_factory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.76s
+
+
+running 1 test
+208 台制造单位，312 格传送带，52 个出矿口（46 个仓库取货口和核心 6 口），52 个无线箱
+release 平均步时 184.445 µs（10000 步共 1.844452 s），探针 10000 步 1.846537 s，蓝铁粉末净增 64220
+test full_factory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.87s
+

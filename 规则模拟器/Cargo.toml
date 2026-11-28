@@ -12,3 +12,11 @@ overflow-checks = true
 
 [dev-dependencies]
 serde_json = { version = "1.0.129", features = ["preserve_order"] }
+
+[[test]]
+name = "probe_baseline"
+path = "验收/probe_baseline.rs"
+
+[[test]]
+name = "empty_rect"
+path = "验收/empty_rect.rs"

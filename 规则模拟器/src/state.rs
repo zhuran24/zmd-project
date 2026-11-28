@@ -29,6 +29,7 @@ impl Filter {
         }
     }
 }
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Gate {
     pub filter: Filter,
     pub count: usize,
@@ -62,21 +63,25 @@ impl Gate {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Load {
     pub item: Item,
     pub stopped: usize,
     pub from: Option<Cell>,
 }
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Transport {
     Plain,
     Split(Option<Channel>),
     Gate(Gate),
 }
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Batch {
     Idle,
     Running(&'static Recipe, u32), // cache is exactly this recipe's ordered materials
     Finished(Stack),               // cache holds an entire batch waiting for the output
 }
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Machine {
     pub kind: Kind,
     pub enabled: bool,
@@ -84,18 +89,21 @@ pub(crate) struct Machine {
     pub output: Option<Stack>,
     pub batch: Batch,
 }
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct BoxState {
     pub slots: [Option<Stack>; 6],
     pub enabled: bool,
     pub storage: bool,
     pub cooldown: u32,
 }
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Facility {
     Machine(Machine),
     Box(BoxState),
     Core([Option<Item>; CORE_OUTLETS]),
     Pickup(Option<Item>),
 }
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Body {
     Transport {
         load: Option<Load>,
@@ -106,10 +114,14 @@ pub(crate) enum Body {
         moved: Vec<Channel>,
     },
 }
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Unit {
     pub last_index: usize,
     pub body: Body,
 }
+// 两个 State 相等和两份快照相等是一回事，前提是单位号和各单位的种类相同
+// （同一份历史、或离线换先后前后）。不同布局之间不要直接比。
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct State {
     pub units: BTreeMap<Id, Unit>,
     pub warehouse: [usize; ITEMS.len()],
