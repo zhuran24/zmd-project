@@ -83,17 +83,7 @@ impl OracleRunner {
     fn tables(h: &History) -> Res<Tables> {
         Tables::build(h, waiting, |_| Ok(()))
     }
-    fn segment(v: &V, out: &mut impl Write) -> Res<()> {
-        keys(
-            v,
-            &[
-                "历史", "供电", "端口", "未定", "状态", "操作", "期望", "备注",
-            ],
-        )?;
-        if let Some(note) = v.get("备注") {
-            note.as_str().ok_or("备注需要字符串")?;
-        }
-        let events = history(field(v, "历史")?)?;
+    fn parameters(v: &V) -> Res<(Parameters, &str)> {
         let policy = field(v, "未定")?;
         keys(
             policy,
@@ -118,6 +108,20 @@ impl OracleRunner {
             on_change: counters("改设定后的计数")?,
             on_offline: counters("离线后的计数")?,
         };
+        Ok((params, rule))
+    }
+    fn segment(v: &V, out: &mut impl Write) -> Res<()> {
+        keys(
+            v,
+            &[
+                "历史", "供电", "端口", "未定", "状态", "操作", "期望", "备注",
+            ],
+        )?;
+        if let Some(note) = v.get("备注") {
+            note.as_str().ok_or("备注需要字符串")?;
+        }
+        let events = history(field(v, "历史")?)?;
+        let (params, rule) = Self::parameters(v)?;
         let sim = Simulation::new(events, params, field(v, "状态")?, Self::tables)?;
         let mut runner = Self { sim };
         match rule {
@@ -167,14 +171,20 @@ impl OracleRunner {
         Ok(())
     }
     pub fn run(input: &str, out: &mut impl Write) -> Res<()> {
-        let v = json::parse(input)?;
-        keys(&v, &["版本", "段"])?;
-        if decode::<u64>(field(&v, "版本")?)? != 1 {
+        Self::run_document(&json::parse(input)?, out)
+    }
+    pub(crate) fn run_document(v: &V, out: &mut impl Write) -> Res<()> {
+        keys(v, &["版本", "段"])?;
+        if decode::<u64>(field(v, "版本")?)? != 1 {
             return Err("只支持版本 1".into());
         }
-        for (i, s) in array(field(&v, "段")?)?.iter().enumerate() {
+        for (i, s) in array(field(v, "段")?)?.iter().enumerate() {
             Self::segment(s, out).map_err(|e| format!("第 {} 段 {e}", i + 1))?
         }
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "../验收/legal_replay.rs"]
+mod legal_replay;

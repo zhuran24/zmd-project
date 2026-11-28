@@ -1,0 +1,25 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.26
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.151
+   Compiling equivalent v1.0.2
+   Compiling hashbrown v0.17.1
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling syn v3.0.6
+   Compiling indexmap v2.14.2
+   Compiling serde_derive v1.0.229
+   Compiling endfield-sim v0.1.0 (/tmp/tmp6vm7k076/sim)
+    Finished `release` profile [optimized] target(s) in 6.80s
+     Running unittests src/lib.rs (target/release/build/endfield-sim/3fd0b39d66de5e63/out/endfield_sim-3fd0b39d66de5e63)
+
+running 1 test
+正式入口与 Lean 逐字节全等 6976 行
+test oracle::legal_replay::legal_chain ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.20s
+
+128 张，每张 3 个排列、100 步、9 项操作，全等 13952 行。合法 64 张

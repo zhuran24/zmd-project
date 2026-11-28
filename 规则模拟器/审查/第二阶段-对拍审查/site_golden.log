@@ -1,0 +1,50 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.26
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.151
+   Compiling serde v1.0.229
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling syn v3.0.6
+   Compiling serde_derive v1.0.229
+   Compiling endfield-sim v0.1.0 (/tmp/endfield-review-xDfC/规则模拟器)
+    Finished `release` profile [optimized] target(s) in 6.36s
+26 份，3361 例，建成 3312、拒绝 49，三方逐字节全等
+    Finished `release` profile [optimized] target(s) in 0.01s
+43 份，1430 段，10422 步，11502 行，三方逐字节全等
+    Finished `release` profile [optimized] target(s) in 0.00s
+    Finished `release` profile [optimized] target(s) in 0.00s
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.26
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling hashbrown v0.17.1
+   Compiling equivalent v1.0.2
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.151
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.18
+   Compiling indexmap v2.14.2
+   Compiling syn v3.0.6
+   Compiling serde_derive v1.0.229
+   Compiling endfield-sim v0.1.0 (/tmp/endfield-review-xDfC/规则模拟器)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.84s
+     Running tests/legal_base.rs (target/debug/build/endfield-sim/75236e564a68eacc/out/legal_base-75236e564a68eacc)
+
+running 6 tests
+test checks_compliance_port_history_and_current_paths_separately ... ok
+test current_rule_reselects_after_item_reaches_warehouse ... ok
+test solver_rejects_non_integer_and_out_of_range_snapshot_numbers ... ok
+test input_port_limits_apply_to_every_prefix ... ok
+test snapshot_objects_have_strictly_increasing_utf8_keys ... ok
+test failed_operation_and_illegal_offline_are_atomic ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+通过：四种计数组合、离线重排、仓储操作、默认值、错误退出与零步。
+核接口.py 原断言 62 次（成功 29，拒绝 33），补充双端用例 166 次（成功 26，拒绝 140），正式入口测试全部通过
+    Finished `release` profile [optimized] target(s) in 0.00s
+种子 0x5eed20261128，25 种布局，200 份 × 300 步，61704 行，0 差异

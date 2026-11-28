@@ -30,8 +30,8 @@ pub(crate) fn keys(v: &V, names: &[&str]) -> Res<()> {
     Ok(())
 }
 
-// Read the JSON tokens as written. In particular an object can never be
-// mistaken for serde_json's private arbitrary-precision number representation.
+// Read objects key by key so that a repeated key is an error; serde_json's own
+// map would silently keep the last value.
 struct Object(Map<String, V>);
 struct ObjectVisitor;
 impl<'de> Visitor<'de> for ObjectVisitor {

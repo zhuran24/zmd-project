@@ -1,0 +1,26 @@
+    Finished `release` profile [optimized] target(s) in 0.01s
+密铺 1000 张 × 3 个排列，另 1000 个拒绝例，0 差异，种子 20261128
+模板 100 张 × 3 个排列，另 100 个拒绝例，0 差异，种子 20261128
+   Compiling hashbrown v0.17.1
+   Compiling serde_json v1.0.151
+   Compiling equivalent v1.0.2
+   Compiling indexmap v2.14.2
+   Compiling endfield-sim v0.1.0 (/tmp/endfield-review-xDfC/规则模拟器)
+    Finished `release` profile [optimized] target(s) in 4.94s
+     Running unittests src/lib.rs (target/release/build/endfield-sim/3fd0b39d66de5e63/out/endfield_sim-3fd0b39d66de5e63)
+
+running 1 test
+test site_input::site_reorder::chain_columns ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.04s
+
+    Finished `release` profile [optimized] target(s) in 0.02s
+     Running unittests src/lib.rs (target/release/build/endfield-sim/3fd0b39d66de5e63/out/endfield_sim-3fd0b39d66de5e63)
+
+running 1 test
+正式入口与 Lean 逐字节全等 2097 行
+test oracle::legal_replay::legal_chain ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.07s
+
+串联 100 张 × 100 步，10457 行，80 张含断头、1 张含普通带环，Lean 判合法和 LegalBase 逐行核对 20 张，0 差异，种子 0xb20261128

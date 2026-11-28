@@ -1,4 +1,4 @@
-use endfield_sim::{Res, oracle::OracleRunner};
+use endfield_sim::{Res, run_script};
 use std::{
     env, fs,
     io::{self, Write},
@@ -8,7 +8,7 @@ use std::{
 fn run(path: &Path) -> Res<()> {
     let input = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let mut out = io::BufWriter::new(io::stdout().lock());
-    let result = OracleRunner::run(&input, &mut out);
+    let result = run_script(&input, &mut out);
     out.flush().map_err(|e| e.to_string())?;
     result
 }

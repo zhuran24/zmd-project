@@ -5,7 +5,11 @@ use std::collections::BTreeMap;
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Filter {
     Open,
-    Item(Item, Option<usize>, Option<usize>),
+    Item {
+        item: Item,
+        total: Option<usize>,
+        rate: Option<usize>,
+    },
 }
 impl Filter {
     pub fn new(item: Option<Item>, total: Option<usize>, rate: Option<usize>) -> Res<Self> {
@@ -13,7 +17,7 @@ impl Filter {
             return Err("准入口上限越界".into());
         }
         match item {
-            Some(i) => Ok(Self::Item(i, total, rate)),
+            Some(item) => Ok(Self::Item { item, total, rate }),
             None if total.is_none() && rate.is_none() => Ok(Self::Open),
             None => Err("未设放行物品不能设上限".into()),
         }
@@ -21,7 +25,7 @@ impl Filter {
     pub fn fields(&self) -> (Option<Item>, Option<usize>, Option<usize>) {
         match self {
             Self::Open => (None, None, None),
-            Self::Item(i, a, b) => (Some(*i), *a, *b),
+            Self::Item { item, total, rate } => (Some(*item), *total, *rate),
         }
     }
 }
@@ -35,7 +39,11 @@ impl Gate {
     pub fn accepts(&self, item: Item) -> bool {
         match self.filter {
             Filter::Open => true,
-            Filter::Item(x, total, rate) => {
+            Filter::Item {
+                item: x,
+                total,
+                rate,
+            } => {
                 item == x
                     && total.is_none_or(|n| self.count < n)
                     && rate.is_none_or(|n| self.quotas.len() < n)
