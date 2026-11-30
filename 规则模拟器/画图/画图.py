@@ -206,25 +206,6 @@ class Diagram:
         ]
         self.d.polygon([self.point(*p) for p in triangle], fill="#ffe1a5")
 
-    def belt_mark(self, x, y, side):
-        dx, dy = DELTA[side]
-        # Open chevron beside the central cargo disk, with a translucent
-        # outline for contrast on both the light and dark belt textures.
-        points = [
-            self.point(
-                x + 0.5 + dx * along - dy * across, y + 0.5 + dy * along + dx * across
-            )
-            for along, across in ((0.13, -0.32), (0.42, 0), (0.13, 0.32))
-        ]
-        pen = ImageDraw.Draw(self.image, "RGBA")
-        for color, width in [((31, 27, 20, 210), 0.13), ((255, 225, 153, 225), 0.078)]:
-            pen.line(
-                points,
-                fill=color,
-                width=max(1, round(width * self.cell)),
-                joint="curve",
-            )
-
     def junction_marks(self, u):
         for p in u["端口"]:
             x, y = p["格"]
@@ -249,8 +230,6 @@ class Diagram:
                 if flip:
                     im = ImageOps.flip(im)
                 self.paste(im.rotate(-90 * (turns % 4), expand=True), *sprite_rect(u))
-                if k == "传送带":
-                    self.belt_mark(x, y, d[1])
                 return
         if k == "传送带":
             self.box(x, y, w, h, "#414247", "#797570")
@@ -305,7 +284,7 @@ class Diagram:
             radius = 0.5 - depth / 2 - inset
             cx, cy = x + 0.5 + dx * radius, y + 0.5 + dy * radius
             if u["种类"] == "传送带":
-                # Keep the connection tick clear of the chevron at the exit.
+                # Keep the connection tick clear of the sprite's own arrow.
                 length = 0.16
                 cx -= dy * 0.32
                 cy += dx * 0.32
