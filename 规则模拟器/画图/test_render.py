@@ -38,14 +38,15 @@ class RenderTest(unittest.TestCase):
                     {"格": [13, 12], "边": "上", "出": False, "接通": False},
                 ],
             }
-            d = Diagram([unit], "实图", 64, assets)
+            d = Diagram([unit], 64, assets)
             im = d.render()
             self.assertEqual(im.size, (9 * 64, 4 * 64))
             self.assertEqual(im.getpixel(d.point(10.5, 12.1)), (0, 255, 0))
             self.assertEqual(im.getpixel(d.point(13.5, 12.1)), (69, 72, 73))
             self.assertEqual(im.getpixel(d.point(9.5, 13)), (0, 0, 255))
-            bare = Diagram([unit], "实图", 1, assets / "无素材").render()
-            self.assertEqual(bare.size, (9, 4))
+            missing = Diagram([unit], 1, assets / "无素材")
+            self.assertEqual(missing.render().size, (9, 4))
+            self.assertEqual(missing.missing, {"item_port_grinder_1"})
 
     def test_rotated_sprite_overhang(self):
         for side, footprint, expected in [
@@ -73,36 +74,35 @@ class RenderTest(unittest.TestCase):
             状态=dict(开机=True, 堵塞=False, 物品格=[[1, ["格", 0], [["砂叶", 1]]]]),
         )
         with tempfile.TemporaryDirectory() as tmp:
-            for style in ["实图", "粗略图"]:
-                diagram = Diagram([unit], style, 100, Path(tmp))
-                # Compare just the overlay against the same empty canvas.
-                before = diagram.image.copy()
-                diagram.overlay(unit)
-                diff = ImageChops.difference(before, diagram.image)
-                x0, y0, x1, y1 = diff.getbbox()
-                self.assertTrue(100 < x0 < 110 and 100 < y0 < 110)
-                self.assertTrue(175 < x1 < 200 and 175 < y1 < 200)
-                self.assertIsNotNone(diff.crop((140, 140, 160, 160)).getbbox())
+            diagram = Diagram([unit], 100, Path(tmp))
+            # Compare just the overlay against the same empty canvas.
+            before = diagram.image.copy()
+            diagram.overlay(unit)
+            diff = ImageChops.difference(before, diagram.image)
+            x0, y0, x1, y1 = diff.getbbox()
+            self.assertTrue(100 < x0 < 110 and 100 < y0 < 110)
+            self.assertTrue(175 < x1 < 200 and 175 < y1 < 200)
+            self.assertIsNotNone(diff.crop((140, 140, 160, 160)).getbbox())
 
     def test_unpowered_unit_without_state_has_disconnected_plug(self):
         unit = dict(
             种类="粉碎机", 朝向="右", 矩形=[0, 0, 3, 3], 端口=[], 名=None, 有电=False
         )
         with tempfile.TemporaryDirectory() as tmp:
-            for style in ["实图", "粗略图"]:
-                with self.subTest(style=style):
-                    diagram = Diagram([unit], style, 64, Path(tmp))
-                    unpowered = diagram.render()
-                    powered = Diagram([dict(unit, 有电=True)], style, 64, Path(tmp)).render()
-                    diff = ImageChops.difference(unpowered, powered)
-                    x0, y0, x1, y1 = diff.getbbox()
-                    self.assertGreaterEqual(x0, 64)
-                    self.assertGreaterEqual(y0, 64)
-                    self.assertLess(x1, 128 + 16)
-                    self.assertLess(y1, 128)
-                    self.assertEqual(unpowered.getpixel(diagram.point(0.72, 0.56)), (255, 172, 76))
+            diagram = Diagram([unit], 64, Path(tmp))
+            unpowered = diagram.render()
+            powered = Diagram([dict(unit, 有电=True)], 64, Path(tmp)).render()
+            diff = ImageChops.difference(unpowered, powered)
+            x0, y0, x1, y1 = diff.getbbox()
+            self.assertGreaterEqual(x0, 64)
+            self.assertGreaterEqual(y0, 64)
+            self.assertLess(x1, 128 + 16)
+            self.assertLess(y1, 128)
+            self.assertEqual(
+                unpowered.getpixel(diagram.point(0.72, 0.56)), (255, 172, 76)
+            )
 
-    def test_missing_item_falls_back_in_both_styles(self):
+    def test_missing_item_icon_falls_back_to_text(self):
         with tempfile.TemporaryDirectory() as tmp:
             unit = {
                 "种类": "物品准入口",
@@ -113,15 +113,11 @@ class RenderTest(unittest.TestCase):
                 "放行": "砂叶种子",
                 "有电": None,
             }
-            for style in ["实图", "粗略图"]:
-                d = Diagram([unit], style, 64, Path(tmp))
-                im = d.render()
-                other = Diagram(
-                    [dict(unit, 放行="荞花")], style, 64, Path(tmp)
-                ).render()
-                changed = ImageChops.difference(im, other).getbbox()
-                self.assertIsNotNone(changed)
-                self.assertTrue(all(64 < v < 128 for v in changed))
+            im = Diagram([unit], 64, Path(tmp)).render()
+            other = Diagram([dict(unit, 放行="荞花")], 64, Path(tmp)).render()
+            changed = ImageChops.difference(im, other).getbbox()
+            self.assertIsNotNone(changed)
+            self.assertTrue(all(64 < v < 128 for v in changed))
 
 
 if __name__ == "__main__":

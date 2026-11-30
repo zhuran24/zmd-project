@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -106,20 +107,16 @@ def sprite_rect(u):
 
 
 class Diagram:
-    def __init__(self, units, style, cell, assets):
+    def __init__(self, units, cell, assets):
         self.units = units
-        self.real = style == "实图"
         self.assets = assets
-        rects = [sprite_rect(u) if self.real else u["矩形"] for u in units] or [
-            [0, 0, 0, 0]
-        ]
+        self.missing = set()
+        rects = [sprite_rect(u) for u in units] or [[0, 0, 0, 0]]
         self.left = min(x for x, y, w, h in rects) - 1
         self.top = min(y for x, y, w, h in rects) - 1
         self.cols = max(x + w for x, y, w, h in rects) + 1 - self.left
         self.rows = max(y + h for x, y, w, h in rects) + 1 - self.top
-        self.cell = min(
-            cell or (128 if self.real else 64), 4096 // max(self.cols, self.rows)
-        )
+        self.cell = min(cell or 128, 4096 // max(self.cols, self.rows))
         self.image = Image.new(
             "RGB", (self.cols * self.cell, self.rows * self.cell), "#202a30"
         )
@@ -127,9 +124,7 @@ class Diagram:
         self.effects = assets / "3d-top-view/port-effects"
         manifest = self.effects / "manifest.json"
         self.manifest = (
-            json.loads(manifest.read_text())["effects"]
-            if self.real and manifest.exists()
-            else {}
+            json.loads(manifest.read_text())["effects"] if manifest.exists() else {}
         )
 
     def point(self, x, y):
@@ -187,25 +182,6 @@ class Diagram:
                 if k % 5 == 0:
                     self.text(x, y, k, 0.30, 0.8, "#b1c1c7")
 
-    def arrow(self, x, y, a, b):
-        ax, ay = DELTA[a]
-        bx, by = DELTA[b]
-        self.d.line(
-            [
-                self.point(x + ax * 0.5, y + ay * 0.5),
-                self.point(x, y),
-                self.point(x + bx * 0.36, y + by * 0.36),
-            ],
-            fill="#f7cd79",
-            width=max(2, self.cell // 12),
-        )
-        triangle = [
-            (x + bx * 0.45, y + by * 0.45),
-            (x + bx * 0.18 - by * 0.14, y + by * 0.18 + bx * 0.14),
-            (x + bx * 0.18 + by * 0.14, y + by * 0.18 - bx * 0.14),
-        ]
-        self.d.polygon([self.point(*p) for p in triangle], fill="#ffe1a5")
-
     def junction_marks(self, u):
         for p in u["端口"]:
             x, y = p["格"]
@@ -221,36 +197,17 @@ class Diagram:
             self.d.polygon(points, fill="#ffe0a0" if p["出"] else "#a4e5fa")
 
     def body(self, u):
-        k, d = u["种类"], u["朝向"]
-        x, y, w, h = u["矩形"]
-        if self.real:
-            key, turns, flip = sprite(u)
-            im = load(self.assets / "3d-top-view/sprites" / (key + ".webp"))
-            if im is not None:
-                if flip:
-                    im = ImageOps.flip(im)
-                self.paste(im.rotate(-90 * (turns % 4), expand=True), *sprite_rect(u))
-                return
-        if k == "传送带":
-            self.box(x, y, w, h, "#414247", "#797570")
-            self.arrow(x + 0.5, y + 0.5, *d)
-        elif k in LOGISTICS:
-            color, mark = {
-                "分流器": ("#386650", "分"),
-                "汇流器": ("#4b527f", "汇"),
-                "桥接器": ("#71557d", "桥"),
-                "物品准入口": ("#335d71", "准"),
-            }[k]
-            self.box(x, y, w, h, color, "#b4c3c2")
-            if not u.get("放行"):
-                self.text(x + 0.5, y + 0.5, mark, 0.41, 0.56)
-        else:
-            color = {
-                "协议核心": "#324956",
-                "供电桩": "#685b39",
-                "协议储存箱": "#555064",
-            }.get(k, "#365d60")
-            self.box(x, y, w, h, color, "#98b4b3")
+        key, turns, flip = sprite(u)
+        im = load(self.assets / "3d-top-view/sprites" / (key + ".webp"))
+        if im is None:
+            # No sprite on this machine: leave a plain box so the layout
+            # still reads; main() reports what was missing.
+            self.missing.add(key)
+            self.box(*u["矩形"], "#365d60", "#98b4b3")
+            return
+        if flip:
+            im = ImageOps.flip(im)
+        self.paste(im.rotate(-90 * (turns % 4), expand=True), *sprite_rect(u))
 
     @lru_cache(maxsize=16)
     def effect(self, on, output, side):
@@ -274,20 +231,17 @@ class Diagram:
         )
 
     def ports(self, u):
+        if u["种类"] == "传送带":
+            return
         for p in u["端口"]:
             side, on = p["边"], p["接通"]
             dx, dy = DELTA[side]
-            compact = u["种类"] in LOGISTICS or u["种类"] == "传送带"
+            compact = u["种类"] in LOGISTICS
             depth, length = (0.08, 0.35) if compact else (0.19, 0.79)
             x, y = p["格"]
             inset = {"协议核心": 0.23, "仓库取货口": 0.08}.get(u["种类"], 0)
             radius = 0.5 - depth / 2 - inset
             cx, cy = x + 0.5 + dx * radius, y + 0.5 + dy * radius
-            if u["种类"] == "传送带":
-                # Keep the connection tick clear of the sprite's own arrow.
-                length = 0.16
-                cx -= dy * 0.32
-                cy += dx * 0.32
             w, h = (depth, length) if dx else (length, depth)
             # Bridge input and output share an edge. Give each half the strip.
             if u["种类"] == "桥接器":
@@ -348,8 +302,6 @@ class Diagram:
             )
         if not small:
             name = u["名"] or k
-            if not self.real and u["名"]:
-                name += "／" + k
             name_y = 0.30 if stacks and k == "协议储存箱" else 0.5
             self.text(x + w / 2, y + h * name_y, name, 0.46, w - 0.25)
         if small:
@@ -362,8 +314,11 @@ class Diagram:
                         0.45,
                     )
                 else:
-                    dx, dy = DELTA[u["朝向"][1]] if k == "传送带" else (0, 0)
-                    self.icon(item, x + 0.5 - dx * 0.11, y + 0.5 - dy * 0.11, 0.55)
+                    # On a belt, sit toward the entry edge so the sprite's own
+                    # arrow at the cell centre stays visible ahead of the cargo.
+                    dx, dy = DELTA[u["朝向"][0]] if k == "传送带" else (0, 0)
+                    size = 0.42 if k == "传送带" else 0.55
+                    self.icon(item, x + 0.5 + dx * 0.27, y + 0.5 + dy * 0.27, size)
         elif stacks:
             cols = min(3, len(stacks))
             rows = (len(stacks) + cols - 1) // cols
@@ -426,9 +381,8 @@ class Diagram:
         self.grid()
         for u in self.units:
             self.body(u)
-        if self.real:
-            for u in self.units:
-                self.ports(u)
+        for u in self.units:
+            self.ports(u)
         for u in self.units:
             if u["种类"] in ("分流器", "汇流器", "桥接器"):
                 self.junction_marks(u)
@@ -439,7 +393,6 @@ class Diagram:
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("图面", type=Path)
-    p.add_argument("--画风", choices=["粗略图", "实图"], default="粗略图")
     p.add_argument("--格宽", type=int)
     p.add_argument("--素材", type=Path, default=ASSETS)
     p.add_argument("--输出", type=Path)
@@ -447,9 +400,14 @@ def main():
     if args.格宽 is not None and args.格宽 < 1:
         p.error("格宽至少为 1")
     units = json.loads(args.图面.read_text())["摆件"]
-    output = args.输出 or DEST / (args.图面.stem + "-" + args.画风 + ".png")
+    output = args.输出 or DEST / (args.图面.stem + ".png")
     output.parent.mkdir(parents=True, exist_ok=True)
-    Diagram(units, args.画风, args.格宽, args.素材).render().save(output, format="PNG")
+    diagram = Diagram(units, args.格宽, args.素材)
+    diagram.render().save(output, format="PNG")
+    if diagram.missing:
+        print(
+            "缺贴图，画成了灰框：" + "、".join(sorted(diagram.missing)), file=sys.stderr
+        )
     print(output)
 
 
