@@ -270,12 +270,18 @@ class Diagram:
             self.point(cx - size / 2, cy - size / 2),
             self.point(cx + size / 2, cy + size / 2),
         ]
-        style = dict(fill="#252928", outline="#dbca9e", width=max(1, self.cell // 48))
         if setting:
-            self.d.ellipse(tile, **style)
+            self.d.ellipse(
+                tile, fill="#252928", outline="#dbca9e", width=max(1, self.cell // 48)
+            )
         else:
+            # The game carries goods on dark crates with a faint rim.
             self.d.rounded_rectangle(
-                tile, radius=round(size * self.cell * 0.14), **style
+                tile,
+                radius=round(size * self.cell * 0.10),
+                fill="#2a2c30",
+                outline="#50555d",
+                width=max(1, round(size * self.cell * 0.05)),
             )
         if im:
             self.paste(im, cx - size * 0.46, cy - size * 0.46, size * 0.92, size * 0.92)
@@ -319,11 +325,11 @@ class Diagram:
                         0.45,
                     )
                 else:
-                    # On a belt, sit toward the entry edge so the sprite's own
-                    # arrow at the cell centre stays visible ahead of the cargo.
-                    dx, dy = DELTA[u["朝向"][0]] if k == "传送带" else (0, 0)
-                    size = 0.42 if k == "传送带" else 0.55
-                    self.icon(item, x + 0.5 + dx * 0.27, y + 0.5 + dy * 0.27, size)
+                    # As in the game, goods on a belt ride on the seam to the
+                    # next cell, midway between the sprites' centre arrows.
+                    dx, dy = DELTA[u["朝向"][1]] if k == "传送带" else (0, 0)
+                    size = 0.50 if k == "传送带" else 0.55
+                    self.icon(item, x + 0.5 + dx * 0.5, y + 0.5 + dy * 0.5, size)
         elif stacks:
             cols = min(3, len(stacks))
             rows = (len(stacks) + cols - 1) // cols
@@ -388,7 +394,9 @@ class Diagram:
             self.body(u)
         for u in self.units:
             self.ports(u)
-        for u in self.units:
+        # Belt goods overhang the next cell, so whatever stands there is
+        # drawn after them.
+        for u in sorted(self.units, key=lambda u: u["种类"] != "传送带"):
             if u["种类"] in ("分流器", "汇流器", "桥接器"):
                 self.junction_marks(u)
             self.overlay(u)
