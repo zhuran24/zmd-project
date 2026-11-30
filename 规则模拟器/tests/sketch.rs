@@ -1,4 +1,8 @@
-use endfield_sim::sketch::{Sketch, assemble};
+use endfield_sim::{
+    run_script,
+    sketch::{Sketch, assemble},
+    sketch_state,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -136,4 +140,57 @@ fn obstructed_path_and_wrong_polarity_are_local_errors() {
     assert!(error(&doc).contains("(5,2)"));
     doc["施工"][2] = json!({"种类":["物品准入口","左"],"贴口":["甲","出",2]});
     assert!(error(&doc).contains("没对上"));
+}
+
+#[test]
+fn dangling_belt_draws_with_contacts_but_cannot_run() {
+    let input = json!({
+        "版本": 1,
+        "施工": [
+            {"名":"磨","种类":["制造","粉碎机","右"],"位置":[10,10]},
+            {"名":"门","种类":["物品准入口","右"],"贴口":["磨","出",2]},
+            {"名":"断头带","种类":["传送带","左","右"],"位置":[14,11]}
+        ],
+        "开局": [["放行","门","荞花种子"]],
+        "演示": [["走",1]]
+    })
+    .to_string();
+    let mut output = Vec::new();
+    run_script(&input, &mut output).unwrap();
+    let data: Value = serde_json::from_slice(&output).unwrap();
+    let [machine, gate, belt] = data["摆件"].as_array().unwrap().as_slice() else {
+        panic!("expected a machine, a gate and a belt");
+    };
+    let contacts = |unit: &Value, output| {
+        unit["端口"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["出"] == output && p["接通"] == true)
+            .map(|p| p["格"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(machine["有电"], false);
+    assert_eq!(contacts(machine, true), [json!([12, 11])]);
+    assert_eq!(gate["放行"], "荞花种子");
+    assert_eq!(contacts(gate, true), [json!([13, 11])]);
+    let belt_ports = belt["端口"].as_array().unwrap();
+    assert_eq!(belt_ports.len(), 2);
+    for port in belt_ports {
+        assert_eq!(port["接通"], !port["出"].as_bool().unwrap());
+    }
+    assert!(
+        data["摆件"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|u| u.get("状态").is_none())
+    );
+    for steps in [Some(1), None] {
+        assert!(
+            sketch_state(&input, steps)
+                .unwrap_err()
+                .contains("现布局走不通")
+        );
+    }
 }

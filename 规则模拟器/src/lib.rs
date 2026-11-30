@@ -25,8 +25,7 @@ use topology::{History, Tables};
 pub fn run_script(input: &str, out: &mut impl std::io::Write) -> Res<()> {
     let v = json::parse(input)?;
     if v.get("施工").is_some() {
-        return writeln!(out, "{}", sketch::assemble(&v)?.drawing(false)?)
-            .map_err(|e| e.to_string());
+        return writeln!(out, "{}", sketch::static_drawing(&v)?).map_err(|e| e.to_string());
     }
     match (v.get("段"), v.get("场地")) {
         (Some(_), None) => oracle::OracleRunner::run_document(&v, out),

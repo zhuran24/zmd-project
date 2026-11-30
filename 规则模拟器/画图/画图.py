@@ -265,8 +265,6 @@ class Diagram:
             self.box(x, y, w, h, color, "#b4c3c2")
             if not u.get("放行"):
                 self.text(x + 0.5, y + 0.5, mark, 0.41, 0.56)
-            if k != "物品准入口":
-                self.junction_marks(u)
         else:
             color = {
                 "协议核心": "#324956",
@@ -375,8 +373,6 @@ class Diagram:
                 name += "／" + k
             name_y = 0.30 if stacks and k == "协议储存箱" else 0.5
             self.text(x + w / 2, y + h * name_y, name, 0.46, w - 0.25)
-        if not state:
-            return
         if small:
             for i, (_, item, _) in enumerate(stacks):
                 if len(stacks) > 1:
@@ -409,7 +405,7 @@ class Diagram:
                         min(0.49, row_height * 0.35),
                         size,
                     )
-        if state["堵塞"]:
+        if state and state["堵塞"]:
             cx, cy, r = x + w / 2, y + h * 0.24, min(0.37, w * 0.16)
             thick = max(2, self.cell // 13)
             self.d.ellipse(
@@ -425,7 +421,7 @@ class Diagram:
                 fill="#ff5a60",
                 width=thick,
             )
-        if u["有电"] is False or not state["开机"]:
+        if u.get("有电") is False or (state and not state["开机"]):
             # Draw the disconnected plug in grid units; the CJK font lacks ⚡.
             cx, cy = x + w * 0.24, y + h * 0.18
             amber = "#ffac4c"
@@ -455,6 +451,8 @@ class Diagram:
             for u in self.units:
                 self.ports(u)
         for u in self.units:
+            if u["种类"] in ("分流器", "汇流器", "桥接器"):
+                self.junction_marks(u)
             self.overlay(u)
         return self.image
 

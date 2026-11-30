@@ -273,7 +273,7 @@ enum Cue {
     Walk(u64),
     Apply(Action),
 }
-pub fn assemble(v: &Value) -> Res<Sketch> {
+fn read_plan(v: &Value) -> Res<Plan> {
     keys(v, &["版本", "施工", "开局", "演示"])?;
     if field(v, "版本")? != 1 {
         return Err("需要版本 1".into());
@@ -287,6 +287,45 @@ pub fn assemble(v: &Value) -> Res<Sketch> {
         })
         .map_err(|e| format!("施工第 {} 项 {e}", i + 1))?;
     }
+    Ok(plan)
+}
+
+fn demonstration(plan: &Plan, v: &Value) -> Res<Vec<Cue>> {
+    v.get("演示")
+        .map_or(Ok(&[][..]), array)?
+        .iter()
+        .map(|row| {
+            if let [op, n] = array(row)?
+                && op == "走"
+            {
+                Ok(Cue::Walk(decode(n)?))
+            } else {
+                Ok(Cue::Apply(plan.setting(row)?))
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn static_drawing(v: &Value) -> Res<Value> {
+    let plan = read_plan(v)?;
+    let site = Site::new(plan.pieces.clone())?;
+    let mut filters = BTreeMap::new();
+    for row in v.get("开局").map_or(Ok(&[][..]), array)? {
+        if let Action::SetGate(id, item, ..) = plan.setting(row)? {
+            filters.insert(id, item);
+        }
+    }
+    demonstration(&plan, v)?;
+    draw_units(&plan.pieces, &site, &plan.labels, |p, row| {
+        if matches!(p.kind, PlacementKind::物品准入口(_)) {
+            row["放行"] = json!(filters.get(&p.id).copied().flatten());
+        }
+        Ok(())
+    })
+}
+
+pub fn assemble(v: &Value) -> Res<Sketch> {
+    let plan = read_plan(v)?;
     let order: Vec<_> = plan.pieces.iter().map(|p| p.id).collect();
     let site = Site::new(plan.pieces.clone())?;
     let policy = CounterPolicy {
@@ -309,26 +348,11 @@ pub fn assemble(v: &Value) -> Res<Sketch> {
         },
         &json!({}),
     )?;
-    if let Some(rows) = v.get("开局") {
-        for row in array(rows)? {
-            base.apply(&plan.setting(row)?)
-                .map_err(|e| format!("{row} {e}"))?;
-        }
+    for row in v.get("开局").map_or(Ok(&[][..]), array)? {
+        base.apply(&plan.setting(row)?)
+            .map_err(|e| format!("{row} {e}"))?;
     }
-    let mut demo = Vec::new();
-    if let Some(rows) = v.get("演示") {
-        for row in array(rows)? {
-            demo.push(
-                if let [op, n] = array(row)?
-                    && op == "走"
-                {
-                    Cue::Walk(decode(n)?)
-                } else {
-                    Cue::Apply(plan.setting(row)?)
-                },
-            );
-        }
-    }
+    let demo = demonstration(&plan, v)?;
     Ok(Sketch {
         order,
         placements: plan.pieces,
@@ -354,45 +378,11 @@ impl Sketch {
     }
     pub fn drawing(&self, state: bool) -> Res<Value> {
         use crate::state::{Batch, Body, Facility, Transport};
-        use PlacementKind::*;
-        let mut rows = Vec::new();
-        for p in &self.placements {
-            let k = p.kind;
-            let facing = match k {
-                制造(_, d)
-                | 协议储存箱(d)
-                | 仓库取货口(d)
-                | 物品准入口(d)
-                | 分流器(d)
-                | 汇流器(d)
-                | 桥接器(d) => json!(d),
-                传送带(a, b) => json!([a, b]),
-                协议核心(axis) => json!(axis),
-                供电桩 => Value::Null,
-            };
-            let kind = match k {
-                桥接器(_) => json!("桥接器"),
-                供电桩 => json!("供电桩"),
-                _ => json!(k.unit_kind()),
-            };
-            let (w, h) = k.size();
-            let [x, y] = xy(p.pos);
-            let powered =
-                matches!(k, 制造(..) | 协议储存箱(_)).then(|| self.site.powered().contains(&p.id));
-            let ports = self
-                .site
-                .port_contacts(p.id)?
-                .into_iter()
-                .map(|(port, channel)| {
-                    json!({"格": xy(port.cell), "边": port.dir, "出": port.output,
-                       "接通": channel.is_some(), "单位号": port.unit})
-                })
-                .collect::<Vec<_>>();
-            let mut row = json!({"号":p.id,"名":self.names.get(&p.id),"种类":kind,"朝向":facing,"矩形":[x,y,w,h],"有电":powered,"端口":ports});
+        draw_units(&self.placements, &self.site, &self.names, |p, row| {
             let mut cargo = Vec::new();
             let mut jam = false;
             let mut enabled = true;
-            for id in p.id..=k.last_id(p.id)? {
+            for id in p.id..=p.kind.last_id(p.id)? {
                 let mut slot = |s: Value, stacks: Value| cargo.push(json!([id, s, stacks]));
                 if let Some(u) = self.base.0.state.units.get(&id) {
                     match &u.body {
@@ -439,10 +429,54 @@ impl Sketch {
                 }
             }
             if state {
-                row["状态"] = json!({"物品格":cargo,"堵塞":jam,"开机":enabled})
+                row["状态"] = json!({"物品格":cargo,"堵塞":jam,"开机":enabled});
             }
-            rows.push(row);
-        }
-        Ok(json!({"版本":1,"摆件":rows}))
+            Ok(())
+        })
     }
+}
+
+fn draw_units(
+    placements: &[Placement],
+    site: &Site,
+    names: &BTreeMap<Id, String>,
+    mut decorate: impl FnMut(&Placement, &mut Value) -> Res<()>,
+) -> Res<Value> {
+    use PlacementKind::*;
+    let mut rows = Vec::new();
+    for p in placements {
+        let k = p.kind;
+        let facing = match k {
+            制造(_, d)
+            | 协议储存箱(d)
+            | 仓库取货口(d)
+            | 物品准入口(d)
+            | 分流器(d)
+            | 汇流器(d)
+            | 桥接器(d) => json!(d),
+            传送带(a, b) => json!([a, b]),
+            协议核心(axis) => json!(axis),
+            供电桩 => Value::Null,
+        };
+        let kind = match k {
+            桥接器(_) => json!("桥接器"),
+            供电桩 => json!("供电桩"),
+            _ => json!(k.unit_kind()),
+        };
+        let (w, h) = k.size();
+        let [x, y] = xy(p.pos);
+        let powered = matches!(k, 制造(..) | 协议储存箱(_)).then(|| site.powered().contains(&p.id));
+        let ports = site
+            .port_contacts(p.id)?
+            .into_iter()
+            .map(|(port, channel)| {
+                json!({"格": xy(port.cell), "边": port.dir, "出": port.output,
+                   "接通": channel.is_some(), "单位号": port.unit})
+            })
+            .collect::<Vec<_>>();
+        let mut row = json!({"号":p.id,"名":names.get(&p.id),"种类":kind,"朝向":facing,"矩形":[x,y,w,h],"有电":powered,"端口":ports});
+        decorate(p, &mut row)?;
+        rows.push(row);
+    }
+    Ok(json!({"版本":1,"摆件":rows}))
 }

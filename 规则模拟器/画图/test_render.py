@@ -84,6 +84,24 @@ class RenderTest(unittest.TestCase):
                 self.assertTrue(175 < x1 < 200 and 175 < y1 < 200)
                 self.assertIsNotNone(diff.crop((140, 140, 160, 160)).getbbox())
 
+    def test_unpowered_unit_without_state_has_disconnected_plug(self):
+        unit = dict(
+            种类="粉碎机", 朝向="右", 矩形=[0, 0, 3, 3], 端口=[], 名=None, 有电=False
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            for style in ["实图", "粗略图"]:
+                with self.subTest(style=style):
+                    diagram = Diagram([unit], style, 64, Path(tmp))
+                    unpowered = diagram.render()
+                    powered = Diagram([dict(unit, 有电=True)], style, 64, Path(tmp)).render()
+                    diff = ImageChops.difference(unpowered, powered)
+                    x0, y0, x1, y1 = diff.getbbox()
+                    self.assertGreaterEqual(x0, 64)
+                    self.assertGreaterEqual(y0, 64)
+                    self.assertLess(x1, 128 + 16)
+                    self.assertLess(y1, 128)
+                    self.assertEqual(unpowered.getpixel(diagram.point(0.72, 0.56)), (255, 172, 76))
+
     def test_missing_item_falls_back_in_both_styles(self):
         with tempfile.TemporaryDirectory() as tmp:
             unit = {
