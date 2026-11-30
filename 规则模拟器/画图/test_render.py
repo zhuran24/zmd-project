@@ -1,6 +1,5 @@
 """用临时纯色素材核对外接框、坐标、图层及缺图回退。"""
 
-import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,23 +8,13 @@ from 画图 import Diagram, sprite_rect
 
 
 class RenderTest(unittest.TestCase):
-    def test_geometry_ports_and_frame_zero(self):
+    def test_geometry_and_ports(self):
         with tempfile.TemporaryDirectory() as tmp:
             assets = Path(tmp)
             sprites = assets / "3d-top-view/sprites"
             sprites.mkdir(parents=True)
             Image.new("RGB", (8, 8), "blue").save(
                 sprites / "item_port_grinder_1.webp", lossless=True
-            )
-            effects = sprites.parent / "port-effects"
-            effects.mkdir()
-            Image.new("RGB", (4, 4), "lime").save(effects / "zero.png")
-            Image.new("RGB", (4, 4), "red").save(effects / "one.png")
-            key = "v1.5/fx/P_interactive_large_pipeon_in_01"
-            pages = [{"file": n + ".png"} for n in ["zero", "one"]]
-            frames = [dict(page=i, x=0, y=0, width=4, height=4) for i in range(2)]
-            (effects / "manifest.json").write_text(
-                json.dumps({"effects": {key: dict(frames=frames, pages=pages)}})
             )
             # Synthetic dimensions/ports differ from the game's grinder.
             unit = {
@@ -41,9 +30,12 @@ class RenderTest(unittest.TestCase):
             d = Diagram([unit], 64, assets)
             im = d.render()
             self.assertEqual(im.size, (9 * 64, 4 * 64))
-            self.assertEqual(im.getpixel(d.point(10.5, 12.1)), (0, 255, 0))
-            self.assertEqual(im.getpixel(d.point(13.5, 12.1)), (69, 72, 73))
-            self.assertEqual(im.getpixel(d.point(9.5, 13)), (0, 0, 255))
+            # A connected port is lit across its tray; an idle one is left
+            # to the sprite.
+            self.assertEqual(im.getpixel(d.point(10.5, 12.12)), (255, 207, 130))
+            self.assertEqual(im.getpixel(d.point(10.5, 12.30)), (245, 156, 56))
+            self.assertEqual(im.getpixel(d.point(10.5, 12.60)), (0, 0, 255))
+            self.assertEqual(im.getpixel(d.point(13.5, 12.12)), (0, 0, 255))
             missing = Diagram([unit], 1, assets / "无素材")
             self.assertEqual(missing.render().size, (9, 4))
             self.assertEqual(missing.missing, {"item_port_grinder_1"})

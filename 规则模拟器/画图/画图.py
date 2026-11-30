@@ -6,7 +6,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 ASSETS = Path(__file__).resolve().parents[2] / "模拟器/public"
 DEST = Path.home() / ".local/share/zmd-local/图"
@@ -121,11 +121,6 @@ class Diagram:
             "RGB", (self.cols * self.cell, self.rows * self.cell), "#202a30"
         )
         self.d = ImageDraw.Draw(self.image)
-        self.effects = assets / "3d-top-view/port-effects"
-        manifest = self.effects / "manifest.json"
-        self.manifest = (
-            json.loads(manifest.read_text())["effects"] if manifest.exists() else {}
-        )
 
     def point(self, x, y):
         return (round((x - self.left) * self.cell), round((y - self.top) * self.cell))
@@ -209,56 +204,60 @@ class Diagram:
             im = ImageOps.flip(im)
         self.paste(im.rotate(-90 * (turns % 4), expand=True), *sprite_rect(u))
 
-    @lru_cache(maxsize=16)
-    def effect(self, on, output, side):
-        role = "out" if output else "in"
-        key = f"v1.5/fx/P_interactive_large_pipe{'on' if on else 'off'}_{role}_01"
-        info = self.manifest.get(key)
-        if not info:
-            return None
-        frame = info["frames"][0]
-        atlas = load(self.effects / info["pages"][frame["page"]]["file"])
-        if atlas is None:
-            return None
-        x, y, w, h = (frame[k] for k in ("x", "y", "width", "height"))
-        tile = atlas.crop((x, y, x + w, y + h))
-        if not on:
-            tile = ImageEnhance.Color(tile).enhance(0.12)
-            tile = ImageEnhance.Brightness(tile).enhance(0.55)
-        # The effect manifest uses yaw zero for a west input / east output.
-        return tile.rotate(
-            -90 * (SIDES.index(side) - (1 if output else 3)), expand=True
+    def lit(self, x, y, w, h, stripe):
+        """Orange glow over a connected port, as the game lights its tray."""
+
+        def pixels(x, y, w, h):
+            x0, y0 = self.point(x, y)
+            x1, y1 = self.point(x + w, y + h)
+            return x0, y0, max(x0, x1 - 1), max(y0, y1 - 1)
+
+        x0, y0, x1, y1 = pixels(x, y, w, h)
+        pad = max(2, self.cell // 10)
+        size = (x1 - x0 + 1 + 2 * pad, y1 - y0 + 1 + 2 * pad)
+        halo = Image.new("RGBA", size)
+        ImageDraw.Draw(halo).rectangle(
+            (pad, pad, size[0] - pad - 1, size[1] - pad - 1), fill=(255, 150, 40, 170)
         )
+        halo = halo.filter(ImageFilter.GaussianBlur(pad / 2))
+        self.image.paste(halo, (x0 - pad, y0 - pad), halo)
+        self.d.rectangle((x0, y0, x1, y1), fill="#f59c38")
+        self.d.rectangle(pixels(*stripe), fill="#ffcf82")
 
     def ports(self, u):
-        if u["种类"] == "传送带":
+        k = u["种类"]
+        if k == "传送带":
             return
         for p in u["端口"]:
-            side, on = p["边"], p["接通"]
-            dx, dy = DELTA[side]
-            compact = u["种类"] in LOGISTICS
-            depth, length = (0.08, 0.35) if compact else (0.19, 0.79)
+            # An idle port is already in the sprite: tray, chevron, edge bar.
+            if not p["接通"]:
+                continue
+            dx, dy = DELTA[p["边"]]
             x, y = p["格"]
-            inset = {"协议核心": 0.23, "仓库取货口": 0.08}.get(u["种类"], 0)
-            radius = 0.5 - depth / 2 - inset
-            cx, cy = x + 0.5 + dx * radius, y + 0.5 + dy * radius
-            w, h = (depth, length) if dx else (length, depth)
+            inset = {"协议核心": 0.23, "仓库取货口": 0.08}.get(k, 0)
+            # Depths are measured inward from the footprint edge, in cells:
+            # the sprites' tray spans 0.03-0.40 and its edge bar 0.07-0.17.
+            if k in LOGISTICS:
+                near, far, length, bar = 0.0, 0.08, 0.35, (0.02, 0.06)
+            elif inset:
+                # Core and unloader sprites draw their own port marks; keep
+                # the short strip that was fitted to them.
+                near, far, length, bar = 0.0, 0.19, 0.79, (0.05, 0.14)
+            else:
+                near, far, length, bar = 0.03, 0.40, 0.80, (0.07, 0.17)
+            slide = 0
             # Bridge input and output share an edge. Give each half the strip.
-            if u["种类"] == "桥接器":
+            if k == "桥接器":
                 slide = 0.20 if p["出"] else -0.20
-                cx += dy * slide
-                cy += dx * slide
-            self.box(
-                cx - w / 2,
-                cy - h / 2,
-                w,
-                h,
-                "#ffad45" if on else "#454849",
-                "#ffe2a7" if on else "#54575a",
-            )
-            effect = self.effect(on, p["出"], side)
-            if effect:
-                self.paste(effect, cx - w * 0.44, cy - h * 0.44, w * 0.88, h * 0.88)
+
+            def strip(a, b):
+                mid = 0.5 - inset - (a + b) / 2
+                cx = x + 0.5 + dx * mid + dy * slide
+                cy = y + 0.5 + dy * mid + dx * slide
+                w, h = (b - a, length) if dx else (length, b - a)
+                return cx - w / 2, cy - h / 2, w, h
+
+            self.lit(*strip(near, far), strip(*bar))
 
     def icon(self, item, cx, cy, size, count=None):
         im = load(
