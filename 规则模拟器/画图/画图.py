@@ -312,7 +312,13 @@ class Diagram:
                 setting=True,
             )
         if not small:
-            name = u["名"] or k
+            # The unit's own name always shows; a given name follows it.
+            given = u["名"]
+            name = (
+                k
+                if not given or given in k
+                else given if k in given else f"{k} {given}"
+            )
             name_y = 0.30 if stacks and k == "协议储存箱" else 0.5
             self.text(x + w / 2, y + h * name_y, name, 0.46, w - 0.25)
         if small:
