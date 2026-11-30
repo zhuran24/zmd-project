@@ -8,6 +8,23 @@ use crate::{
 use serde_json::{Value, json};
 use std::io::Write;
 
+pub(crate) fn read_kind(shape: &Value) -> Res<PlacementKind> {
+    use PlacementKind::*;
+    Ok(match array(shape)? {
+        [k, a, b] if k == "传送带" => 传送带(decode(a)?, decode(b)?),
+        [k, d] if k == "分流器" => 分流器(decode(d)?),
+        [k, d] if k == "汇流器" => 汇流器(decode(d)?),
+        [k, d] if k == "物品准入口" => 物品准入口(decode(d)?),
+        [k, d] if k == "桥接器" => 桥接器(decode(d)?),
+        [k, d] if k == "协议储存箱" => 协议储存箱(decode(d)?),
+        [k, m, d] if k == "制造" => 制造(decode(m)?, decode(d)?),
+        [k, a] if k == "协议核心" => 协议核心(decode(a)?),
+        [k, d] if k == "仓库取货口" => 仓库取货口(decode(d)?),
+        [k] if k == "供电桩" => 供电桩,
+        _ => return Err(format!("未知摆件种类或参数个数有误 {shape}")),
+    })
+}
+
 struct RawPlacement {
     id: Id,
     last_id: Id,
@@ -19,20 +36,7 @@ impl RawPlacement {
     fn read(v: &Value) -> Res<Self> {
         keys(v, &["号", "位置", "种类"])?;
         let shape = field(v, "种类")?;
-        use PlacementKind::*;
-        let kind = match array(shape)? {
-            [k, a, b] if k == "传送带" => 传送带(decode(a)?, decode(b)?),
-            [k, d] if k == "分流器" => 分流器(decode(d)?),
-            [k, d] if k == "汇流器" => 汇流器(decode(d)?),
-            [k, d] if k == "物品准入口" => 物品准入口(decode(d)?),
-            [k, d] if k == "桥接器" => 桥接器(decode(d)?),
-            [k, d] if k == "协议储存箱" => 协议储存箱(decode(d)?),
-            [k, m, d] if k == "制造" => 制造(decode(m)?, decode(d)?),
-            [k, a] if k == "协议核心" => 协议核心(decode(a)?),
-            [k, d] if k == "仓库取货口" => 仓库取货口(decode(d)?),
-            [k] if k == "供电桩" => 供电桩,
-            _ => return Err(format!("未知摆件种类或参数个数有误 {shape}")),
-        };
+        let kind = read_kind(shape)?;
         let id = decode(field(v, "号")?)?;
         Ok(Self {
             id,

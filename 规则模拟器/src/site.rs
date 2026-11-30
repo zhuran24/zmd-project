@@ -3,8 +3,10 @@
 mod empty_rect;
 mod geometry;
 pub use empty_rect::EmptyRect;
-pub use geometry::{CorePortOrder, Dir, GridPos, MachineKind, Parallel, Placement, PlacementKind};
-use geometry::{Port, SIDE};
+use geometry::SIDE;
+pub use geometry::{
+    CorePortOrder, Dir, GridPos, MachineKind, Parallel, Placement, PlacementKind, Port,
+};
 
 use crate::{Channel, Event, Id, Kind, Res};
 use std::collections::{BTreeMap, BTreeSet};
@@ -174,6 +176,19 @@ impl Site {
             powered,
             outlets,
         })
+    }
+
+    /// Geometry and final contact on each edge of a validated placement.
+    pub fn port_contacts(&self, id: Id) -> Res<Vec<(Port, Option<Channel>)>> {
+        let p = self
+            .pieces
+            .get(&id)
+            .ok_or_else(|| format!("未知摆件 {id}"))?;
+        let all: Vec<_> = self.pieces.values().collect();
+        Ok(p.ports
+            .iter()
+            .map(|&port| (port, p.contact(port, &all).map(|(_, ch)| ch)))
+            .collect())
     }
 
     pub fn powered(&self) -> &[Id] {

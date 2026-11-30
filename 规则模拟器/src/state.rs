@@ -180,6 +180,10 @@ pub(crate) fn add(stack: &mut Option<Stack>, item: Item, n: usize) {
     }
 }
 impl Machine {
+    pub(crate) fn output_fits(&self, (item, n): Stack) -> bool {
+        self.output
+            .is_none_or(|(x, count)| x == item && count + n <= 50)
+    }
     pub fn finish(&mut self, power: bool) {
         if let Batch::Running(r, t) = &self.batch
             && *t == 0
@@ -189,7 +193,7 @@ impl Machine {
             self.batch = Batch::Finished(r.output)
         }
         if let Batch::Finished((x, n)) = self.batch
-            && self.output.is_none_or(|(y, m)| x == y && n + m <= 50)
+            && self.output_fits((x, n))
         {
             add(&mut self.output, x, n);
             self.batch = Batch::Idle;

@@ -8,6 +8,7 @@ pub mod oracle;
 pub mod probe;
 pub mod site;
 mod site_input;
+pub mod sketch;
 mod snapshot;
 mod state;
 mod step;
@@ -23,6 +24,10 @@ use topology::{History, Tables};
 /// Dispatch a v1 document to the field or historical replay format.
 pub fn run_script(input: &str, out: &mut impl std::io::Write) -> Res<()> {
     let v = json::parse(input)?;
+    if v.get("施工").is_some() {
+        return writeln!(out, "{}", sketch::assemble(&v)?.drawing(false)?)
+            .map_err(|e| e.to_string());
+    }
     match (v.get("段"), v.get("场地")) {
         (Some(_), None) => oracle::OracleRunner::run_document(&v, out),
         (None, Some(_)) => site_input::run(&v, out),
@@ -98,4 +103,18 @@ impl LegalBase {
     pub fn snapshot(&self) -> Value {
         self.0.state.snapshot()
     }
+}
+
+/// Render a construction list after its demonstration or an explicit number of steps.
+pub fn sketch_state(input: &str, steps: Option<u64>) -> Res<Value> {
+    let mut plan = sketch::assemble(&json::parse(input)?)?;
+    match steps {
+        Some(n) => {
+            for _ in 0..n {
+                plan.base.step()
+            }
+        }
+        None => plan.play_demo()?,
+    }
+    plan.drawing(true)
 }

@@ -126,7 +126,7 @@ impl GridPos {
     pub fn j(self) -> u8 {
         self.j
     }
-    pub(super) fn neighbor(self, d: Dir) -> Option<Self> {
+    pub(crate) fn neighbor(self, d: Dir) -> Option<Self> {
         let (i, j) = match d {
             上 => (self.i, self.j.checked_sub(1)?),
             右 => (self.i + 1, self.j),
@@ -188,7 +188,7 @@ pub struct Placement {
 }
 
 impl PlacementKind {
-    pub(super) fn size(self) -> (u8, u8) {
+    pub fn size(self) -> (u8, u8) {
         match self {
             传送带(..) | 分流器(_) | 汇流器(_) | 物品准入口(_) | 桥接器(_) => {
                 (1, 1)
@@ -215,7 +215,7 @@ impl PlacementKind {
             供电桩 => (2, 2),
         }
     }
-    pub(super) fn unit_kind(self) -> Option<Kind> {
+    pub(crate) fn unit_kind(self) -> Option<Kind> {
         match self {
             传送带(..) => Some(Kind::传送带),
             分流器(_) => Some(Kind::分流器),
@@ -240,7 +240,7 @@ impl PlacementKind {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Port {
+pub struct Port {
     pub cell: GridPos,
     pub offset: u8,
     pub dir: Dir,
@@ -248,7 +248,7 @@ pub(super) struct Port {
     pub unit: Id,
 }
 impl Port {
-    pub(super) fn outlet_number(self, kind: PlacementKind) -> Option<usize> {
+    pub(crate) fn outlet_number(self, kind: PlacementKind) -> Option<usize> {
         if !self.output {
             return None;
         }
@@ -288,7 +288,7 @@ impl Port {
 
 impl Placement {
     // Called after validating the footprint, belt edges and the full id range.
-    pub(super) fn ports(self) -> Vec<Port> {
+    pub(crate) fn ports(self) -> Vec<Port> {
         let (w, h) = self.kind.size();
         let mut ports = Vec::new();
         let mut port = |output, dir: Dir, n| {
