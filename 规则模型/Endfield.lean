@@ -50,6 +50,7 @@ import Endfield.«回放».«蓝图里的准入口»
 import Endfield.«回放».«蓝图空格和直带相接»
 import Endfield.«回放».«供电范围右上角»
 import Endfield.«回放».«粉碎机整批进取货格»
+import Endfield.«回放».«粉碎机轮着做两种料»
 import Endfield.«回放».«制造单位头一条出口进汇流器»
 import Endfield.«回放».«准入口周期»
 import Endfield.«回放».«传输周期»
