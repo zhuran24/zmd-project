@@ -163,7 +163,6 @@ fn permutations_use_placement_ids_including_pylons() {
     let site = Site::new(vec![p(4, 0, 0, 桥接器(左)), p(12, 5, 5, 供电桩)]).unwrap();
     for ids in [vec![4], vec![12, 12], vec![4, 5], vec![4, 12, 4]] {
         assert!(site.history(&ids, &CorePortOrder::default()).is_err());
-        assert!(site.check_blueprints(&[ids]).is_err());
     }
     assert_eq!(
         site.history(&[12, 4], &CorePortOrder::default()).unwrap(),
@@ -171,8 +170,6 @@ fn permutations_use_placement_ids_including_pylons() {
             .map(|n| Event::Build(n, Kind::桥接器格))
             .collect::<Vec<_>>()
     );
-    assert!(site.check_blueprints(&[vec![12], vec![], vec![4]]).is_ok());
-    assert!(site.check_blueprints(&[vec![12, 4], vec![12]]).is_err());
     let empty = Site::new(vec![]).unwrap();
     assert!(
         empty
@@ -180,107 +177,6 @@ fn permutations_use_placement_ids_including_pylons() {
             .unwrap()
             .is_empty()
     );
-    assert!(empty.check_blueprints(&[]).is_ok());
-}
-
-#[test]
-fn blueprint_uses_whole_rectangles_and_batch_local_order() {
-    for (x, y, ok) in [(49, 49, true), (50, 49, false), (49, 50, false)] {
-        let site = Site::new(vec![p(0, 1, 1, 传送带(左, 右)), p(1, x, y, 供电桩)]).unwrap();
-        assert_eq!(site.check_blueprints(&[vec![1, 0]]).is_ok(), ok);
-        assert!(site.check_blueprints(&[vec![0, 1]]).is_err());
-        assert!(site.check_blueprints(&[vec![0], vec![1]]).is_ok());
-    }
-}
-
-#[test]
-fn gate_support_at_observed_ports_and_empty_sides() {
-    // Screen positions, with the equipment anchored at (20,20). Direction on
-    // the gate itself is immaterial; a neighboring port only has to face the cell.
-    for (k, positions) in [
-        (
-            协议储存箱(下),
-            vec![(21, 23, true), (21, 19, true), (23, 21, false)],
-        ),
-        (分流器(上), vec![(20, 21, true), (20, 19, true)]),
-        (汇流器(下), vec![(20, 21, true), (20, 19, true)]),
-        (桥接器(上), vec![(20, 21, true), (21, 20, true)]),
-        (物品准入口(下), vec![(20, 19, true), (20, 21, true)]),
-        (
-            制造(MachineKind::精炼炉, 下),
-            vec![(21, 23, true), (20, 19, true), (19, 21, false)],
-        ),
-        (
-            协议核心(上下),
-            vec![(21, 19, true), (19, 21, true), (20, 19, false)],
-        ),
-        (供电桩, vec![(20, 19, false)]),
-    ] {
-        for (x, y, ok) in positions {
-            let gate_dir = if matches!(k, 物品准入口(_)) {
-                下
-            } else {
-                右
-            };
-            let site = Site::new(vec![p(1, 20, 20, k), p(9, x, y, 物品准入口(gate_dir))]).unwrap();
-            assert_eq!(
-                site.check_blueprints(&[vec![9, 1]]).is_ok(),
-                ok,
-                "{k:?} ({x},{y})"
-            );
-        }
-    }
-    let site = Site::new(vec![
-        p(1, 0, 20, 仓库取货口(右)),
-        p(2, 1, 21, 物品准入口(上)),
-    ])
-    .unwrap();
-    assert!(site.check_blueprints(&[vec![1], vec![2]]).is_ok());
-    assert!(
-        Site::new(vec![p(1, 20, 20, 物品准入口(上))])
-            .unwrap()
-            .check_blueprints(&[vec![1]])
-            .is_err()
-    );
-}
-
-#[test]
-fn gate_can_use_earlier_and_same_batch_including_later_belts() {
-    let gate = p(3, 13, 11, 物品准入口(右));
-    let belts = [
-        p(4, 14, 11, 传送带(左, 右)),
-        p(5, 15, 11, 传送带(左, 右)),
-        p(6, 16, 11, 传送带(左, 右)),
-    ];
-    let site = Site::new(vec![gate, belts[0], belts[1], belts[2]]).unwrap();
-    assert!(site.check_blueprints(&[vec![3, 4, 5, 6]]).is_ok());
-    assert!(site.check_blueprints(&[vec![4, 5, 6], vec![3]]).is_ok());
-    assert!(site.check_blueprints(&[vec![3], vec![4, 5, 6]]).is_err());
-    assert!(site.check_blueprints(&[vec![4, 3, 5, 6]]).is_err());
-    let site = Site::new(vec![
-        p(2, 10, 10, 协议储存箱(右)),
-        gate,
-        belts[0],
-        belts[1],
-        belts[2],
-    ])
-    .unwrap();
-    assert!(site.check_blueprints(&[vec![2, 3, 4, 5, 6]]).is_ok());
-}
-
-#[test]
-fn gate_at_last_straight_belt_cell_in_final_blueprint() {
-    // The observed placement landed on the last belt cell. The from-empty
-    // blueprint contains the gate there and the previous belt one cell away.
-    for (x, y, d) in [(21, 20, 右), (20, 21, 下)] {
-        let site = Site::new(vec![
-            p(1, 20, 20, 传送带(d.opposite(), d)),
-            p(2, x, y, 物品准入口(d)),
-        ])
-        .unwrap();
-        assert!(site.check_blueprints(&[vec![2, 1]]).is_ok());
-        assert!(site.check_blueprints(&[vec![1], vec![2]]).is_ok());
-    }
 }
 
 fn gate_params() -> Parameters {

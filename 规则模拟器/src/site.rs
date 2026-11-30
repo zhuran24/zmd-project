@@ -247,45 +247,4 @@ impl Site {
         }
         Ok(())
     }
-
-    pub fn check_blueprints(&self, batches: &[Vec<Id>]) -> Res<()> {
-        self.check_order(batches.iter().flatten().copied())?;
-        let mut available = Vec::new();
-        for batch in batches {
-            let mut belt_seen = false;
-            let (mut left, mut top, mut right, mut bottom) = (SIDE, SIDE, 0, 0);
-            for id in batch {
-                let p = &self.pieces[id];
-                if p.is_belt() {
-                    belt_seen = true;
-                } else if belt_seen {
-                    return Err(format!("蓝图中的非带摆件 {id} 排在带后"));
-                }
-                let pos = p.placement.pos;
-                let (w, h) = p.placement.kind.size();
-                left = left.min(pos.i());
-                top = top.min(pos.j());
-                right = right.max(pos.i() + w);
-                bottom = bottom.max(pos.j() + h);
-                if right - left > 50 || bottom - top > 50 {
-                    return Err("蓝图外接框超过 50×50".into());
-                }
-                available.push(p);
-            }
-            for id in batch {
-                let p = self.pieces[id].placement;
-                if matches!(p.kind, PlacementKind::物品准入口(_))
-                    && !available.iter().any(|q| {
-                        q.placement.id != p.id
-                            && q.ports
-                                .iter()
-                                .any(|port| port.cell.neighbor(port.dir) == Some(p.pos))
-                    })
-                {
-                    return Err(format!("蓝图中的准入口 {id} 没有正对该格的端口"));
-                }
-            }
-        }
-        Ok(())
-    }
 }
