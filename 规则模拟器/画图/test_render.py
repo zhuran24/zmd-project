@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from PIL import Image, ImageChops
-from 画图 import Diagram, sprite_rect
+from 画图 import BELT_GLOW, Diagram, sprite_rect
 
 
 class RenderTest(unittest.TestCase):
@@ -30,12 +30,24 @@ class RenderTest(unittest.TestCase):
             d = Diagram([unit], 64, assets)
             im = d.render()
             self.assertEqual(im.size, (9 * 64, 4 * 64))
-            # A connected port is lit across its tray; an idle one is left
-            # to the sprite.
-            self.assertEqual(im.getpixel(d.point(10.5, 12.12)), (255, 207, 130))
-            self.assertEqual(im.getpixel(d.point(10.5, 12.30)), (245, 156, 56))
+            # The belt's glow runs on over a connected tray (screened, so
+            # the sprite shows through) between two rails; the chevron under
+            # it is wiped. An idle port is left to the sprite.
+            blue = Image.new("RGB", (1, 1), "blue")
+            wiped = Image.new("RGB", (1, 1), "#27292b")
+            glow = Image.new("RGB", (1, 1), BELT_GLOW)
+            self.assertEqual(
+                im.getpixel(d.point(10.5, 12.10)),
+                ImageChops.screen(blue, glow).getpixel((0, 0)),
+            )
+            self.assertEqual(
+                im.getpixel(d.point(10.5, 12.30)),
+                ImageChops.screen(wiped, glow).getpixel((0, 0)),
+            )
+            for across in (10.1, 10.9):
+                self.assertEqual(im.getpixel(d.point(across, 12.2)), (255, 215, 102))
             self.assertEqual(im.getpixel(d.point(10.5, 12.60)), (0, 0, 255))
-            self.assertEqual(im.getpixel(d.point(13.5, 12.12)), (0, 0, 255))
+            self.assertEqual(im.getpixel(d.point(13.5, 12.30)), (0, 0, 255))
             missing = Diagram([unit], 1, assets / "无素材")
             self.assertEqual(missing.render().size, (9, 4))
             self.assertEqual(missing.missing, {"item_port_grinder_1"})

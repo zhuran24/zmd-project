@@ -6,7 +6,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 ASSETS = Path(__file__).resolve().parents[2] / "模拟器/public"
 DEST = Path.home() / ".local/share/zmd-local/图"
@@ -34,6 +34,8 @@ FACILITIES = {
     "供电桩": "power_diffuser_1",
     "协议核心": "sp_hub_1",
 }
+# Screened over a tray, this gives the orange of the game's connected ports.
+BELT_GLOW = (205, 122, 38)
 ITEMS = {
     "荞花": "plant_moss_1",
     "砂叶": "plant_moss_3",
@@ -204,74 +206,77 @@ class Diagram:
             im = ImageOps.flip(im)
         self.paste(im.rotate(-90 * (turns % 4), expand=True), *sprite_rect(u))
 
-    def lit(self, x, y, w, h, stripe):
-        """Orange glow over a connected port, as the game lights its tray."""
-
-        def pixels(x, y, w, h):
-            x0, y0 = self.point(x, y)
-            x1, y1 = self.point(x + w, y + h)
-            return x0, y0, max(x0, x1 - 1), max(y0, y1 - 1)
-
-        x0, y0, x1, y1 = pixels(x, y, w, h)
-        pad = max(2, self.cell // 10)
-        size = (x1 - x0 + 1 + 2 * pad, y1 - y0 + 1 + 2 * pad)
-        halo = Image.new("RGBA", size)
-        ImageDraw.Draw(halo).rectangle(
-            (pad, pad, size[0] - pad - 1, size[1] - pad - 1), fill=(255, 150, 40, 170)
-        )
-        halo = halo.filter(ImageFilter.GaussianBlur(pad / 2))
-        self.image.paste(halo, (x0 - pad, y0 - pad), halo)
-        self.d.rectangle((x0, y0, x1, y1), fill="#f59c38")
-        self.d.rectangle(pixels(*stripe), fill="#ffcf82")
+    def pixels(self, x, y, w, h):
+        x0, y0 = self.point(x, y)
+        x1, y1 = self.point(x + w, y + h)
+        return x0, y0, max(x0, x1 - 1), max(y0, y1 - 1)
 
     def ports(self, u):
         k = u["种类"]
         if k == "传送带":
             return
+        inset = {"协议核心": 0.23, "仓库取货口": 0.08}.get(k, 0)
         for p in u["端口"]:
             # An idle port is already in the sprite: tray, chevron, edge bar.
             if not p["接通"]:
                 continue
             dx, dy = DELTA[p["边"]]
             x, y = p["格"]
-            inset = {"协议核心": 0.23, "仓库取货口": 0.08}.get(k, 0)
-            # Depths are measured inward from the footprint edge, in cells:
-            # the sprites' tray spans 0.03-0.40 and its edge bar 0.07-0.17.
-            if k in LOGISTICS:
-                near, far, length, bar = 0.0, 0.08, 0.35, (0.02, 0.06)
-            elif inset:
-                # Core and unloader sprites draw their own port marks; keep
-                # the short strip that was fitted to them.
-                near, far, length, bar = 0.0, 0.19, 0.79, (0.05, 0.14)
-            else:
-                near, far, length, bar = 0.03, 0.40, 0.80, (0.07, 0.17)
-            slide = 0
-            # Bridge input and output share an edge. Give each half the strip.
-            if k == "桥接器":
-                slide = 0.20 if p["出"] else -0.20
 
-            def strip(a, b):
-                mid = 0.5 - inset - (a + b) / 2
-                cx = x + 0.5 + dx * mid + dy * slide
-                cy = y + 0.5 + dy * mid + dx * slide
-                w, h = (b - a, length) if dx else (length, b - a)
-                return cx - w / 2, cy - h / 2, w, h
+            def strip(near, far, lo, hi, slide=0):
+                """Rectangle `near..far` cells in from the footprint edge and
+                `lo..hi` across the port cell."""
+                mid = 0.5 - inset - (near + far) / 2
+                off = (lo + hi) / 2 - 0.5
+                cx = x + 0.5 + dx * mid + dy * slide + (off if dy else 0)
+                cy = y + 0.5 + dy * mid + dx * slide + (off if dx else 0)
+                w, h = (far - near, hi - lo) if dx else (hi - lo, far - near)
+                return self.pixels(cx - w / 2, cy - h / 2, w, h)
 
-            self.lit(*strip(near, far), strip(*bar))
+            if k in LOGISTICS or inset:
+                # These sprites carry their own port marks; a short strip on
+                # the connected edge is enough. Bridge input and output
+                # share an edge, so each takes half of it.
+                slide = (0.20 if p["出"] else -0.20) if k == "桥接器" else 0
+                near, far, half = (
+                    (0, 0.08, 0.175) if k in LOGISTICS else (0, 0.19, 0.395)
+                )
+                self.d.rectangle(
+                    strip(near, far, 0.5 - half, 0.5 + half, slide),
+                    fill="#ffad45",
+                    outline="#ffe2a7",
+                )
+                continue
+            # In the game a connected belt simply runs on over the tray: the
+            # tray's chevron goes, and the edge bar shows through the belt's
+            # glow. The sprites' chevron sits 0.22-0.38 cells in; the belt
+            # rails run at 0.10 and 0.90 across.
+            self.d.rectangle(strip(0.21, 0.39, 0.30, 0.70), fill="#27292b")
+            x0, y0, x1, y1 = strip(0, 0.42, 0.085, 0.915)
+            box = (x0, y0, x1 + 1, y1 + 1)
+            tray = self.image.crop(box)
+            glow = Image.new("RGB", tray.size, BELT_GLOW)
+            self.image.paste(ImageChops.screen(tray, glow), box)
+            for lo, hi in ((0.085, 0.115), (0.885, 0.915)):
+                self.d.rectangle(strip(0, 0.42, lo, hi), fill="#ffd766")
 
-    def icon(self, item, cx, cy, size, count=None):
+    def icon(self, item, cx, cy, size, count=None, setting=False):
+        """An item on its tile: square for goods, as in the game; round for
+        a gate's filter setting, so the two are not mistaken."""
         im = load(
             self.assets / "item-icons" / ("item_" + ITEMS.get(item, "") + ".webp")
         )
-        self.d.ellipse(
-            [
-                self.point(cx - size / 2, cy - size / 2),
-                self.point(cx + size / 2, cy + size / 2),
-            ],
-            fill="#252928",
-            outline="#dbca9e",
-            width=max(1, self.cell // 48),
-        )
+        tile = [
+            self.point(cx - size / 2, cy - size / 2),
+            self.point(cx + size / 2, cy + size / 2),
+        ]
+        style = dict(fill="#252928", outline="#dbca9e", width=max(1, self.cell // 48))
+        if setting:
+            self.d.ellipse(tile, **style)
+        else:
+            self.d.rounded_rectangle(
+                tile, radius=round(size * self.cell * 0.14), **style
+            )
         if im:
             self.paste(im, cx - size * 0.46, cy - size * 0.46, size * 0.92, size * 0.92)
         else:
@@ -298,6 +303,7 @@ class Diagram:
                 x + (0.19 if stacks else 0.5),
                 y + (0.19 if stacks else 0.5),
                 0.30 if stacks else 0.72,
+                setting=True,
             )
         if not small:
             name = u["名"] or k
