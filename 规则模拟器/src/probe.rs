@@ -85,12 +85,24 @@ impl Command {
 /// 仅作单轨迹探针，不作布局合格证明。
 /// Follow the zero-intervention trajectory starting at an already prepared base.
 /// Only Brent's search is limited by `max_steps`. Once found, the cycle is
-/// located and measured by replaying from the cleared step-zero state.
+/// located using sparse checkpoints from the same trajectory.
 pub fn probe_cycle(base: &LegalBase, spec: &ProbeSpec, max_steps: u64) -> Res<ProbeReport> {
-    run_probe(base, spec, max_steps, Command::execute)
+    search::<false>(base, spec, max_steps, Command::execute)
 }
 
+// The Lean exporter observes the original complete cursor walk. It compares
+// its report to the public checkpointed search on the same initial state.
+#[cfg(test)]
 fn run_probe(
+    base: &LegalBase,
+    spec: &ProbeSpec,
+    max_steps: u64,
+    execute: impl FnMut(Command, &mut LegalBase) -> Res<()>,
+) -> Res<ProbeReport> {
+    search::<true>(base, spec, max_steps, execute)
+}
+
+fn search<const REPLAY: bool>(
     base: &LegalBase,
     spec: &ProbeSpec,
     max_steps: u64,
@@ -145,6 +157,8 @@ fn run_probe(
 
     let zero_counts = || spec.collect.iter().map(|&y| (y, 0)).collect::<Vec<_>>();
     let mut total = zero_counts();
+    let mut anchor_total = total.clone();
+    let mut checkpoints = Checkpoints::new();
     let mut hare = start.clone();
     // All cursors have the same fixed layout and parameters. Only the canonical
     // resident State varies, and its equality is exactly snapshot equality here.
@@ -155,9 +169,31 @@ fn run_probe(
         advance(&mut hare, Some(&mut total))?;
         lam += 1;
         if tortoise == hare.0.state {
-            return measure_cycle(start, lam, searched, zero_counts(), advance);
+            #[cfg(test)]
+            if REPLAY {
+                return measure_cycle(start, lam, searched, zero_counts(), advance);
+            }
+            // The search just traversed a whole period. Its aggregate delivery
+            // is invariant under rotation to the earliest cycle entry.
+            for ((_, n), (_, before)) in total.iter_mut().zip(anchor_total) {
+                *n -= before;
+            }
+            let (entry_step, cycle_base) =
+                checkpoints.entry(start, lam, searched, |b| advance(b, None))?;
+            return Ok(ProbeReport::Cycled {
+                entry_step,
+                period_steps: lam,
+                cycle_deliveries: total,
+                cycle_base,
+            });
+        }
+        if !REPLAY {
+            checkpoints.observe(searched, &hare);
         }
         if u128::from(lam) == power {
+            if !REPLAY {
+                anchor_total.clone_from(&total);
+            }
             tortoise = hare.0.state.clone();
             power *= 2;
             lam = 0;
@@ -179,10 +215,87 @@ fn run_probe(
     })
 }
 
+// Checkpoints are at stride, 2*stride, ... (the caller holds step zero).
+// Thin them in place when full. Search budgets can be arbitrarily large.
+struct Checkpoints {
+    stride: u64,
+    states: Vec<LegalBase>,
+}
+impl Checkpoints {
+    fn new() -> Self {
+        Self {
+            stride: 32,
+            states: Vec::new(),
+        }
+    }
+    fn observe(&mut self, t: u64, base: &LegalBase) {
+        if !t.is_multiple_of(self.stride) {
+            return;
+        }
+        self.states.push(base.clone());
+        if self.states.len() == 32 {
+            let mut keep = true;
+            self.states.retain(|_| {
+                keep = !keep;
+                keep
+            });
+            self.stride *= 2;
+        }
+    }
+    fn entry(
+        &self,
+        start: LegalBase,
+        period: u64,
+        searched: u64,
+        mut advance: impl FnMut(&mut LegalBase) -> Res<()>,
+    ) -> Res<(u64, LegalBase)> {
+        let sample = |index: u64| {
+            if index == 0 {
+                &start
+            } else {
+                &self.states[index as usize - 1]
+            }
+        };
+        let mut restore = |t: u64| -> Res<LegalBase> {
+            // The collision step itself was never stored.
+            let k = (t / self.stride).min(self.states.len() as u64);
+            let mut cursor = sample(k).clone();
+            for _ in k * self.stride..t {
+                advance(&mut cursor)?;
+            }
+            Ok(cursor)
+        };
+        // S[t] == S[t+period] is false strictly before the entry and true
+        // thereafter. The last Brent anchor is a known upper bound.
+        let mut lo = 0;
+        let mut hi = (searched - period) / self.stride + 1;
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            let paired = restore(mid * self.stride + period)?;
+            if sample(mid).0.state == paired.0.state {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        let mut t = lo * self.stride;
+        let mut fast = restore(t + period)?;
+        let mut slow = sample(lo).clone();
+        while slow.0.state != fast.0.state {
+            assert!(t < searched - period, "入口步数超过找周期时走过的步数");
+            advance(&mut slow)?;
+            advance(&mut fast)?;
+            t += 1;
+        }
+        Ok((t, slow))
+    }
+}
+
 // Phase two has no search budget. Locate the earliest matching pair, then
 // count only the deliveries made while traversing the period from that state.
 // The trajectory is deterministic, so the entry lies within the steps phase one
 // already walked and one more period returns to it; both are checked.
+#[cfg(test)]
 fn measure_cycle(
     start: LegalBase,
     period_steps: u64,

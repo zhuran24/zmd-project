@@ -5,7 +5,7 @@ use crate::{
     action::Simulation,
     json::{self, array, decode, field, keys},
     model::*,
-    step::{MergerRule, Twice},
+    step::{MergerRule, Selection, Twice},
     topology::{History, Layout, Tables},
 };
 mod input;
@@ -30,18 +30,7 @@ impl OldRule {
         }
     }
 }
-struct Selection {
-    chosen: Option<Channel>,
-    first: Option<Channel>,
-}
 impl MergerRule for OldRule {
-    type Decision = Selection;
-    fn record(&self, order: &[Channel], chosen: Option<Channel>) -> Selection {
-        Selection {
-            chosen,
-            first: order.first().copied(),
-        }
-    }
     fn accepts(&self, c: &Channel, a: &Selection, b: &Selection) -> bool {
         match &a.chosen {
             Some(chosen) => c == chosen,
@@ -58,7 +47,7 @@ fn waiting(l: &Layout, e: &Id) -> Option<usize> {
     let mut at = *e;
     for n in 1..=l.built.len() + 1 {
         if l.kind(&at) == Kind::分流器 {
-            let waits = match l.outgoing(&at).as_slice() {
+            let waits = match l.outgoing(&at) {
                 [] => true,
                 [c] => l.kind(&c.1) == Kind::桥接器格 && l.outgoing(&c.1).is_empty(),
                 _ => false,
@@ -153,9 +142,7 @@ impl OracleRunner {
             match Instruction::read(op).map_err(pos)? {
                 Instruction::Walk(n) => {
                     for _ in 0..n {
-                        self.sim
-                            .state
-                            .step(&self.sim.tables, &self.sim.params, rule);
+                        self.sim.step(rule);
                         emit(&self.sim)?;
                     }
                 }

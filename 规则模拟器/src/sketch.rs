@@ -384,7 +384,8 @@ impl Sketch {
             let mut enabled = true;
             for id in p.id..=p.kind.last_id(p.id)? {
                 let mut slot = |s: Value, stacks: Value| cargo.push(json!([id, s, stacks]));
-                if let Some(u) = self.base.0.state.units.get(&id) {
+                if let Some(i) = self.base.0.state.index(id) {
+                    let u = &self.base.0.state.units[i].1;
                     match &u.body {
                         Body::Transport { load, device } => {
                             if let Transport::Gate(g) = device {

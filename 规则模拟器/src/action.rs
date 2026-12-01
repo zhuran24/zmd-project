@@ -4,7 +4,12 @@ use crate::{
     state::*,
     topology::{History, Tables},
 };
+use crate::{
+    step::{MergerRule, Scratch},
+    step_plan::StepPlan,
+};
 use serde_json::Value as V;
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub enum Action {
@@ -21,10 +26,12 @@ pub enum Action {
 }
 #[derive(Clone)]
 pub(crate) struct Simulation {
-    pub events: Vec<Event>,
+    pub events: Arc<[Event]>,
     pub state: State,
-    pub tables: Tables,
-    pub params: Parameters,
+    pub tables: Arc<Tables>,
+    plan: Arc<StepPlan>,
+    scratch: Scratch,
+    pub params: Arc<Parameters>,
 }
 impl Simulation {
     pub fn new(
@@ -38,17 +45,23 @@ impl Simulation {
         params.check(&tables.layout)?;
         let state = State::load(initial, &tables)?;
         Ok(Self {
-            events,
+            events: events.into(),
             state,
-            tables,
-            params,
+            plan: Arc::new(StepPlan::new(&tables, &params)),
+            scratch: Scratch::default(),
+            tables: Arc::new(tables),
+            params: Arc::new(params),
         })
     }
+    pub fn step(&mut self, rule: &impl MergerRule) {
+        self.state.step(&self.plan, &mut self.scratch, rule);
+    }
     fn unit(&mut self, u: &Id) -> Res<&mut Unit> {
-        self.state
-            .units
-            .get_mut(u)
-            .ok_or_else(|| format!("不存在的单位 {u}"))
+        let i = self
+            .state
+            .index(*u)
+            .ok_or_else(|| format!("不存在的单位 {u}"))?;
+        Ok(&mut self.state.units[i].1)
     }
     pub fn apply(&mut self, op: &Action, rebuild: impl FnOnce(&History) -> Res<Tables>) -> Res<()> {
         use Action::*;
@@ -120,11 +133,12 @@ impl Simulation {
                 {
                     return Err("放货目标或件数错误".into());
                 }
+                let i = self.state.index(*u).unwrap();
                 for _ in 0..*n {
-                    let Some(dst) = self.state.destination(u, *x) else {
+                    let Some(dst) = self.state.destination(i, *x) else {
                         break;
                     };
-                    self.state.deposit(u, dst, *x, None);
+                    self.state.deposit(i, dst, *x, None);
                 }
             }
             Collect(Cell(u, s)) => {
@@ -173,14 +187,18 @@ impl Simulation {
                 *stored -= n;
             }
             Offline(events) => {
-                let h = History::read(events)?;
-                if !h.now().same_network(&self.tables.layout) {
-                    return Err("离线前后单位、种类或通道集合不同".into());
+                if self.events.as_ref() != events {
+                    let h = History::read(events)?;
+                    if !h.now().same_network(&self.tables.layout) {
+                        return Err("离线前后单位、种类或通道集合不同".into());
+                    }
+                    let tables = rebuild(&h)?;
+                    self.plan = Arc::new(self.plan.reorder(&tables));
+                    self.tables = Arc::new(tables);
+                    self.events = events.as_slice().into();
                 }
-                self.tables = rebuild(&h)?;
-                self.events.clone_from(events);
                 let CounterPolicy { count, quotas } = self.params.on_offline;
-                for unit in self.state.units.values_mut() {
+                for (_, unit) in &mut self.state.units {
                     if let Body::Transport {
                         device: Transport::Gate(g),
                         ..

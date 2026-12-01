@@ -12,6 +12,7 @@ pub mod sketch;
 mod snapshot;
 mod state;
 mod step;
+mod step_plan;
 mod topology;
 
 pub use action::Action;
@@ -67,8 +68,8 @@ impl LegalBase {
             Ok(tables)
         })?);
         if !bridges.is_empty() {
-            let loaded = base.0.state.units.iter().filter_map(|(&id, unit)| {
-                matches!(unit.body, state::Body::Transport { load: Some(_), .. }).then_some(id)
+            let loaded = base.0.state.units.iter().filter_map(|(id, unit)| {
+                matches!(unit.body, state::Body::Transport { load: Some(_), .. }).then_some(*id)
             });
             if !base
                 .0
@@ -96,7 +97,7 @@ impl LegalBase {
                     ..
                 } = &unit.body
                 {
-                    Some(**id) == enabling
+                    Some(*id) == enabling
                         || matches!(g.filter, state::Filter::Item { rate: Some(_), .. })
                 } else {
                     false
@@ -109,9 +110,7 @@ impl LegalBase {
         Ok(())
     }
     pub fn step(&mut self) {
-        self.0
-            .state
-            .step(&self.0.tables, &self.0.params, &step::Twice)
+        self.0.step(&step::Twice)
     }
     pub fn apply(&mut self, action: &Action) -> Res<()> {
         if let Action::SetGate(id, _, _, Some(_)) = action {
@@ -124,6 +123,10 @@ impl LegalBase {
     /// Current event order, including a successfully applied offline rebuild.
     pub fn history(&self) -> &[Event] {
         &self.0.events
+    }
+    /// 当前仓库中该物品的件数，缺项为零。
+    pub fn warehouse(&self, item: Item) -> usize {
+        self.0.state.warehouse[item as usize]
     }
     pub fn snapshot(&self) -> Value {
         self.0.state.snapshot()

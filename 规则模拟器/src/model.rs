@@ -234,7 +234,7 @@ impl Cell {
         Ok(Self(decode(u)?, Slot::read(n)?))
     }
     pub fn json(&self) -> V {
-        json!([self.0, self.1.json()])
+        V::Array(vec![self.0.into(), self.1.json()])
     }
 }
 

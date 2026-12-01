@@ -212,3 +212,15 @@ fn solver_rejects_non_integer_and_out_of_range_snapshot_numbers() {
         assert!(LegalBase::new(&[], params(&[]), &state).is_err());
     }
 }
+
+#[test]
+fn warehouse_reads_current_stock() {
+    use endfield_sim::Item::{源矿, 钢块};
+    let mut base = LegalBase::new(&[], params(&[]), &json!({"仓库":[["钢块",7]]})).unwrap();
+    assert_eq!(base.warehouse(源矿), 0);
+    assert_eq!(base.warehouse(钢块), 7);
+    base.apply(&Action::Store(源矿, 3)).unwrap();
+    base.apply(&Action::Retrieve(钢块, 7)).unwrap();
+    assert_eq!(base.warehouse(源矿), 3);
+    assert_eq!(base.warehouse(钢块), 0);
+}
