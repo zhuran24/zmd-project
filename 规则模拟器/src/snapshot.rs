@@ -271,8 +271,11 @@ impl State {
 
     pub fn snapshot(&self) -> V {
         let mut out = BTreeMap::<&str, Vec<V>>::new();
-        let mut put =
-            |field, key: V, value: V| out.entry(field).or_default().push(json!([key, value]));
+        let mut put = |field, key: V, value: V| {
+            out.entry(field)
+                .or_default()
+                .push(V::Array(vec![key, value]))
+        };
         for (u, unit) in &self.units {
             let cell = |s| Cell(*u, s).json();
             if unit.last_index != 0 {
@@ -281,13 +284,12 @@ impl State {
             match &unit.body {
                 Body::Transport { load, device } => {
                     if let Some(p) = load {
-                        let g = cell(Slot::Grid(0));
-                        put("货", g.clone(), json!([[p.item, 1]]));
+                        put("货", cell(Slot::Grid(0)), json!([[p.item, 1]]));
                         if p.stopped != 0 {
-                            put("已停", g.clone(), json!(p.stopped))
+                            put("已停", cell(Slot::Grid(0)), json!(p.stopped))
                         }
                         if let Some(from) = &p.from {
-                            put("来处", g, from.json())
+                            put("来处", cell(Slot::Grid(0)), from.json())
                         }
                     }
                     match device {
