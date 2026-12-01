@@ -124,6 +124,10 @@ impl LegalBase {
     pub fn history(&self) -> &[Event] {
         &self.0.events
     }
+    /// 当前仓库中该物品的件数，缺项为零。
+    pub fn warehouse(&self, item: Item) -> usize {
+        self.0.state.warehouse[item as usize]
+    }
     pub fn snapshot(&self) -> Value {
         self.0.state.snapshot()
     }
