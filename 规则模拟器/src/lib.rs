@@ -132,6 +132,21 @@ impl LegalBase {
     pub fn warehouse(&self, item: Item) -> usize {
         self.0.state.warehouse[item as usize]
     }
+    /// Compare the resident state of two cursors with the same tables and parameters.
+    /// Callers may exclude selected inventory counts when proving a bounded stock drift.
+    pub fn same_runtime_state(&self, other: &Self, ignored_warehouse: &[Item]) -> bool {
+        let a = &self.0.state;
+        let b = &other.0.state;
+        if ignored_warehouse.is_empty() {
+            return a == b;
+        }
+        a.warehouse
+            .iter()
+            .zip(&b.warehouse)
+            .enumerate()
+            .all(|(i, (a, b))| a == b || ignored_warehouse.iter().any(|&x| x as usize == i))
+            && a.units == b.units
+    }
 }
 
 /// Render a construction list after its demonstration or an explicit number of steps.
