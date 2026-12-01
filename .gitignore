@@ -1,5 +1,5 @@
 third_party/
-模拟器/
+IndustrialPlanner/
 求解器/.codegraph/
 
 # 超过 GitHub 单文件 100 MB 上限，原文件不入库；同目录同名 .json.gz 是它的压缩件，gunzip 得到逐字节相同的原文件（2026-09-22）

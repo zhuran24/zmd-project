@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
-ASSETS = Path(__file__).resolve().parents[2] / "模拟器/public"
+ASSETS = Path(__file__).resolve().parents[2] / "IndustrialPlanner/public"
 DEST = Path.home() / ".local/share/zmd-local/图"
 FONT = "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"
 SIDES = "上右下左"
