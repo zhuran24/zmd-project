@@ -26,7 +26,6 @@ struct Node {
     incoming: BTreeSet<Id>,
     outgoing: BTreeSet<Id>,
     facility_count: usize,
-    facility_since: usize,
 }
 impl Node {
     fn endpoint(&self, id: Id) -> Option<Id> {
@@ -66,7 +65,6 @@ impl Reader {
                         incoming: Default::default(),
                         outgoing: Default::default(),
                         facility_count: 0,
-                        facility_since: 0,
                     },
                 );
             }
@@ -90,9 +88,6 @@ impl Reader {
                 let before = src.endpoint(a);
                 src.outgoing.insert(b);
                 if !kb.transport() {
-                    if src.facility_count == 0 {
-                        src.facility_since = time;
-                    }
                     src.facility_count += 1;
                 }
                 let after = src.endpoint(a);
@@ -155,7 +150,6 @@ pub(crate) struct History {
     pub(super) layout: Layout,
     pub(super) groups: Since<Group>,
     pub(super) endpoints: Since<Id>,
-    pub(super) split_since: BTreeMap<Id, usize>,
     pub(super) ports_ok: bool,
     pub(super) routes: Routes,
 }
@@ -179,18 +173,11 @@ impl History {
         ordered.sort_unstable_by_key(|p| p.1);
         let channels = ordered.into_iter().map(|p| p.0).collect();
         let layout = Layout::new(built, channels);
-        let split_since = r
-            .nodes
-            .iter()
-            .filter(|(_, n)| n.kind == Kind::分流器 && n.facility_count > 0)
-            .map(|(&id, n)| (id, n.facility_since))
-            .collect();
         let routes = Routes::new(&layout);
         Ok(Self {
             layout,
             groups: r.groups,
             endpoints: r.endpoints,
-            split_since,
             ports_ok: r.ports_ok,
             routes,
         })

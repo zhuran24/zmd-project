@@ -99,7 +99,7 @@ impl Routes {
         let mut pending = BinaryHeap::new();
         for &e in &self.terminals {
             let time = if l.kind(&e) == Kind::分流器 {
-                h.split_since.get(&e).copied()
+                h.endpoints.start(&e)
             } else if let [c] = l.outgoing(&e) {
                 h.endpoints.start(&c.1)
             } else {
