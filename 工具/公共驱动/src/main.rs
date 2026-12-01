@@ -15,15 +15,15 @@ fn item(s: &str) -> Item {
 }
 
 fn warehouse(base: &LegalBase, x: Item) -> usize {
-    let snap = base.snapshot();
-    snap["仓库"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|r| r[0] == json!(x))
-        .map_or(0, |r| r[1].as_u64().unwrap() as usize)
+    base.warehouse(x)
 }
 
+/// Restore a minimum stock for each listed item in command-line order.
+/// Items already at or above the minimum are left alone.
+///
+/// Return the number of pieces taken from the external supply. A repeated
+/// item adds nothing on its second occurrence because the first occurrence
+/// brought it up to the minimum already.
 fn top_up(base: &mut LegalBase, feed: &[Item]) -> usize {
     let mut used = 0;
     for &x in feed {

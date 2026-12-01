@@ -128,6 +128,10 @@ impl LegalBase {
     pub fn snapshot(&self) -> Value {
         self.0.state.snapshot()
     }
+    /// Current stock of one item, without exporting a snapshot.
+    pub fn warehouse(&self, item: Item) -> usize {
+        self.0.state.warehouse[item as usize]
+    }
 }
 
 /// Render a construction list after its demonstration or an explicit number of steps.
