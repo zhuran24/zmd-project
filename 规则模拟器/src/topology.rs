@@ -179,19 +179,54 @@ impl Layout {
             self.incoming(u).len() <= a && self.outgoing(u).len() <= b
         })
     }
-    fn connected_belts_reach_terminal(&self) -> bool {
-        self.built.iter().all(|(u, k)| {
-            if !k.transport() || (self.incoming(u).is_empty() && self.outgoing(u).is_empty()) {
-                return true;
+    pub fn reachable_from(&self, sources: impl Iterator<Item = Id>) -> BTreeSet<Id> {
+        let mut downstream = BTreeMap::<Id, Vec<Id>>::new();
+        for &Channel(from, to) in &self.channels {
+            downstream.entry(from).or_default().push(to);
+        }
+        let mut pending: Vec<_> = sources.collect();
+        let mut reached = BTreeSet::new();
+        while let Some(u) = pending.pop() {
+            if reached.insert(u)
+                && let Some(next) = downstream.get(&u)
+            {
+                pending.extend(next);
             }
-            let fuel = self.built.len() + 1;
-            let Some(e) = self.component(fuel, u) else {
-                return false;
-            };
+        }
+        reached
+    }
+    fn bridges_without_terminal(&self) -> Option<BTreeSet<Id>> {
+        let mut supplied = None;
+        let mut bridges = BTreeSet::new();
+        let fuel = self.built.len() + 1;
+        for (u, k) in &self.built {
+            if !k.transport() || (self.incoming(u).is_empty() && self.outgoing(u).is_empty()) {
+                continue;
+            }
             let mut found = false;
-            self.paths(&e, fuel, 1, &mut |_, _| found = true);
-            found
-        })
+            if let Some(e) = self.component(fuel, u) {
+                self.paths(&e, fuel, 1, &mut |_, _| found = true);
+            }
+            if found {
+                continue;
+            }
+            if *k != Kind::桥接器格
+                || supplied
+                    .get_or_insert_with(|| {
+                        self.reachable_from(
+                            self.built
+                                .iter()
+                                .filter(|(_, k)| !k.transport())
+                                .map(|(u, _)| *u),
+                        )
+                    })
+                    .contains(u)
+            {
+                return None;
+            }
+            bridges.insert(*u);
+        }
+        Some(bridges)
     }
 }
 
@@ -210,8 +245,13 @@ impl History {
     pub fn now(&self) -> &Layout {
         self.0.last().expect("empty prefix exists")
     }
-    pub fn legal(&self) -> bool {
-        self.0.iter().all(Layout::within_ports) && self.now().connected_belts_reach_terminal()
+    pub fn check_legal(&self) -> Res<BTreeSet<Id>> {
+        self.0
+            .iter()
+            .all(Layout::within_ports)
+            .then(|| self.now().bridges_without_terminal())
+            .flatten()
+            .ok_or_else(|| "正式基地的历史端口数不合或现布局走不通".into())
     }
     fn since(&self, mut test: impl FnMut(&Layout) -> bool) -> Option<usize> {
         let mut first = None;

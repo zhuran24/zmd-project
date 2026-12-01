@@ -54,6 +54,55 @@ fn checks_compliance_port_history_and_current_paths_separately() {
 }
 
 #[test]
+fn connected_non_bridge_transport_needs_a_terminal_even_without_a_source() {
+    use Kind::*;
+    for k in [传送带, 分流器, 汇流器, 物品准入口] {
+        let h = [build(1, 桥接器格), build(2, k), edge(1, 2)];
+        assert!(
+            LegalBase::new(&h, params(&[]), &json!({})).is_err(),
+            "{k:?}"
+        );
+    }
+}
+
+#[test]
+fn bridge_exemption_requires_no_facility_or_initial_cargo_upstream() {
+    use Kind::*;
+    let mut h = vec![
+        build(1, 协议储存箱),
+        build(2, 分流器),
+        build(3, 桥接器格),
+        build(4, 桥接器格),
+        edge(2, 1),
+        edge(2, 3),
+        edge(3, 4),
+    ];
+    // The splitter is itself a terminal but can still feed the dead-end branch.
+    assert!(LegalBase::new(&h, params(&[1]), &json!({})).is_ok());
+    for id in [2, 3, 4] {
+        let loaded = json!({"货": [[[id, ["格", 0]], [["源矿", 1]]]]});
+        assert!(LegalBase::new(&h, params(&[1]), &loaded).is_err());
+    }
+    h.extend([build(5, 协议储存箱), edge(5, 2)]);
+    assert!(LegalBase::new(&h, params(&[1, 5]), &json!({})).is_err());
+}
+
+#[test]
+fn dry_bridge_channels_still_count_toward_historical_port_limits() {
+    use Kind::*;
+    let h = [
+        build(1, 桥接器格),
+        build(2, 桥接器格),
+        build(3, 桥接器格),
+        edge(1, 2),
+        edge(1, 3),
+        Event::Remove(3),
+    ];
+    assert!(LegalBase::new(&h[..4], params(&[]), &json!({})).is_ok());
+    assert!(LegalBase::new(&h, params(&[]), &json!({})).is_err());
+}
+
+#[test]
 fn failed_operation_and_illegal_offline_are_atomic() {
     use Kind::*;
     let history = vec![build(1, 传送带), build(2, 协议储存箱), edge(1, 2)];

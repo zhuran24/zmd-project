@@ -1,5 +1,6 @@
 use endfield_sim::{
-    run_script,
+    Action, Channel, Event, Id, LegalBase, run_script,
+    site::{Dir, PlacementKind},
     sketch::{Sketch, assemble},
     sketch_state,
 };
@@ -192,5 +193,235 @@ fn dangling_belt_draws_with_contacts_but_cannot_run() {
                 .unwrap_err()
                 .contains("现布局走不通")
         );
+    }
+}
+
+fn piece(name: &str, kind: &str, direction: &str, position: [u8; 2]) -> Value {
+    json!({"名": name, "种类": [kind, direction], "位置": position})
+}
+
+fn link(from: (&str, &str), to: (&str, &str), turns: &[[u8; 2]]) -> Value {
+    json!({"从": from, "到": to, "经": turns})
+}
+
+fn supplied_sketch(construction: Vec<Value>, sources: &[&str]) -> Sketch {
+    let load: Vec<_> = sources
+        .iter()
+        .map(|name| json!(["放货", name, "源矿", 300]))
+        .collect();
+    assemble(&json!({"版本": 1, "施工": construction, "开局": load})).unwrap()
+}
+
+fn straight_line(with_bridges: bool) -> Sketch {
+    let mut rows = vec![
+        piece("源", "协议储存箱", "右", [2, 14]),
+        piece("收", "协议储存箱", "右", [24, 14]),
+    ];
+    if with_bridges {
+        rows.extend([
+            piece("桥甲", "桥接器", "上", [12, 15]),
+            piece("桥乙", "桥接器", "上", [13, 15]),
+            link(("源", "右 2"), ("桥甲", "左"), &[]),
+            link(("桥乙", "右"), ("收", "左 2"), &[]),
+        ]);
+    } else {
+        rows.push(link(("源", "右 2"), ("收", "左 2"), &[]));
+    }
+    supplied_sketch(rows, &["源"])
+}
+
+fn snake_crossing(spacing: u8) -> Sketch {
+    let [a, b, c, d] = [0, 1, 2, 3].map(|i| 12 + i * spacing);
+    let mut rows = vec![
+        piece("横源", "协议储存箱", "右", [2, 14]),
+        piece("横收", "协议储存箱", "右", [24, 14]),
+        piece("纵源", "协议储存箱", "下", [d - 1, 4]),
+        piece("纵收", "协议储存箱", "上", [a - 1, 4]),
+    ];
+    let bridges = ["桥甲", "桥乙", "桥丙", "桥丁"];
+    rows.extend(
+        bridges
+            .into_iter()
+            .zip([a, b, c, d])
+            .map(|(name, x)| piece(name, "桥接器", "上", [x, 15])),
+    );
+    rows.push(link(("横源", "右 2"), ("桥甲", "左"), &[]));
+    for pair in bridges.windows(2) {
+        rows.push(link((pair[0], "右"), (pair[1], "左"), &[]));
+    }
+    rows.extend([
+        link(("桥丁", "右"), ("横收", "左 2"), &[]),
+        link(("纵源", "下 2"), ("桥丁", "上"), &[]),
+        link(("桥丁", "下"), ("桥丙", "下"), &[[d, 16], [c, 16]]),
+        link(("桥丙", "上"), ("桥乙", "上"), &[[c, 14], [b, 14]]),
+        link(("桥乙", "下"), ("桥甲", "下"), &[[b, 16], [a, 16]]),
+        link(("桥甲", "上"), ("纵收", "下 2"), &[]),
+    ]);
+    supplied_sketch(rows, &["横源", "纵源"])
+}
+
+fn parallel_crossing(spacing: u8) -> Sketch {
+    let second = 11 + spacing;
+    let rows = vec![
+        piece("横源甲", "协议储存箱", "右", [3, 9]),
+        piece("横收甲", "协议储存箱", "右", [20, 9]),
+        piece("横源乙", "协议储存箱", "右", [3, second]),
+        piece("横收乙", "协议储存箱", "右", [20, second]),
+        piece("纵源", "协议储存箱", "下", [11, 3]),
+        piece("纵收", "协议储存箱", "下", [11, 20]),
+        piece("桥甲", "桥接器", "上", [12, 11]),
+        piece("桥乙", "桥接器", "上", [12, second]),
+        link(("横源甲", "右 3"), ("桥甲", "左"), &[]),
+        link(("桥甲", "右"), ("横收甲", "左 3"), &[]),
+        link(("横源乙", "右 1"), ("桥乙", "左"), &[]),
+        link(("桥乙", "右"), ("横收乙", "左 1"), &[]),
+        link(("纵源", "下 2"), ("桥甲", "上"), &[]),
+        link(("桥甲", "下"), ("桥乙", "上"), &[]),
+        link(("桥乙", "下"), ("纵收", "上 2"), &[]),
+    ];
+    supplied_sketch(rows, &["横源甲", "横源乙", "纵源"])
+}
+
+fn reverse_cells(plan: &Sketch, incoming: Dir, bridge_count: usize) -> Vec<Id> {
+    let ids: Vec<_> = plan
+        .placements
+        .iter()
+        .filter(|p| matches!(p.kind, PlacementKind::桥接器(_)))
+        .map(|p| p.id + incoming as Id)
+        .collect();
+    assert_eq!(ids.len(), bridge_count);
+    for pair in ids.windows(2) {
+        assert!(
+            plan.base
+                .history()
+                .contains(&Event::Connect(Channel(pair[1], pair[0])))
+        );
+    }
+    ids
+}
+
+fn assert_empty(snapshot: &Value, ids: &[Id]) {
+    assert!(
+        snapshot["货"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| { !ids.contains(&row[0][0].as_u64().unwrap()) }),
+        "反向桥格有货：{snapshot}"
+    );
+}
+
+fn receipts(plan: &mut Sketch, sinks: &[&str], reverse: &[Id]) -> Vec<u64> {
+    let drawing = plan.drawing(false).unwrap();
+    let ids: Vec<_> = sinks
+        .iter()
+        .map(|name| {
+            drawing["摆件"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["名"] == *name)
+                .unwrap()["号"]
+                .as_u64()
+                .unwrap()
+        })
+        .collect();
+    let counts = |snapshot: &Value| {
+        ids.iter()
+            .map(|&id| {
+                snapshot["货"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|row| row[0][0] == id)
+                    .map(|row| row[1][0][1].as_u64().unwrap())
+                    .sum::<u64>()
+            })
+            .collect::<Vec<_>>()
+    };
+    let run = |base: &mut LegalBase, n| {
+        for _ in 0..n {
+            base.step();
+            assert_empty(&base.snapshot(), reverse);
+        }
+        counts(&base.snapshot())
+    };
+    assert_empty(&plan.base.snapshot(), reverse);
+    let start = run(&mut plan.base, 256);
+    run(&mut plan.base, 160)
+        .iter()
+        .zip(start)
+        .map(|(end, start)| end - start)
+        .collect()
+}
+
+fn compare_crossing(
+    mut adjacent: Sketch,
+    mut control: Sketch,
+    sinks: &[&str],
+    incoming: Dir,
+    n: usize,
+) {
+    let reverse = reverse_cells(&adjacent, incoming, n);
+    let expected = receipts(&mut control, sinks, &[]);
+    assert_eq!(expected, vec![20; sinks.len()]); // Full speed: one item per 8 steps.
+    assert_eq!(receipts(&mut adjacent, sinks, &reverse), expected);
+}
+
+#[test]
+fn two_adjacent_bridges_keep_a_straight_line_at_full_speed() {
+    compare_crossing(
+        straight_line(true),
+        straight_line(false),
+        &["收"],
+        Dir::右,
+        2,
+    );
+}
+
+#[test]
+fn four_adjacent_bridges_keep_the_main_and_snaking_lines_at_full_speed() {
+    compare_crossing(
+        snake_crossing(1),
+        snake_crossing(2),
+        &["横收", "纵收"],
+        Dir::右,
+        4,
+    );
+}
+
+#[test]
+fn two_adjacent_bridges_cross_two_parallel_belts_at_full_speed() {
+    compare_crossing(
+        parallel_crossing(1),
+        parallel_crossing(2),
+        &["横收甲", "横收乙", "纵收"],
+        Dir::下,
+        2,
+    );
+}
+
+#[test]
+fn adjacent_bridges_survive_offline_rebuild_midstream() {
+    let mut plan = snake_crossing(1);
+    let reverse = reverse_cells(&plan, Dir::右, 4);
+    for _ in 0..256 {
+        assert_empty(&plan.base.snapshot(), &reverse);
+        plan.base.step();
+    }
+    let mut rebuilt = plan.base.clone();
+    plan.order.reverse();
+    let history = plan.site.history(&plan.order, &Default::default()).unwrap();
+    assert_ne!(rebuilt.history(), history);
+    rebuilt.apply(&Action::Offline(history.clone())).unwrap();
+    assert_eq!(rebuilt.history(), history);
+    assert_eq!(rebuilt.snapshot(), plan.base.snapshot());
+    assert_empty(&rebuilt.snapshot(), &reverse);
+    for step in 1..=160 {
+        plan.base.step();
+        rebuilt.step();
+        let snapshot = rebuilt.snapshot();
+        assert_eq!(snapshot, plan.base.snapshot(), "离线后的第 {step} 步");
+        assert_empty(&snapshot, &reverse);
     }
 }

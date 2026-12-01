@@ -19,6 +19,7 @@ pub use model::{Cell, Channel, Counter, CounterPolicy, Event, Id, Item, Kind, Pa
 pub type Res<T> = Result<T, String>;
 use action::Simulation;
 use serde_json::Value;
+use std::collections::BTreeSet;
 use topology::{History, Tables};
 
 /// Dispatch a v1 document to the field or historical replay format.
@@ -35,27 +36,50 @@ pub fn run_script(input: &str, out: &mut impl std::io::Write) -> Res<()> {
 }
 
 /// A base with a compliant event history, port limits at every prefix, and a
-/// route to a terminal for every connected transport unit in the final layout.
+/// route to a terminal for every connected transport unit except bridge cells
+/// unreachable from facilities or initial cargo.
 #[derive(Clone)]
 pub struct LegalBase(Simulation);
 impl LegalBase {
-    fn tables(h: &History) -> Res<Tables> {
-        if !h.legal() {
-            return Err("正式基地的历史端口数不合或现布局走不通".into());
-        }
-        Tables::build(
+    fn tables(h: &History) -> Res<(Tables, BTreeSet<Id>)> {
+        let bridges = h.check_legal()?;
+        let tables = Tables::build(
             h,
             |_, _| None,
-            |cs| Err(format!("合法基地的通道组没有级别 {cs:?}")),
-        )
+            |cs| {
+                if cs
+                    .iter()
+                    .all(|Channel(a, b)| bridges.contains(a) && bridges.contains(b))
+                {
+                    Ok(())
+                } else {
+                    Err(format!("合法基地的通道组没有级别 {cs:?}"))
+                }
+            },
+        )?;
+        Ok((tables, bridges))
     }
     pub fn new(events: &[Event], params: Parameters, snapshot: &Value) -> Res<Self> {
-        let base = Self(Simulation::new(
-            events.to_vec(),
-            params,
-            snapshot,
-            Self::tables,
-        )?);
+        let mut bridges = BTreeSet::new();
+        let base = Self(Simulation::new(events.to_vec(), params, snapshot, |h| {
+            let (tables, without_terminal) = Self::tables(h)?;
+            bridges = without_terminal;
+            Ok(tables)
+        })?);
+        if !bridges.is_empty() {
+            let loaded = base.0.state.units.iter().filter_map(|(&id, unit)| {
+                matches!(unit.body, state::Body::Transport { load: Some(_), .. }).then_some(id)
+            });
+            if !base
+                .0
+                .tables
+                .layout
+                .reachable_from(loaded)
+                .is_disjoint(&bridges)
+            {
+                return Err("初态的运输格货物可达没有末端的桥接器格".into());
+            }
+        }
         base.check_rate_limit(None)?;
         Ok(base)
     }
@@ -93,7 +117,9 @@ impl LegalBase {
         if let Action::SetGate(id, _, _, Some(_)) = action {
             self.check_rate_limit(Some(*id))?;
         }
-        self.0.apply(action, Self::tables)
+        // Offline preserves the network, so initial cargo still cannot reach these bridges.
+        self.0
+            .apply(action, |h| Self::tables(h).map(|(tables, _)| tables))
     }
     /// Current event order, including a successfully applied offline rebuild.
     pub fn history(&self) -> &[Event] {
