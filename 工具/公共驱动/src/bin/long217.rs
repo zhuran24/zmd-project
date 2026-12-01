@@ -1,13 +1,68 @@
 use endfield_sim::{
-    Action, Item, LegalBase,
+    Action::{self, Store},
+    Item, LegalBase,
     probe::{ProbeReport, ProbeSpec, probe_cycle},
 };
+use logic_fixture::{CAP, ORES, PRODUCTS, logical, step};
 use serde_json::{Value, json};
 use std::{collections::VecDeque, env, fs, time::Instant};
-
-#[path = "../logic_fixture.rs"]
-mod logic_fixture;
-use logic_fixture::{CAP, ORES, PRODUCTS, logical, step};
+#[rustfmt::skip] // Keep the frozen source coordinates in panic diagnostics.
+fn cycle(base: &LegalBase, spec: &ProbeSpec) -> (Value, LegalBase) {
+    let ProbeReport::Cycled { entry_step, period_steps, cycle_deliveries, cycle_base } =
+        probe_cycle(base, spec, 60_000).unwrap()
+    else { panic!("cycle not found"); };
+    (json!([entry_step, period_steps, cycle_deliveries]), cycle_base)
+}
+#[rustfmt::skip] // The frozen CLI reports these input checks by file, line, and column.
+fn main() {
+    let args: Vec<_> = env::args().collect();
+    let t = Instant::now();
+    let doc = serde_json::from_slice(&fs::read(&args[1]).unwrap()).unwrap();
+    let mut f = logical(&doc);
+    for item in [Item::源矿, Item::蓝铁矿, Item::荞花, Item::砂叶, Item::荞花种子, Item::砂叶种子] {
+        f.base.apply(&Store(item, CAP - f.base.warehouse(item))).unwrap();
+    }
+    f.base.apply(&Action::Switch(f.terminals.clone(), false)).unwrap();
+    for _ in 0..1000 { step(&mut f.base); }
+    f.base.apply(&Action::Switch(f.terminals, true)).unwrap();
+    let spec = ProbeSpec::new(ORES.to_vec(), PRODUCTS.to_vec()).unwrap();
+    let (normal, mut b) = cycle(&f.base, &spec);
+    eprintln!("setup_warm_probe_s {:.9} {normal}", t.elapsed().as_secs_f64());
+    let full = fill(&mut b, !f.product_pickups);
+    let (full_state, quiet_elapsed, quiet_state) = quiet_window(&mut b, full);
+    let recovery_start = Instant::now();
+    let (recovery, recovered) = cycle(&b, &spec);
+    eprintln!("recovery_s {:.9}", recovery_start.elapsed().as_secs_f64());
+    println!("{}", json!({
+        "normal":normal, "first_full":full, "after_full_quiet_window_end":quiet_elapsed,
+        "full_snapshot":full_state, "quiet_snapshot":quiet_state,
+        "recovery":recovery, "recovered_snapshot":recovered.snapshot()
+    }));
+    eprintln!("work_s {:.9}", t.elapsed().as_secs_f64());
+}
+fn quiet_window(b: &mut LegalBase, full: [usize; 2]) -> (Value, usize, Value) {
+    assert!(full.iter().all(|&n| n > 0));
+    let full_state = b.snapshot();
+    let (quiet, mut quiet_elapsed) = (Instant::now(), 0);
+    loop {
+        let before = b.clone();
+        let mut same_cargo_and_batch = true;
+        for _ in 0..40 {
+            step(b);
+            same_cargo_and_batch = same_cargo_and_batch && b.same_cargo_and_batches(&before);
+        }
+        quiet_elapsed += 40;
+        if same_cargo_and_batch && b.same_runtime_state(&before, &[]) {
+            break;
+        }
+        assert!(quiet_elapsed <= 200_000);
+    }
+    eprintln!(
+        "quiet_s {:.9} step {quiet_elapsed}",
+        quiet.elapsed().as_secs_f64()
+    );
+    (full_state, quiet_elapsed, b.snapshot())
+}
 
 const LIMIT: usize = 20_000_000;
 const PROGRESS_EVERY: usize = 200_000;
@@ -94,87 +149,4 @@ fn fill(base: &mut LegalBase, project: bool) -> [usize; 2] {
         samples.push_back((n, base.clone()));
     }
     full
-}
-
-fn cycle(base: &LegalBase, spec: &ProbeSpec) -> (Value, LegalBase) {
-    let ProbeReport::Cycled {
-        entry_step,
-        period_steps,
-        cycle_deliveries,
-        cycle_base,
-    } = probe_cycle(base, spec, 60_000).unwrap()
-    else {
-        panic!("cycle not found");
-    };
-    (
-        json!([entry_step, period_steps, cycle_deliveries]),
-        cycle_base,
-    )
-}
-
-fn main() {
-    let args: Vec<_> = env::args().collect();
-    let t = Instant::now();
-    let doc = serde_json::from_slice(&fs::read(&args[1]).unwrap()).unwrap();
-    let mut f = logical(&doc);
-    for x in [
-        Item::源矿,
-        Item::蓝铁矿,
-        Item::荞花,
-        Item::砂叶,
-        Item::荞花种子,
-        Item::砂叶种子,
-    ] {
-        f.base
-            .apply(&Action::Store(x, CAP - f.base.warehouse(x)))
-            .unwrap();
-    }
-    f.base
-        .apply(&Action::Switch(f.terminals.clone(), false))
-        .unwrap();
-    for _ in 0..1000 {
-        step(&mut f.base);
-    }
-    f.base.apply(&Action::Switch(f.terminals, true)).unwrap();
-    let spec = ProbeSpec::new(ORES.to_vec(), PRODUCTS.to_vec()).unwrap();
-    let (normal, mut b) = cycle(&f.base, &spec);
-    eprintln!(
-        "setup_warm_probe_s {:.9} {normal}",
-        t.elapsed().as_secs_f64()
-    );
-    let full = fill(&mut b, !f.product_pickups);
-    assert!(full.iter().all(|&n| n > 0));
-    let full_state = b.snapshot();
-    let quiet = Instant::now();
-    let mut quiet_elapsed = 0;
-    loop {
-        let before = b.clone();
-        let mut same_cargo_and_batch = true;
-        for _ in 0..40 {
-            step(&mut b);
-            same_cargo_and_batch = same_cargo_and_batch && b.same_cargo_and_batches(&before);
-        }
-        quiet_elapsed += 40;
-        if same_cargo_and_batch && b.same_runtime_state(&before, &[]) {
-            break;
-        }
-        assert!(quiet_elapsed <= 200_000);
-    }
-    eprintln!(
-        "quiet_s {:.9} step {quiet_elapsed}",
-        quiet.elapsed().as_secs_f64()
-    );
-    let quiet_state = b.snapshot();
-    let recovery_start = Instant::now();
-    let (recovery, recovered) = cycle(&b, &spec);
-    eprintln!("recovery_s {:.9}", recovery_start.elapsed().as_secs_f64());
-    println!(
-        "{}",
-        json!({
-            "normal":normal, "first_full":full, "after_full_quiet_window_end":quiet_elapsed,
-            "full_snapshot":full_state, "quiet_snapshot":quiet_state,
-            "recovery":recovery, "recovered_snapshot":recovered.snapshot()
-        })
-    );
-    eprintln!("work_s {:.9}", t.elapsed().as_secs_f64());
 }

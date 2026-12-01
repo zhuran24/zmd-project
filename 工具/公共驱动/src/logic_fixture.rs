@@ -1,18 +1,19 @@
-// Logical netlist adapter based on the logical fixture in 第二波-复验-二一七台/sim/src/bin/audit.rs.
+//! Logical netlist adapter from the frozen long217 fixture.
+//! Its panic locations are part of the command's stderr on invalid input.
+#![allow(clippy::explicit_counter_loop)] // Keep the fixture's checked ID increment.
+
 use endfield_sim::{
     Action, Channel, Counter, CounterPolicy, Event, Id, Item, Kind, LegalBase, Parameters,
 };
-use serde_json::{Value, json};
+use serde_json::{Value, from_value, json};
 use std::collections::{BTreeMap, VecDeque};
 
 pub const CAP: usize = 80_000;
 pub const ORES: [Item; 2] = [Item::源矿, Item::蓝铁矿];
 pub const PRODUCTS: [Item; 2] = [Item::高容谷地电池, Item::精选荞愈胶囊];
 
-pub struct Fixture {
-    pub base: LegalBase,
-    pub terminals: Vec<Id>,
-    pub product_pickups: bool,
+fn parse<T>(encoded_value: &Value, from_value: fn(Value) -> serde_json::Result<T>) -> T {
+    from_value(encoded_value.clone()).unwrap()
 }
 
 pub fn logical(doc: &Value) -> Fixture {
@@ -24,7 +25,7 @@ pub fn logical(doc: &Value) -> Fixture {
     let mut kinds = BTreeMap::new();
     for (name, kind) in doc["units"].as_object().unwrap() {
         let id = ids.len() as Id + 1;
-        let kind: Kind = serde_json::from_value(kind.clone()).unwrap();
+        let kind: Kind = parse(kind, from_value);
         ids.insert(name.as_str(), id);
         kinds.insert(id, kind);
         events.push(Event::Build(id, kind));
@@ -46,8 +47,8 @@ pub fn logical(doc: &Value) -> Fixture {
         .map(|r| {
             (
                 ids[r[0].as_str().unwrap()],
-                serde_json::from_value::<usize>(r[1].clone()).unwrap(),
-                serde_json::from_value::<Item>(r[2].clone()).unwrap(),
+                parse::<usize>(&r[1], from_value),
+                parse::<Item>(&r[2], from_value),
             )
         })
         .collect();
@@ -57,7 +58,6 @@ pub fn logical(doc: &Value) -> Fixture {
     }
     let mut pickup_ports = Vec::new();
     let mut next = ids.len() as Id + 1;
-    #[allow(clippy::explicit_counter_loop)] // Match the frozen fixture’s checked ID increments.
     for r in doc["links"].as_array().unwrap() {
         let source = ids[r[0].as_str().unwrap()];
         let dest = ids[r[1].as_str().unwrap()];
@@ -93,22 +93,21 @@ pub fn logical(doc: &Value) -> Fixture {
         &json!({}),
     )
     .unwrap();
-    let product_pickups = targets.iter().any(|(_, _, item)| PRODUCTS.contains(item));
-    for (id, outlet, item) in targets {
+    for &(id, outlet, item) in &targets {
         base.apply(&Action::Target(id, outlet, Some(item))).unwrap();
     }
     for r in doc["seed_opening"].as_array().unwrap() {
         base.apply(&Action::Put(
             ids[r[0].as_str().unwrap()],
-            serde_json::from_value(r[1].clone()).unwrap(),
-            serde_json::from_value(r[2].clone()).unwrap(),
+            parse(&r[1], from_value),
+            parse(&r[2], from_value),
         ))
         .unwrap();
     }
     for r in doc["filters"].as_array().unwrap() {
         base.apply(&Action::SetGate(
             ids[r[0].as_str().unwrap()],
-            Some(serde_json::from_value(r[1].clone()).unwrap()),
+            Some(parse(&r[1], from_value)),
             None,
             None,
         ))
@@ -117,16 +116,21 @@ pub fn logical(doc: &Value) -> Fixture {
     Fixture {
         base,
         terminals,
-        product_pickups,
+        product_pickups: targets.iter().any(|(_, _, item)| PRODUCTS.contains(item)),
     }
 }
-
+#[inline]
 pub fn step(base: &mut LegalBase) {
     base.step();
     for x in ORES {
-        let used = CAP - base.warehouse(x);
-        if used != 0 {
+        if let used @ 1.. = CAP - base.warehouse(x) {
             base.apply(&Action::Store(x, used)).unwrap();
         }
     }
+}
+
+pub struct Fixture {
+    pub base: LegalBase,
+    pub terminals: Vec<Id>,
+    pub product_pickups: bool,
 }

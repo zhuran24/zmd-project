@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 default-run = "ip-check"
 
+[lib]
+name = "logic_fixture"
+path = "src/logic_fixture.rs"
+
 [dependencies]
 endfield-sim = { path = "../../规则模拟器" }
 serde_json = "1"
