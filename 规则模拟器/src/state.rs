@@ -1,6 +1,5 @@
 //! Canonical, resident state. The twelve wire tables exist only at the boundary.
 use crate::{Res, model::*};
-use std::collections::BTreeMap;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Filter {
@@ -123,13 +122,13 @@ pub(crate) struct Unit {
 // （同一份历史、或离线换先后前后）。不同布局之间不要直接比。
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct State {
-    pub units: BTreeMap<Id, Unit>,
+    pub units: Vec<(Id, Unit)>,
     pub warehouse: [usize; ITEMS.len()],
 }
 
 impl State {
-    pub fn unit_mut(&mut self, u: &Id) -> &mut Unit {
-        self.units.get_mut(u).expect("unit in validated layout")
+    pub fn index(&self, u: Id) -> Option<usize> {
+        self.units.binary_search_by_key(&u, |p| p.0).ok()
     }
 }
 impl Unit {
@@ -200,7 +199,11 @@ impl Machine {
         }
     }
     pub fn start(&mut self, power: bool) {
-        if !power || !self.enabled || !matches!(self.batch, Batch::Idle) {
+        if !power
+            || !self.enabled
+            || !matches!(self.batch, Batch::Idle)
+            || self.stock.iter().all(Option::is_none)
+        {
             return;
         }
         let mut fits = RECIPES.iter().filter(|r| {
