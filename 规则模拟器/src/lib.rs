@@ -147,6 +147,11 @@ impl LegalBase {
             .all(|(i, (a, b))| a == b || ignored_warehouse.iter().any(|&x| x as usize == i))
             && a.units == b.units
     }
+    /// An offline rebuild with these events would leave both the tables and state unchanged.
+    pub fn offline_is_noop(&self, events: &[Event]) -> bool {
+        let policy = self.0.params.on_offline;
+        policy.count == Counter::保留 && policy.quotas == Counter::保留 && self.history() == events
+    }
 }
 
 /// Render a construction list after its demonstration or an explicit number of steps.

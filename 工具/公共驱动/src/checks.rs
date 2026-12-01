@@ -86,6 +86,9 @@ fn offline(input: &Inputs<'_>, order: &[Id]) -> Value {
         .site
         .history(order, &Default::default())
         .unwrap();
+    if input.start.offline_is_noop(&events) {
+        return probe(input.start, input.spec, input.product, input.target).0;
+    }
     let mut base = input.start.clone();
     match base.apply(&Action::Offline(events)) {
         Err(e) => json!({"离线重建": format!("失败：{e}")}),
