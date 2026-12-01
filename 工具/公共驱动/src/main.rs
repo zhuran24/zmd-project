@@ -5,7 +5,7 @@ use endfield_sim::site::PlacementKind;
 use endfield_sim::{Action, Id, Item, LegalBase, sketch};
 use serde_json::{Value, json};
 use std::fs;
-
+mod checks; mod dwell;
 const STOCK: usize = 2000;
 const CAP: usize = 80_000;
 const MAX_STEPS: u64 = 4_000_000;
@@ -98,7 +98,7 @@ fn hold(base: &mut LegalBase, feed: &[Item], product: Item, steps: usize) -> Val
         "堵住最后2000步原料出库": feed_tail,
     })
 }
-
+#[rustfmt::skip] // Preserve source locations of legacy CLI errors.
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let [path, out, feed, product, num, den] = a.as_slice() else {
@@ -157,8 +157,8 @@ fn main() {
         fs::write(out, serde_json::to_string_pretty(&report).unwrap()).unwrap();
         return;
     };
-
-    // 堵满后放开
+    if !checks::run(&sk, &cyc, &feed, product, &spec, &t, &boxes, &mut report) {
+    // Serial replay after a speculative panic. Keep the legacy diagnostic locations.
     let mut jams = Vec::new();
     for steps in [4_000usize, 40_000] {
         // 仓库满：成品存到 80000，储存箱传不进去
@@ -210,6 +210,6 @@ fn main() {
         let label = ["原序", "倒序", "随机", "随机", "随机", "随机"][k];
         offline.push(json!({"先后": label, "结果": res}));
     }
-    report.insert("离线重建".into(), json!(offline));
+    report.insert("离线重建".into(), json!(offline)); }
     fs::write(out, serde_json::to_string_pretty(&report).unwrap()).unwrap();
 }
