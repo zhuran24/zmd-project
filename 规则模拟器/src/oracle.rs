@@ -58,7 +58,7 @@ fn waiting(l: &Layout, e: &Id) -> Option<usize> {
     let mut at = *e;
     for n in 1..=l.built.len() + 1 {
         if l.kind(&at) == Kind::分流器 {
-            let waits = match l.outgoing(&at).as_slice() {
+            let waits = match l.outgoing(&at) {
                 [] => true,
                 [c] => l.kind(&c.1) == Kind::桥接器格 && l.outgoing(&c.1).is_empty(),
                 _ => false,
