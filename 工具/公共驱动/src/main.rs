@@ -5,11 +5,11 @@ use endfield_sim::site::PlacementKind;
 use endfield_sim::{Action, Id, Item, LegalBase, sketch};
 use serde_json::{Value, json};
 use std::fs;
-mod checks; mod dwell;
+mod checks;
 const STOCK: usize = 2000;
 const CAP: usize = 80_000;
 const MAX_STEPS: u64 = 4_000_000;
-
+mod dwell;
 fn item(s: &str) -> Item {
     serde_json::from_value(json!(s)).unwrap_or_else(|_| panic!("不认识的物品 {s}"))
 }

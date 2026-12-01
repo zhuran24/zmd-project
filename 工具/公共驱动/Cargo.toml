@@ -2,6 +2,7 @@
 name = "ip-check"
 version = "0.1.0"
 edition = "2024"
+default-run = "ip-check"
 
 [dependencies]
 endfield-sim = { path = "../../规则模拟器" }
