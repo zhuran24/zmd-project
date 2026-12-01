@@ -145,10 +145,9 @@ fn main() {
     assert!(full.iter().all(|&n| n > 0));
     let full_state = b.snapshot();
     let quiet = Instant::now();
-    let mut before = b.clone();
     let mut quiet_elapsed = 0;
     loop {
-        before.clone_from(&b);
+        let before = b.clone();
         let mut same_cargo_and_batch = true;
         for _ in 0..40 {
             step(&mut b);

@@ -15,10 +15,6 @@ pub struct Fixture {
     pub product_pickups: bool,
 }
 
-fn parse<T: serde::de::DeserializeOwned>(v: &Value) -> T {
-    serde_json::from_value(v.clone()).unwrap()
-}
-
 pub fn logical(doc: &Value) -> Fixture {
     let mut events = Vec::new();
     let mut ids = BTreeMap::new();
@@ -28,7 +24,7 @@ pub fn logical(doc: &Value) -> Fixture {
     let mut kinds = BTreeMap::new();
     for (name, kind) in doc["units"].as_object().unwrap() {
         let id = ids.len() as Id + 1;
-        let kind: Kind = parse(kind);
+        let kind: Kind = serde_json::from_value(kind.clone()).unwrap();
         ids.insert(name.as_str(), id);
         kinds.insert(id, kind);
         events.push(Event::Build(id, kind));
@@ -50,8 +46,8 @@ pub fn logical(doc: &Value) -> Fixture {
         .map(|r| {
             (
                 ids[r[0].as_str().unwrap()],
-                parse::<usize>(&r[1]),
-                parse::<Item>(&r[2]),
+                serde_json::from_value::<usize>(r[1].clone()).unwrap(),
+                serde_json::from_value::<Item>(r[2].clone()).unwrap(),
             )
         })
         .collect();
@@ -103,15 +99,15 @@ pub fn logical(doc: &Value) -> Fixture {
     for r in doc["seed_opening"].as_array().unwrap() {
         base.apply(&Action::Put(
             ids[r[0].as_str().unwrap()],
-            parse(&r[1]),
-            parse(&r[2]),
+            serde_json::from_value(r[1].clone()).unwrap(),
+            serde_json::from_value(r[2].clone()).unwrap(),
         ))
         .unwrap();
     }
     for r in doc["filters"].as_array().unwrap() {
         base.apply(&Action::SetGate(
             ids[r[0].as_str().unwrap()],
-            Some(parse(&r[1])),
+            Some(serde_json::from_value(r[1].clone()).unwrap()),
             None,
             None,
         ))
