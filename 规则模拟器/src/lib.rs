@@ -152,6 +152,34 @@ impl LegalBase {
         let policy = self.0.params.on_offline;
         policy.count == Counter::保留 && policy.quotas == Counter::保留 && self.history() == events
     }
+    /// Compare the `货` and `制造中` snapshot fields of cursors on the same layout.
+    pub fn same_cargo_and_batches(&self, other: &Self) -> bool {
+        use state::{Body, Facility};
+
+        let a = &self.0.state.units;
+        let b = &other.0.state.units;
+        a.len() == b.len()
+            && a.iter().zip(b).all(|((id_a, a), (id_b, b))| {
+                id_a == id_b
+                    && match (&a.body, &b.body) {
+                        (Body::Transport { load: a, .. }, Body::Transport { load: b, .. }) => {
+                            a.as_ref().map(|load| load.item) == b.as_ref().map(|load| load.item)
+                        }
+                        (Body::Facility { device: a, .. }, Body::Facility { device: b, .. }) => {
+                            match (a, b) {
+                                (Facility::Machine(a), Facility::Machine(b)) => {
+                                    a.stock == b.stock && a.output == b.output && a.batch == b.batch
+                                }
+                                (Facility::Box(a), Facility::Box(b)) => a.slots == b.slots,
+                                (Facility::Core(_), Facility::Core(_))
+                                | (Facility::Pickup(_), Facility::Pickup(_)) => true,
+                                _ => false,
+                            }
+                        }
+                        _ => false,
+                    }
+            })
+    }
 }
 
 /// Render a construction list after its demonstration or an explicit number of steps.
