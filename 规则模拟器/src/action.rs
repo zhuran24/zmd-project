@@ -187,14 +187,16 @@ impl Simulation {
                 *stored -= n;
             }
             Offline(events) => {
-                let h = History::read(events)?;
-                if !h.now().same_network(&self.tables.layout) {
-                    return Err("离线前后单位、种类或通道集合不同".into());
+                if self.events.as_ref() != events {
+                    let h = History::read(events)?;
+                    if !h.now().same_network(&self.tables.layout) {
+                        return Err("离线前后单位、种类或通道集合不同".into());
+                    }
+                    let tables = rebuild(&h)?;
+                    self.plan = Arc::new(self.plan.reorder(&tables));
+                    self.tables = Arc::new(tables);
+                    self.events = events.as_slice().into();
                 }
-                let tables = rebuild(&h)?;
-                self.plan = Arc::new(StepPlan::new(&tables, &self.params));
-                self.tables = Arc::new(tables);
-                self.events = events.as_slice().into();
                 let CounterPolicy { count, quotas } = self.params.on_offline;
                 for (_, unit) in &mut self.state.units {
                     if let Body::Transport {

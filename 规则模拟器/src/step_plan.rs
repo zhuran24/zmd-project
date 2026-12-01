@@ -4,7 +4,7 @@ use crate::{
     model::*,
     topology::{ElementGroup, ExitGroup, Tables},
 };
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Edge {
@@ -26,7 +26,16 @@ pub(crate) struct FacilityPlan {
     pub groups: Vec<(ExitGroup, Vec<Edge>)>,
     pub transfer: Option<usize>,
 }
+// These lookups depend only on the verified network and parameters. An
+// offline reorder changes polling tables but preserves all four mappings.
+struct FixedNetwork {
+    index: BTreeMap<Id, usize>,
+    powered: Vec<bool>,
+    outlets: BTreeMap<Channel, usize>,
+    transfers: BTreeMap<Id, usize>,
+}
 pub(crate) struct StepPlan {
+    fixed: Arc<FixedNetwork>,
     pub belts: Vec<Edge>,
     pub predecessor: Vec<Option<usize>>,
     pub linear_belts: bool,
@@ -34,7 +43,6 @@ pub(crate) struct StepPlan {
     pub facilities: Vec<FacilityPlan>,
     pub mergers: Vec<(usize, Vec<Edge>)>,
     pub inputs: Vec<Vec<Channel>>,
-    pub powered: Vec<bool>,
     pub machines: Vec<usize>,
 }
 impl StepPlan {
@@ -50,6 +58,22 @@ impl StepPlan {
             .keys()
             .map(|u| p.powered.binary_search(u).is_ok())
             .collect();
+        let fixed = FixedNetwork {
+            index,
+            powered,
+            outlets: p.ports.iter().copied().collect(),
+            transfers: p.transfer_after.iter().copied().collect(),
+        };
+        Self::compile(t, Arc::new(fixed))
+    }
+    pub fn reorder(&self, t: &Tables) -> Self {
+        Self::compile(t, Arc::clone(&self.fixed))
+    }
+    pub fn powered(&self, i: usize) -> bool {
+        self.fixed.powered[i]
+    }
+    fn compile(t: &Tables, fixed: Arc<FixedNetwork>) -> Self {
+        let index = &fixed.index;
         let inputs = t.inputs.values().cloned().collect();
         let mergers: Vec<_> = t
             .layout
@@ -59,14 +83,13 @@ impl StepPlan {
             .map(|p| p.0)
             .collect();
         let decisions: BTreeMap<_, _> = mergers.iter().enumerate().map(|(i, u)| (*u, i)).collect();
-        let outlets: BTreeMap<_, _> = p.ports.iter().copied().collect();
         let edge = |c: &Channel| {
             let to_merger = decisions.get(&c.1).copied();
             Edge {
                 channel: *c,
                 src: index[&c.0],
                 dst: index[&c.1],
-                outlet: outlets.get(c).copied().unwrap_or(0),
+                outlet: fixed.outlets.get(c).copied().unwrap_or(0),
                 input: t.inputs[&c.1].iter().position(|ch| ch == c),
                 merger: to_merger.filter(|_| t.layout.kind(&c.0) != Kind::分流器),
                 to_merger: to_merger.is_some(),
@@ -95,13 +118,12 @@ impl StepPlan {
                 }
             })
             .collect();
-        let transfers: BTreeMap<_, _> = p.transfer_after.iter().copied().collect();
         let facilities = t
             .facilities
             .iter()
             .map(|(u, gs)| FacilityPlan {
                 unit: index[u],
-                transfer: transfers.get(u).map(|k| (*k).min(gs.len())),
+                transfer: fixed.transfers.get(u).map(|k| (*k).min(gs.len())),
                 groups: gs
                     .iter()
                     .map(|(g, cs)| (*g, cs.iter().map(edge).collect()))
@@ -126,7 +148,7 @@ impl StepPlan {
             facilities,
             mergers,
             inputs,
-            powered,
+            fixed,
             machines,
         }
     }

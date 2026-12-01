@@ -169,7 +169,7 @@ impl State {
             if let Some(k) = f.transfer {
                 let (before, after) = f.groups.split_at(k);
                 self.facility_groups(t, f.unit, before, exits, &accept);
-                self.transfer(f.unit, t.powered[f.unit]);
+                self.transfer(f.unit, t.powered(f.unit));
                 self.facility_groups(t, f.unit, after, exits, &accept);
             } else {
                 self.facility_groups(t, f.unit, &f.groups, exits, &accept);
@@ -184,8 +184,8 @@ impl State {
             else {
                 unreachable!("machine")
             };
-            m.finish(t.powered[u]);
-            m.start(t.powered[u]);
+            m.finish(t.powered(u));
+            m.start(t.powered(u));
         }
         for (i, (_, unit)) in self.units.iter_mut().enumerate() {
             match &mut unit.body {
@@ -204,13 +204,13 @@ impl State {
                 Body::Facility {
                     device: Facility::Box(b),
                     ..
-                } if t.powered[i] && b.enabled && !b.storage => {
+                } if t.powered(i) && b.enabled && !b.storage => {
                     b.cooldown = b.cooldown.saturating_sub(1);
                 }
                 Body::Facility {
                     device: Facility::Machine(m),
                     ..
-                } if t.powered[i] && m.enabled => {
+                } if t.powered(i) && m.enabled => {
                     if let Batch::Running(_, n) = &mut m.batch {
                         *n = n.saturating_sub(1);
                     }

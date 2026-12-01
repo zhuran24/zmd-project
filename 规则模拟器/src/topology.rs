@@ -87,10 +87,9 @@ impl Layout {
             .collect()
     }
     pub fn same_network(&self, b: &Self) -> bool {
-        self.built.len() == b.built.len()
-            && self.built.iter().all(|unit| b.built.contains(unit))
+        self.kinds == b.kinds
             && self.channels.len() == b.channels.len()
-            && self.channels.iter().all(|c| b.channels.contains(c))
+            && self.channels.iter().all(|c| b.outgoing(&c.0).contains(c))
     }
     pub fn reachable_from(&self, sources: impl Iterator<Item = Id>) -> BTreeSet<Id> {
         let mut pending: Vec<_> = sources.collect();
