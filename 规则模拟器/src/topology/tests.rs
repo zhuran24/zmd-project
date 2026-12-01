@@ -59,6 +59,9 @@ fn compare(events: &[Event]) {
         let b = old::Tables::build(&r, |_, _| None, on_missing);
         assert_eq!(a.as_ref().err(), b.as_ref().err(), "{events:?}");
         if let (Ok(a), Ok(b)) = (a, b) {
+            assert!(b.layout.same_network(r.now()));
+            assert_eq!(a.layout.built, b.layout.built);
+            assert_eq!(a.layout.channels, b.layout.channels);
             assert_eq!(a.belts, b.belts);
             assert_eq!(a.inputs, b.inputs);
             assert_eq!(format!("{:?}", a.elements), format!("{:?}", b.elements));

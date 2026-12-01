@@ -10,14 +10,14 @@ use std::thread;
 
 pub(crate) const HOLD_STEPS: [usize; 2] = [4_000, 40_000];
 
-struct Inputs<'a> {
-    sketch: &'a Sketch,
-    start: &'a LegalBase,
-    feed: &'a [Item],
-    product: Item,
-    spec: &'a ProbeSpec,
-    target: &'a Target,
-    boxes: &'a [Id],
+pub(crate) struct Inputs<'a> {
+    pub sketch: &'a Sketch,
+    pub start: &'a LegalBase,
+    pub feed: &'a [Item],
+    pub product: Item,
+    pub spec: &'a ProbeSpec,
+    pub target: &'a Target,
+    pub boxes: &'a [Id],
 }
 
 struct HoldReport {
@@ -112,40 +112,21 @@ fn run_jobs<const N: usize, T: Send + Sync>(work: impl Fn(usize) -> T + Sync) ->
     };
     thread::scope(|scope| {
         for _ in 1..workers {
-            scope.spawn(&worker);
+            scope.spawn(worker);
         }
         worker();
     });
     results.map(|slot| slot.into_inner().expect("finished check"))
 }
 
-pub(crate) fn run(
-    sketch: &Sketch,
-    start: &LegalBase,
-    feed: &[Item],
-    product: Item,
-    spec: &ProbeSpec,
-    target: &Target,
-    boxes: &[Id],
-    report: &mut Map<String, Value>,
-) -> bool {
-    let input = Inputs {
-        sketch,
-        start,
-        feed,
-        product,
-        spec,
-        target,
-        boxes,
-    };
-
+pub(crate) fn run(input: Inputs<'_>, report: &mut Map<String, Value>) -> bool {
     // A speculative failure must be replayed on the main thread, in the original
     // order. Hold all diagnostics until every check finishes. The CLI owns all
     // threads here, so we can silence the panic hook until the workers have joined.
     let hook = take_hook();
     set_hook(Box::new(|_| {}));
     let checked = catch_unwind(AssertUnwindSafe(|| {
-        let orders = offline_orders(&sketch.order);
+        let orders = offline_orders(&input.sketch.order);
         run_jobs::<8, _>(|i| match i {
             // The five rebuilds tend to dominate the large layouts.
             0..=4 => Check::Offline(offline(&input, &orders[i + 1])),

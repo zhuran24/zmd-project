@@ -66,6 +66,7 @@ fn fill(base: &mut LegalBase, project: bool) -> [usize; 2] {
             for &x in &growing {
                 let stock = base.warehouse(x);
                 let change = stock - anchor.warehouse(x);
+                #[allow(clippy::manual_checked_ops)] // A zero change has no capacity bound.
                 if change != 0 {
                     periods = periods.min((CAP - 1 - stock) / change);
                 }

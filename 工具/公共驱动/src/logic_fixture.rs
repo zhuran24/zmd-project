@@ -57,6 +57,7 @@ pub fn logical(doc: &Value) -> Fixture {
     }
     let mut pickup_ports = Vec::new();
     let mut next = ids.len() as Id + 1;
+    #[allow(clippy::explicit_counter_loop)] // Match the frozen fixture’s checked ID increments.
     for r in doc["links"].as_array().unwrap() {
         let source = ids[r[0].as_str().unwrap()];
         let dest = ids[r[1].as_str().unwrap()];

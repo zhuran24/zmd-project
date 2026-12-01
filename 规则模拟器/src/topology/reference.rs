@@ -394,7 +394,10 @@ impl Tables {
 }
 
 // Inspection hooks for the differential test, outside the frozen implementation.
-pub(super) fn inspect(h: &History) -> (Vec<(String, usize)>, Vec<(Id, Option<usize>)>) {
+type GroupTimes = Vec<(String, usize)>;
+type UnitRanks = Vec<(Id, Option<usize>)>;
+
+pub(super) fn inspect(h: &History) -> (GroupTimes, UnitRanks) {
     let l = h.now();
     let times = l
         .channels

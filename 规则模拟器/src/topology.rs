@@ -69,7 +69,7 @@ impl Layout {
             if k == Kind::传送带
                 && let Some(c) = self
                     .outgoing(at)
-                    .into_iter()
+                    .iter()
                     .find(|c| self.kind(&c.1) == Kind::传送带)
             {
                 at = &c.1;

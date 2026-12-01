@@ -40,7 +40,7 @@ struct Target {
     num: u64,
     den: u64,
 }
-
+#[rustfmt::skip] // Preserve the source location of the legacy probe failure.
 fn probe(base: &LegalBase, spec: &ProbeSpec, product: Item, t: &Target) -> (Value, Option<LegalBase>) {
     match probe_cycle(base, spec, MAX_STEPS).expect("探针") {
         ProbeReport::Cycled {
@@ -157,7 +157,7 @@ fn main() {
         fs::write(out, serde_json::to_string_pretty(&report).unwrap()).unwrap();
         return;
     };
-    if !checks::run(&sk, &cyc, &feed, product, &spec, &t, &boxes, &mut report) {
+    if !checks::run(checks::Inputs { sketch: &sk, start: &cyc, feed: &feed, product, spec: &spec, target: &t, boxes: &boxes }, &mut report) {
     // Serial replay after a speculative panic. Keep the legacy diagnostic locations.
     let mut jams = Vec::new();
     for steps in [4_000usize, 40_000] {
