@@ -1,0 +1,14 @@
+#!/bin/bash
+set -eu
+root=$(cd "$(dirname "$0")" && pwd)
+source "$root/环境.sh"
+export TMPDIR="$LOWER_BUILD_DIR/tmp"
+exec 9>"$LOWER_BUILD_DIR/compiler.lock"
+flock 9
+binary="$LOWER_BUILD_DIR/bin/router"
+if [[ -x "$binary" && "$binary" -nt "$root/src/router.cpp" ]]; then exit 0; fi
+target=$(mktemp -p "$LOWER_BUILD_DIR/bin" router.XXXXXXXX)
+trap 'rm -f "$target"' EXIT
+"$ZMD_LIMIT" "${CXX:-g++}" -std=c++20 -O3 -DNDEBUG "$root/src/router.cpp" -o "$target"
+chmod 755 "$target"
+mv "$target" "$binary"

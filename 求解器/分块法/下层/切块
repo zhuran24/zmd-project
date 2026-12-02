@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+root=$(cd "$(dirname "$0")" && pwd)
+source "$root/环境.sh"
+exec "$ZMD_LIMIT" python -B "$root/src/cutter.py" "$@"

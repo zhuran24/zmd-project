@@ -22,3 +22,6 @@ __pycache__/
 
 # 项目技能（rule-drafting 等）不进公开仓；post-commit 钩子把它镜像到 ~/zmd-project-cc/project-skills/，只进私有仓（2026-10-10）
 /.claude/skills/
+
+/求解器/分块法/**/target/
+/求解器/分块法/**/缓存/

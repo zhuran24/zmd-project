@@ -1,0 +1,887 @@
+{
+  "type": "object",
+  "properties": {
+    "版本": {
+      "const": 1
+    },
+    "框": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 69
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 69
+        },
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 70
+        },
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 70
+        }
+      ],
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "规格": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "炼蓝铁块",
+          "炼钢块",
+          "电池封装",
+          "砂叶半圈种植",
+          "砂叶半载粉碎",
+          "砂叶半载采种",
+          "砂叶整圈种植",
+          "砂叶满载粉碎",
+          "砂叶满载采种",
+          "研细荞半载",
+          "研细荞满载",
+          "研致密源石",
+          "研致密蓝铁",
+          "碎源矿",
+          "碎蓝铁块",
+          "胶囊七成五灌装",
+          "胶囊满载灌装",
+          "荞花半圈种植",
+          "荞花半载粉碎",
+          "荞花半载采种",
+          "荞花整圈种植",
+          "荞花满载粉碎",
+          "荞花满载采种",
+          "钢瓶半载",
+          "钢瓶满载",
+          "钢零件"
+        ]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 219
+      }
+    },
+    "过界带": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "边": {
+            "enum": [
+              "上",
+              "下",
+              "右",
+              "左"
+            ]
+          },
+          "货": {
+            "enum": [
+              "源石粉末",
+              "源矿",
+              "砂叶",
+              "砂叶种子",
+              "砂叶粉末",
+              "精选荞愈胶囊",
+              "细磨荞花粉末",
+              "致密源石粉末",
+              "致密蓝铁粉末",
+              "荞花",
+              "荞花种子",
+              "荞花粉末",
+              "蓝铁块",
+              "蓝铁矿",
+              "蓝铁粉末",
+              "钢制零件",
+              "钢块",
+              "钢质瓶",
+              "高容谷地电池"
+            ]
+          },
+          "速": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "向": {
+            "enum": [
+              "出",
+              "进"
+            ]
+          },
+          "格": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 69
+          }
+        },
+        "required": [
+          "边",
+          "向",
+          "货",
+          "速"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "源石粉末"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "源矿"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "砂叶"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "砂叶种子"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "砂叶粉末"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "精选荞愈胶囊"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    17,
+                    18,
+                    19,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "细磨荞花粉末"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "致密源石粉末"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "致密蓝铁粉末"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "荞花"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "荞花种子"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "荞花粉末"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "蓝铁块"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "蓝铁矿"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "蓝铁粉末"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "钢制零件"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "钢块"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "钢质瓶"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    10,
+                    20
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "货": {
+                  "const": "高容谷地电池"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "速": {
+                  "enum": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    17,
+                    18,
+                    19,
+                    20
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "墙口": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "边": {
+            "enum": [
+              "下",
+              "左"
+            ]
+          },
+          "起": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 69
+          },
+          "数": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 23
+          },
+          "矿": {
+            "enum": [
+              "源矿",
+              "蓝铁矿"
+            ]
+          }
+        },
+        "required": [
+          "边",
+          "起",
+          "数",
+          "矿"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "核心": {
+      "type": "object",
+      "properties": {
+        "位置": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 69
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 69
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "出矿轴": {
+          "enum": [
+            "上下",
+            "左右"
+          ]
+        },
+        "出矿": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "边": {
+                "enum": [
+                  "上",
+                  "下",
+                  "右",
+                  "左"
+                ]
+              },
+              "矿": {
+                "enum": [
+                  "源矿",
+                  "蓝铁矿"
+                ]
+              },
+              "数": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 6
+              }
+            },
+            "required": [
+              "矿",
+              "数"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "收货": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "货": {
+                "enum": [
+                  "精选荞愈胶囊",
+                  "高容谷地电池"
+                ]
+              },
+              "速": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20
+              },
+              "数": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 14
+              }
+            },
+            "required": [
+              "货",
+              "速",
+              "数"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "货": {
+                      "const": "精选荞愈胶囊"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "速": {
+                      "enum": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6,
+                        7,
+                        8,
+                        9,
+                        10,
+                        11,
+                        12,
+                        13,
+                        14,
+                        15,
+                        16,
+                        17,
+                        18,
+                        19,
+                        20
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "货": {
+                      "const": "高容谷地电池"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "速": {
+                      "enum": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6,
+                        7,
+                        8,
+                        9,
+                        10,
+                        11,
+                        12,
+                        13,
+                        14,
+                        15,
+                        16,
+                        17,
+                        18,
+                        19,
+                        20
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "位置",
+        "出矿",
+        "收货"
+      ],
+      "additionalProperties": false
+    },
+    "空地": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 69
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 69
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "成品箱": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "收货": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "货": {
+                  "enum": [
+                    "精选荞愈胶囊",
+                    "高容谷地电池"
+                  ]
+                },
+                "速": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20
+                },
+                "数": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 14
+                }
+              },
+              "required": [
+                "货",
+                "速",
+                "数"
+              ],
+              "additionalProperties": false,
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "货": {
+                        "const": "精选荞愈胶囊"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "速": {
+                        "enum": [
+                          1,
+                          2,
+                          3,
+                          4,
+                          5,
+                          6,
+                          7,
+                          8,
+                          9,
+                          10,
+                          11,
+                          12,
+                          13,
+                          14,
+                          15,
+                          16,
+                          17,
+                          18,
+                          19,
+                          20
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "货": {
+                        "const": "高容谷地电池"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "速": {
+                        "enum": [
+                          1,
+                          2,
+                          3,
+                          4,
+                          5,
+                          6,
+                          7,
+                          8,
+                          9,
+                          10,
+                          11,
+                          12,
+                          13,
+                          14,
+                          15,
+                          16,
+                          17,
+                          18,
+                          19,
+                          20
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "收货"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "版本",
+    "框",
+    "规格",
+    "过界带"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "屏幕绝对零基 [左,上,宽,高]；位置为绝对左上格；格、起为块边零基偏移（左右从上往下、上下从左往右）。过界带数组下标即接口 ID；速为每 tick 件数乘 20。墙口每只沿边占 3 格。空地为 6×6。缺格表示由寻路选择。"
+}

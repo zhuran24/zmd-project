@@ -1,0 +1,18 @@
+[package]
+name = "endfield-factory-spec"
+version = "0.1.0"
+edition = "2024"
+autobins = false
+
+[[bin]]
+name = "规格工具"
+path = "src/main.rs"
+
+[dependencies]
+endfield-sim = { path = "../../../../../规则模拟器" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+
+[profile.release]
+overflow-checks = true
+codegen-units = 1

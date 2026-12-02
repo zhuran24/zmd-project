@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$0")" && pwd)
+exec "$root/运行" 核对 "${1:-$root/规格表.json}"

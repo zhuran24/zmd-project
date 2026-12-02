@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$0")" && pwd)
+if [[ $# == 1 && ( "$1" == 储存箱 || "$1" == 核心直入 ) ]]; then
+    source "$root/环境.sh"
+    set -- "$root/规格表.json" "$1" "$SPEC_RUN_DIR/$1-逻辑网.json"
+fi
+exec "$root/运行" 生成 "$@"

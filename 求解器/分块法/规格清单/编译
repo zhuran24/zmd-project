@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$0")" && pwd)
+source "$root/环境.sh"
+export MEM=6G
+if [[ -z "${CARGO_HOME:-}" ]]; then
+    export CARGO_HOME="$HOME/zmd-work/build/规格清单/cargo"
+    mkdir -p "$CARGO_HOME/registry"
+    for name in src cache index; do
+        if [[ ! -e "$CARGO_HOME/registry/$name" ]]; then
+            mkdir -p "$CARGO_HOME/registry/$name"
+            for entry in "$HOME/.cargo/registry/$name"/*; do
+                ln -s -- "$entry" "$CARGO_HOME/registry/$name/"
+            done
+        fi
+    done
+fi
+exec "$ZMD_LIMIT" cargo build --manifest-path "${1:-$root/Cargo.toml}" --release --offline --locked --jobs 1

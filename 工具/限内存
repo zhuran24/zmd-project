@@ -1,0 +1,9 @@
+#!/bin/bash
+# 用法：限内存 <命令> [参数...]
+# 把一个计算程序放进它自己的 systemd 范围里跑：内存封顶（默认 6G，可用环境变量 MEM=8G 调到最多 8G），
+# 超了只杀这一个程序，不连累别的进程；CPU 权重调低（20，默认是 100），机器忙时让着前台。
+# 本机有自动改 nice 值的后台服务（ananicy-cpp），nice、renice 定的数会被改掉，所以用范围的 CPU 权重。
+# 2026-12-02 04:43 有一个搜索程序吃到 24G，系统回收时把整个桌面端和所有席位一起带倒了，所以重计算都要经它跑。
+MEM="${MEM:-6G}"
+case "$MEM" in 1G|2G|3G|4G|5G|6G|7G|8G) ;; *) echo "MEM 只能是 1G..8G" >&2; exit 2;; esac
+exec systemd-run --user --scope -q -p MemoryMax="$MEM" -p MemorySwapMax=512M -p CPUWeight=20 -- "$@"

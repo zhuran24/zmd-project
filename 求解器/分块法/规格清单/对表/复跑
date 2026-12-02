@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+root=$(cd -- "$here/.." && pwd)
+source "$root/环境.sh"
+: "${SPEC_CHECK_RUN_DIR:=$HOME/zmd-work/runs/规格对表}"
+: "${SPEC_CHECK_TARGET_DIR:=$HOME/zmd-work/build/规格对表}"
+export SPEC_CHECK_RUN_DIR
+mkdir -p "$SPEC_CHECK_RUN_DIR"
+"$root/编译"
+CARGO_TARGET_DIR="$SPEC_CHECK_TARGET_DIR" "$root/编译" "$here/追加复跑/Cargo.toml"
+"$ZMD_LIMIT" python -B "$here/独立计算.py" > "$SPEC_CHECK_RUN_DIR/独立计算.log"
+"$root/核对" > "$SPEC_CHECK_RUN_DIR/原程序核对.json"
+for mode in 储存箱 核心直入; do
+    "$root/生成" "$root/规格表.json" "$mode" "$SPEC_CHECK_RUN_DIR/$mode-再生成.json"
+done
+"$ZMD_LIMIT" python -B "$here/去分流试验.py"
+for mode in 储存箱 核心直入; do
+    "$root/运行" 验收 "$SPEC_CHECK_RUN_DIR/$mode-再生成.json" "$SPEC_CHECK_RUN_DIR/$mode-复跑.json"
+    "$root/运行" 验收 "$SPEC_CHECK_RUN_DIR/$mode-去分流逻辑网.json" "$SPEC_CHECK_RUN_DIR/$mode-去分流验收.json"
+    extra="$SPEC_CHECK_TARGET_DIR/release/规格工具"
+    "$ZMD_LIMIT" "$extra" 追加 "$SPEC_CHECK_RUN_DIR/$mode-再生成.json" "$SPEC_CHECK_RUN_DIR/$mode-追加.json"
+    "$ZMD_LIMIT" "$extra" 追加 "$SPEC_CHECK_RUN_DIR/$mode-去分流逻辑网.json" "$SPEC_CHECK_RUN_DIR/$mode-去分流追加.json"
+done
+"$ZMD_LIMIT" python -B "$here/对表.py"

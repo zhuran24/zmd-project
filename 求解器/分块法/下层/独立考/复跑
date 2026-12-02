@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+root=$(cd -- "$here/.." && pwd)
+: "${LOWER_EXAM_RUN_DIR:=$HOME/zmd-work/runs/下层独立考}"
+: "${LOWER_BUILD_DIR:=$HOME/zmd-work/build/下层独立考}"
+: "${LOWER_RUN_DIR:=$LOWER_EXAM_RUN_DIR/下层}"
+export LOWER_EXAM_RUN_DIR
+source "$root/环境.sh"
+
+copy="$LOWER_EXAM_RUN_DIR/受测副本"
+if [[ ! -e "$copy" ]]; then
+    mkdir -p -- "$LOWER_EXAM_RUN_DIR"
+    (
+        staged=$(mktemp -d -- "$LOWER_EXAM_RUN_DIR/受测副本.XXXXXXXX")
+        trap 'rm -rf -- "$staged"' EXIT
+        cp -R -- "$root/src" "$root/题目.schema.json" "$root/摆块" "$root/编译" "$root/环境.sh" "$staged/"
+        mv -nT -- "$staged" "$copy" || [[ -d "$copy" ]]
+    )
+fi
+diff -qr -- "$root/src" "$copy/src"
+cmp -- "$root/题目.schema.json" "$copy/题目.schema.json"
+cmp -- "$root/摆块" "$copy/摆块"
+
+run() {
+    local script="$1"
+    shift
+    "$ZMD_LIMIT" python -B "$here/$script" "$@"
+}
+
+phase="${1:-全部}"
+case "$phase" in
+    全部)
+        run 考题.py
+        run 运行.py 首轮
+        run 运行.py 复测
+        run 运行.py 控制
+        run 运行.py 规格
+        run 补测.py
+        run 复核.py
+        ;;
+    首轮)
+        run 考题.py
+        run 运行.py 首轮
+        ;;
+    复测|控制|规格) run 运行.py "$phase" ;;
+    补测) run 补测.py ;;
+    复核) run 复核.py ;;
+    *) printf '未知阶段 %s\n' "$phase" >&2; exit 2 ;;
+esac
