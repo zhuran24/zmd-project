@@ -77,7 +77,7 @@ impl State {
                 };
                 *last
             } else {
-                t.inputs[g.unit].get(unit.last_index).copied()
+                Some(t.inputs[g.unit][unit.last_index])
             };
             let offset = last
                 .and_then(|c| g.edges.iter().position(|e| e.channel == c))

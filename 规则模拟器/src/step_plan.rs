@@ -89,6 +89,7 @@ impl StepPlan {
                 channel: *c,
                 src: index[&c.0],
                 dst: index[&c.1],
+                // Parameters lists only pickup channels; other sources ignore this index.
                 outlet: fixed.outlets.get(c).copied().unwrap_or(0),
                 input: t.inputs[&c.1].iter().position(|ch| ch == c),
                 merger: to_merger.filter(|_| t.layout.kind(&c.0) != Kind::分流器),
@@ -123,6 +124,7 @@ impl StepPlan {
             .iter()
             .map(|(u, gs)| FacilityPlan {
                 unit: index[u],
+                // The facility list includes non-boxes, which have no transfer phase.
                 transfer: fixed.transfers.get(u).map(|k| (*k).min(gs.len())),
                 groups: gs
                     .iter()
