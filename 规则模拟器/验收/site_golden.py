@@ -25,7 +25,7 @@ if __name__ == "__main__":
     assert {p.stem for p in files} == {p.stem for p in directory.glob("*.jsonl")}
     with ThreadPoolExecutor(max_workers=4) as pool:
         counts = tuple(map(sum, zip(*pool.map(verify, files))))
-    assert (len(files), *counts) == (26, 3361, 3312, 49)
+    assert (len(files), *counts) == (27, 3380, 3331, 49)
     print(f"{len(files)} 份，{counts[0]} 例，建成 {counts[1]}、拒绝 {counts[2]}，三方逐字节全等")
     for name in ("golden", "interfaces", "random_diff"):
         subprocess.run([sys.executable, "-B", ROOT / "验收" / f"{name}.py"], cwd=ROOT, check=True)

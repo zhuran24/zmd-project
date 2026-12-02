@@ -29,7 +29,7 @@ def verify(path):
 if __name__ == "__main__":
     build()
     files = sorted(GOLD.glob("*.json"))
-    assert len(files) == 43
+    assert len(files) == 44
     with ThreadPoolExecutor(max_workers=4) as pool:
         segments, steps, rows = map(sum, zip(*pool.map(verify, files)))
     print(f"{len(files)} 份，{segments} 段，{steps} 步，{rows} 行，三方逐字节全等")
