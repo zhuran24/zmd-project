@@ -4,7 +4,7 @@ from common import *
 from fixture import fixture
 
 
-def certify(p, free, bodies, nets, work, timeout, seed):
+def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture):
     prefix = f"块{p['框'][0]},{p['框'][1]}/"
     bodies = [{**u, "name": prefix + u["name"]} for u in bodies]
     core_name = prefix + "核心"
@@ -133,7 +133,7 @@ def certify(p, free, bodies, nets, work, timeout, seed):
             raise InvalidCandidate("线路冲突")
         doc["施工"].append({"种类": kind, "位置": list(pos)})
     pins = [pins[i] for i in range(len(pins))]
-    caps, tails = fixture(p, pins, seed)
+    caps, tails = make_fixture(p, pins, seed)
     sealed = {**doc, "施工": doc["施工"] + caps}
     f = work / "sealed.json"
     write(f, sealed)
@@ -177,7 +177,7 @@ def certify(p, free, bodies, nets, work, timeout, seed):
                 raise FixtureFailure("封口超出各边的外侧条带")
             for pt in occ:
                 external[pt] = u
-        if j < len(doc["施工"]) and k in ("桥接器", "分流器", "汇流器", "传送带"):
+        if j < len(doc["施工"]) and k in ("桥接器", "分流器", "汇流器", "传送带", "物品准入口"):
             for port in u["端口"]:
                 pos = tuple(port["格"])
                 peer = step(pos, SIDES.index(port["边"]))

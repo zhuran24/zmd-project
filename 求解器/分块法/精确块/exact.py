@@ -9,7 +9,8 @@ sys.dont_write_bytecode = True
 from config import external_work, output, read, validate
 from model import Block, cp
 from common import step, direction
-from certify import certify
+from seal import certify_exact
+from hint import hint
 
 
 def decode(b, solver):
@@ -52,6 +53,10 @@ def decode(b, solver):
     for (a, c), idx in starts.items():
         path = [a, c]
         d = direction(a, c)
+        if (a, c) in ends:
+            item, q = labels[val(b.layers[a, d % 2])]
+            nets.append((idx, ends[a, c], item, q, path))
+            continue
         item, q = labels[val(b.layers[c, d % 2])]
         while True:
             layer = d % 2 if val(b.bridge[c]) else 2
@@ -70,16 +75,23 @@ def decode(b, solver):
     return bodies, nets, removed
 
 
-def solve(p, work, seconds, order):
+def solve(
+    p, work, seconds, order, direct=False, outside=False, minimize=False, witness=None
+):
     validate(p)
     t = monotonic()
-    b = Block(p, order)
+    b = Block(p, order, direct, outside, minimize)
+    if witness is not None:
+        hint(b, read(witness))
     res = dict(
         变量数=len(b.m.proto.variables),
         约束数=len(b.m.proto.constraints),
         建模秒=round(monotonic() - t, 4),
         时限秒=seconds,
         线程=8,
+        机器顶线=direct,
+        框外供电=outside,
+        最少占格=minimize,
         处理圈="次序" if order else "删圈",
     )
     output(work / "model.json", res)
@@ -93,7 +105,14 @@ def solve(p, work, seconds, order):
         bodies, nets, removed = decode(b, s)
         output(work / "candidate.json", dict(bodies=bodies, nets=nets))
         res.update(删除运输轴数=removed)
-        res.update(certify(p, False, bodies, nets, work, 60, 17))
+        res.update(certify_exact(p, bodies, nets, work, direct, outside))
+        if minimize:
+            transport = {c for *_, path in nets for c in path[1:-1]}
+            cost = len(transport) + 4 * sum(
+                u["active"] and u["kind"] == "供电桩" and not outside for u in bodies
+            )
+            res.update(附加占格上界=cost, 占格上界=res["静态检查"]["占用格"])
+
         res["状态"] = "摆出"
     elif st == cp.INFEASIBLE:
         res["状态"] = "证无解"
@@ -101,6 +120,14 @@ def solve(p, work, seconds, order):
         res["状态"] = "超时"
     else:
         raise RuntimeError(res)
+    if minimize and st in (cp.OPTIMAL, cp.FEASIBLE, cp.UNKNOWN):
+        from math import ceil
+
+        res["CP下界"] = ceil(s.best_objective_bound)
+        res["计数下界"] = b.cost_floor
+        res["附加占格下界"] = max(res["CP下界"], b.cost_floor)
+        if "附加占格上界" in res:
+            assert res["附加占格下界"] <= res["附加占格上界"]
     output(work / "exact.json", res)
     return res
 
@@ -111,10 +138,23 @@ if __name__ == "__main__":
     ap.add_argument("work", type=Path)
     ap.add_argument("--seconds", type=float, default=600)
     ap.add_argument("--order", action="store_true")
+    ap.add_argument("--direct", action="store_true")
+    ap.add_argument("--outside", action="store_true")
+    ap.add_argument("--minimize", action="store_true")
+    ap.add_argument("--hint", type=Path)
     a = ap.parse_args()
     a.work = external_work(a.work)
     if a.seconds <= 0:
         ap.error("求解时限必须为正数")
     a.work.mkdir(parents=True, exist_ok=True)
-    r = solve(read(a.problem), a.work, a.seconds, a.order)
+    r = solve(
+        read(a.problem),
+        a.work,
+        a.seconds,
+        a.order,
+        a.direct,
+        a.outside,
+        a.minimize,
+        a.hint,
+    )
     print(*(r[k] for k in ("状态", "变量数", "约束数", "建模秒", "求解秒")))

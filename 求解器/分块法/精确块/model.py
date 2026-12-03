@@ -55,7 +55,9 @@ def roles(p):
 
 
 class Block:
-    def __init__(self, p, order):
+    def __init__(self, p, order, direct=False, outside=False, minimize=False):
+        self.direct = direct
+        self.outside = outside
         self.p = p
         self.m = m = cp.CpModel()
         self.grid = sorted(rect_cells(p["框"]))
@@ -87,17 +89,47 @@ class Block:
         self.facilities()
         self.poles = {}
         x, y, w, h = p["框"]
-        for i in range(x, x + w - 1):
-            for j in range(y, y + h - 1):
-                rect = rect_cells([i, j, 2, 2])
-                v = m.new_bool_var("")
-                self.poles[i, j] = v
-                for c in rect:
-                    self.cover[c].append(v)
+        positions = ((i, j) for i in range(x, x + w - 1) for j in range(y, y + h - 1))
+        if outside:
+            positions = sorted(
+                {(i, j) for i in range(x, x + w - 1) for j in (y - 2, y + h)}
+                | {(i, j) for i in (x - 2, x + w) for j in range(y, y + h - 1)}
+            )
+        for i, j in positions:
+            if not (0 <= i <= 68 and 0 <= j <= 68):
+                continue
+            v = m.new_bool_var("")
+            self.poles[i, j] = v
+            for c in rect_cells([i, j, 2, 2]):
+                self.cover[c].append(v)
+        if outside:
+            # The first cell across an active interface must be available to its belt.
+            for _, c, d, _, _, pin in self.pins:
+                self.cover[step(c, d)].append(pin)
+            for vs in self.cover.values():
+                m.add_at_most_one(vs)
         self.machines()
         for c in self.grid:
             m.add(sum(self.cover[c]) + self.track[c] <= int(c not in fixed))
         self.transport(order)
+        if minimize:
+            # Boundary belts are distinct and cannot carry a second route.
+            # Each remaining internal route uses at least one of two transport axes.
+            inputs = sum(r["向"] == "进" for r in p["过界带"])
+            sinks = sum(n * len(ins) for _, n, ins, _, _ in roles(p))
+            sinks += len(demand_rows(p.get("核心", {}).get("收货", [])))
+            internal = max(0, sinks - inputs)
+            boundary_tracks = inputs if direct else len(p["过界带"])
+            track_floor = boundary_tracks + (internal + 1) // 2
+            m.add(sum(self.track.values()) >= track_floor)
+            powered_units = any(p["规格"].values()) or bool(p.get("成品箱"))
+            if powered_units and not outside:
+                m.add(sum(self.poles.values()) >= 1)
+            self.cost_floor = track_floor + (4 if powered_units and not outside else 0)
+            m.minimize(
+                sum(self.track.values())
+                + (0 if outside else 4 * sum(self.poles.values()))
+            )
 
     def tag(self, label):
         return self.tags.setdefault(label, len(self.tags) + 1)
@@ -126,20 +158,25 @@ class Block:
                 v = m.new_bool_var("")
                 bycell[c].append(v)
                 self.external[c, d, io].append(v)
-                m.add(v <= self.track[c])
+                if not self.direct or io == "进":
+                    m.add(v <= self.track[c])
                 self.pins.append((ids, c, d, io, label, v))
                 opts.append(v)
             m.add(sum(opts) == len(ids))
         for vs in bycell.values():
             m.add_at_most_one(vs)
 
-    def register(self, ports, outgoing, labels, active):
+    def register(self, ports, outgoing, labels, active, direct=False):
         """把真实端口（含未指派的口）登记给桥。按端口组精确计各标签。"""
         m = self.m
         ports = [
             (c, d)
             for c, d in ports
-            if (c, d) in self.arc and (step(c, d), 0) in self.arc
+            if (c, d) in self.arc
+            and (
+                (step(c, d), 0) in self.arc
+                or (direct and self.external.get((c, d, "出")))
+            )
         ]
         for c, d in ports:
             self.mouths[c, d, outgoing].append(active)
@@ -264,11 +301,20 @@ class Block:
                         if any(
                             len(labels)
                             > sum(
-                                (step(c, side), 0) in self.arc
-                                and step(c, side) not in self.fixed
+                                (
+                                    (step(c, side), 0) in self.arc
+                                    and step(c, side) not in self.fixed
+                                )
+                                or bool(
+                                    self.direct
+                                    and outgoing
+                                    and self.external.get((c, side, "出"))
+                                )
                                 for c, side in ports
                             )
-                            for labels, ports in zip((outs, ins), faces)
+                            for outgoing, labels, ports in zip(
+                                (True, False), (outs, ins), faces
+                            )
                         ):
                             continue
                         v = m.new_bool_var("")
@@ -276,7 +322,7 @@ class Block:
                         m.add_implication(v, powered(i, j, a, b))
                         for c in footprint:
                             self.cover[c].append(v)
-                        src = self.register(faces[0], True, outs, v)
+                        src = self.register(faces[0], True, outs, v, self.direct)
                         dst = self.register(faces[1], False, ins, v)
                         self.places.append(
                             (
@@ -317,6 +363,8 @@ class Block:
                 outgoing.append(a)
                 if (n, opp) not in self.arc:
                     m.add(a == sum(self.external[c, d, "出"]))
+                    if self.direct:
+                        m.add(a <= T + sum(self.mouths[c, d, True]))
                     incoming.append(sum(self.external[c, d, "进"]))
                     # On a public interface a real bridge exposes both port directions.
                     if all(0 <= i < 70 for i in n):
@@ -353,6 +401,10 @@ class Block:
             n = step(c, d)
             m.add(z <= self.arc[a])
             # A directed edge touching a machine reads its transport neighbour's label.
+            if n not in self.track:
+                m.add(layers[c, d % 2] == tag).only_enforce_if(z)
+                m.add(layers[c, d % 2] != tag).only_enforce_if([z.Not(), self.arc[a]])
+                continue
             for cell in (c, n):
                 t = self.track[cell]
                 m.add(layers[cell, d % 2] == tag).only_enforce_if([z, t])
