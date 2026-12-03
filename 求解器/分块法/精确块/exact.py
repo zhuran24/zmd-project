@@ -6,7 +6,8 @@ from pathlib import Path
 import sys
 
 sys.dont_write_bytecode = True
-from config import external_work, output, read, validate
+from config import external_work, output, read
+from irregular import validate, occupancy, FIELDS
 from model import Block, cp
 from common import step, direction
 from seal import certify_exact
@@ -76,7 +77,15 @@ def decode(b, solver):
 
 
 def solve(
-    p, work, seconds, order, direct=False, outside=False, minimize=False, witness=None
+    p,
+    work,
+    seconds,
+    order,
+    direct=False,
+    outside=False,
+    minimize=False,
+    witness=None,
+    pin=False,
 ):
     validate(p)
     t = monotonic()
@@ -90,12 +99,15 @@ def solve(
         时限秒=seconds,
         线程=8,
         机器顶线=direct,
-        框外供电=outside,
+        框外供电=b.outside,
         最少占格=minimize,
         处理圈="次序" if order else "删圈",
     )
+    if pin:
+        res["钉原摆法"] = True
     output(work / "model.json", res)
     s = cp.CpSolver()
+    s.parameters.fix_variables_to_their_hinted_value = pin
     s.parameters.num_workers = 8
     s.parameters.max_time_in_seconds = seconds
     t = monotonic()
@@ -105,17 +117,20 @@ def solve(
         bodies, nets, removed = decode(b, s)
         output(work / "candidate.json", dict(bodies=bodies, nets=nets))
         res.update(删除运输轴数=removed)
-        res.update(certify_exact(p, bodies, nets, work, direct, outside))
+        if FIELDS.intersection(p):
+            res["静态检查"] = occupancy(p, bodies, nets)
+        else:
+            res.update(certify_exact(p, bodies, nets, work, direct, outside))
         if minimize:
             transport = {c for *_, path in nets for c in path[1:-1]}
             cost = len(transport) + 4 * sum(
-                u["active"] and u["kind"] == "供电桩" and not outside for u in bodies
+                u["active"] and u["kind"] == "供电桩" and not b.outside for u in bodies
             )
             res.update(附加占格上界=cost, 占格上界=res["静态检查"]["占用格"])
 
         res["状态"] = "摆出"
     elif st == cp.INFEASIBLE:
-        res["状态"] = "证无解"
+        res["状态"] = "钉位不符" if pin else "证无解"
     elif st == cp.UNKNOWN:
         res["状态"] = "超时"
     else:
@@ -141,7 +156,9 @@ if __name__ == "__main__":
     ap.add_argument("--direct", action="store_true")
     ap.add_argument("--outside", action="store_true")
     ap.add_argument("--minimize", action="store_true")
-    ap.add_argument("--hint", type=Path)
+    witness = ap.add_mutually_exclusive_group()
+    witness.add_argument("--hint", type=Path)
+    witness.add_argument("--pin", type=Path, help="将见证钉死做阳性自检")
     a = ap.parse_args()
     a.work = external_work(a.work)
     if a.seconds <= 0:
@@ -155,6 +172,7 @@ if __name__ == "__main__":
         a.direct,
         a.outside,
         a.minimize,
-        a.hint,
+        a.pin or a.hint,
+        bool(a.pin),
     )
     print(*(r[k] for k in ("状态", "变量数", "约束数", "建模秒", "求解秒")))

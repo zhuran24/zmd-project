@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 from ortools.sat.python import cp_model as cp
 from config import SPECS, SIZES
+from irregular import FIELDS, interfaces
 from common import SIDES, step, edge, rect_cells, demand_rows
 from problem import geometry, core_options
 
@@ -26,7 +27,7 @@ def roles(p):
             balance.update(outs)
             balance.subtract(ins)
         units.append((key, n, ins, outs, dict(kind=r["机型"], spec=key)))
-    for r in p["过界带"]:
+    for r in interfaces(p):
         balance[r["货"], r["速"]] += 1 if r["向"] == "进" else -1
     for r in p.get("墙口", []) + p.get("核心", {}).get("出矿", []):
         balance[r["矿"], 20] += r["数"]
@@ -57,10 +58,11 @@ def roles(p):
 class Block:
     def __init__(self, p, order, direct=False, outside=False, minimize=False):
         self.direct = direct
-        self.outside = outside
+        self.outside = outside and FIELDS.isdisjoint(p)
         self.p = p
         self.m = m = cp.CpModel()
-        self.grid = sorted(rect_cells(p["框"]))
+        self.blocked = set(map(tuple, p.get("禁用格", [])))
+        self.grid = sorted(rect_cells(p["框"]) - self.blocked)
         self.places = []
         self.pins = []
         self.mouths = defaultdict(list)
@@ -77,32 +79,38 @@ class Block:
                 m.new_bool_var("") for _ in range(3)
             ]
             m.add(self.track[c] == self.belt[c] + self.bridge[c])
+        self.existing = p.get("现有桩", [])
+        self.existing_cells = {
+            c for x, y in self.existing for c in rect_cells([x, y, 2, 2])
+        }
         self.external = defaultdict(list)
-        self.boundary()
+        shared_cells = self.boundary()
         fixed = set()
         for _, rect in geometry(p):
             occ = rect_cells(rect)
             if fixed & occ or not occ.issubset(self.grid):
                 m.add_bool_or([])
             fixed |= occ
-        self.fixed = fixed
+        self.fixed = fixed | self.blocked
         self.facilities()
         self.poles = {}
         x, y, w, h = p["框"]
         positions = ((i, j) for i in range(x, x + w - 1) for j in range(y, y + h - 1))
-        if outside:
+        if self.outside:
             positions = sorted(
                 {(i, j) for i in range(x, x + w - 1) for j in (y - 2, y + h)}
                 | {(i, j) for i in (x - 2, x + w) for j in range(y, y + h - 1)}
             )
-        for i, j in positions:
+        for i, j in positions if p.get("允许新桩", True) else ():
+            if rect_cells([i, j, 2, 2]) & (self.blocked | self.existing_cells):
+                continue
             if not (0 <= i <= 68 and 0 <= j <= 68):
                 continue
             v = m.new_bool_var("")
             self.poles[i, j] = v
             for c in rect_cells([i, j, 2, 2]):
                 self.cover[c].append(v)
-        if outside:
+        if self.outside:
             # The first cell across an active interface must be available to its belt.
             for _, c, d, _, _, pin in self.pins:
                 self.cover[step(c, d)].append(pin)
@@ -113,22 +121,25 @@ class Block:
             m.add(sum(self.cover[c]) + self.track[c] <= int(c not in fixed))
         self.transport(order)
         if minimize:
-            # Boundary belts are distinct and cannot carry a second route.
+            # A belt can serve one input and one output on different faces.
             # Each remaining internal route uses at least one of two transport axes.
-            inputs = sum(r["向"] == "进" for r in p["过界带"])
+            inputs = sum(r["向"] == "进" for r in interfaces(p))
             sinks = sum(n * len(ins) for _, n, ins, _, _ in roles(p))
             sinks += len(demand_rows(p.get("核心", {}).get("收货", [])))
             internal = max(0, sinks - inputs)
-            boundary_tracks = inputs if direct else len(p["过界带"])
+            outputs = len(interfaces(p)) - inputs
+            pairs = min(shared_cells, inputs, outputs)
+            boundary_tracks = inputs if direct else inputs + outputs - pairs
             track_floor = boundary_tracks + (internal + 1) // 2
             m.add(sum(self.track.values()) >= track_floor)
             powered_units = any(p["规格"].values()) or bool(p.get("成品箱"))
-            if powered_units and not outside:
+            needs_pole = powered_units and not self.outside and not p.get("现有桩")
+            if needs_pole:
                 m.add(sum(self.poles.values()) >= 1)
-            self.cost_floor = track_floor + (4 if powered_units and not outside else 0)
+            self.cost_floor = track_floor + (4 if needs_pole else 0)
             m.minimize(
                 sum(self.track.values())
-                + (0 if outside else 4 * sum(self.poles.values()))
+                + (0 if self.outside else 4 * sum(self.poles.values()))
             )
 
     def tag(self, label):
@@ -139,32 +150,49 @@ class Block:
         x, y, w, h = p["框"]
         candidates = defaultdict(list)
         bycell = defaultdict(list)
-        for i, r in enumerate(p["过界带"]):
+        internal_cells = {tuple(r["位置"]) for r in p.get("内部口", [])}
+        for i, r in enumerate(interfaces(p)):
             s = r["边"]
-            d = SIDES.index(s)
             label = self.tag((r["货"], r["速"]))
-            group = (s, r["向"], label, r.get("格"))
+            group = (s, r["向"], label, r.get("格"), tuple(r.get("位置", ())))
             candidates[group].append(i)
-        for (s, io, label, slot), ids in candidates.items():
+        for (s, io, label, slot, pos), ids in candidates.items():
             d = SIDES.index(s)
             opts = []
-            for t in range(h if d % 2 else w):
+            for t in (range(1) if pos else range(h if d % 2 else w)):
                 if slot is not None and t != slot:
                     continue
-                c = edge(p["框"], s, t)
+                c = pos or edge(p["框"], s, t)
+                if c not in self.track:
+                    continue
                 n = step(c, d)
-                if not all(0 <= a < 70 for a in n):
+                if n in self.existing_cells or not all(0 <= a < 70 for a in n):
                     continue
                 v = m.new_bool_var("")
-                bycell[c].append(v)
+                bycell[c].append((d, io, bool(pos), v))
                 self.external[c, d, io].append(v)
                 if not self.direct or io == "进":
                     m.add(v <= self.track[c])
                 self.pins.append((ids, c, d, io, label, v))
                 opts.append(v)
             m.add(sum(opts) == len(ids))
-        for vs in bycell.values():
-            m.add_at_most_one(vs)
+        shared_cells = 0
+        for c, pins in bycell.items():
+            by_face = defaultdict(list)
+            for d, io, internal, v in pins:
+                by_face[d].append(v)
+            if c not in internal_cells or len(by_face) == 1:
+                m.add_at_most_one(v for _, _, _, v in pins)
+                continue
+            for vs in by_face.values():
+                m.add_at_most_one(vs)
+            # Ordinary frame slots retain their one-per-cell convention.
+            frame_pins = [v for _, _, internal, v in pins if not internal]
+            if len(frame_pins) > 1:
+                m.add_at_most_one(frame_pins)
+            if len({io for _, io, _, _ in pins}) == 2:
+                shared_cells += 1
+        return shared_cells
 
     def register(self, ports, outgoing, labels, active, direct=False):
         """把真实端口（含未指派的口）登记给桥。按端口组精确计各标签。"""
@@ -270,6 +298,11 @@ class Block:
 
         @lru_cache(None)
         def powered(i, j, a, b):
+            if any(
+                i - 6 <= px <= i + a + 4 and j - 6 <= py <= j + b + 4
+                for px, py in self.existing
+            ):
+                return m.new_constant(1)
             options = [
                 v
                 for (px, py), v in self.poles.items()

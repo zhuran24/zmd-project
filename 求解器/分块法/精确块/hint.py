@@ -14,10 +14,23 @@ def hint(block, witness):
         for u in pieces
         if u["种类"][0] == "制造"
     }
-    for v, u, _, _ in block.places:
+    # A mixed half-load crop group can have two candidate roles at one pose.
+    # Original traces identify which plants actually use two outlets.
+    starts = {
+        (tuple(a), direction(a, b)) for r in witness["线路"] for a, b in [r["路径"][:2]]
+    }
+    for v, u, src, _ in block.places:
         if "spec" in u:
             key = (u["x"], u["y"]), SIDES[u["d"]], u["spec"]
-            block.m.add_hint(v, int(key in machines))
+            chosen = key in machines
+            if chosen and "新立桩" in witness and "半圈种植" in u["spec"]:
+                dual = sum(a in starts for a, _ in src) == 2
+                chosen = dual == u["name"].split("@")[0].endswith("双口")
+            block.m.add_hint(v, int(chosen))
+    if "新立桩" in witness:
+        poles = set(map(tuple, witness["新立桩"]))
+        for c, v in block.poles.items():
+            block.m.add_hint(v, int(c in poles))
     lanes = set()
     arcs = set()
     uses = {}
