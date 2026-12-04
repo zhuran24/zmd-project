@@ -4,13 +4,14 @@ from common import *
 from fixture import fixture
 
 
-def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture):
+def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture, allow_fixture_corners=False):
     prefix = f"块{p['框'][0]},{p['框'][1]}/"
     bodies = [{**u, "name": prefix + u["name"]} for u in bodies]
     core_name = prefix + "核心"
     doc = {"版本": 1, "施工": [], "开局": []}
     tracks = defaultdict(list)
     pins = {}
+    through_belts = set()
     specs = Counter()
     frame = rect_cells(p["框"])
     reserved = rect_cells([*p["空地"], 6, 6]) if "空地" in p else set()
@@ -61,6 +62,8 @@ def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture)
         return core_name if u["kind"] == "核口" else u["name"]
 
     for a, b, item, q, path in nets:
+        if len(path) == 3 and bodies[a].get("virtual") and bodies[b].get("virtual"):
+            through_belts.add(frozenset((bodies[a]["pin"], bodies[b]["pin"])))
         for z, end in ((a, 0), (b, 1)):
             flows[z, end][item, q] += 1
         for z, pi, pj, io in [(a, 0, 1, "进"), (b, -1, -2, "出")]:
@@ -95,8 +98,13 @@ def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture)
                 else None
             )
             expected.add((src, dst, src_name, dst_name))
-    if len(pins) != len(p["过界带"]) or len({tuple(r["位置"]) for r in pins.values()}) != len(pins):
+    if len(pins) != len(p["过界带"]) or len({(tuple(r["位置"]), r["边"]) for r in pins.values()}) != len(pins):
         raise InvalidCandidate("边口缺失或复用")
+    by_cell = defaultdict(set)
+    for lane, r in pins.items():
+        by_cell[tuple(r["位置"])].add(lane)
+    if any(len(lanes) > 1 and frozenset(lanes) not in through_belts for lanes in by_cell.values()):
+        raise InvalidCandidate("同格两口必须是同一条单格中转带的两端")
     for i, u in enumerate(bodies):
         if "spec" in u:
             for end, io in [(0, "出货"), (1, "进货")]:
@@ -173,7 +181,7 @@ def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture)
             if occ & frame:
                 raise FixtureFailure("封口侵入块内")
             x, y, w, h = p["框"]
-            if any(not (x <= i < x + w or y <= j < y + h) for i, j in occ):
+            if not allow_fixture_corners and any(not (x <= i < x + w or y <= j < y + h) for i, j in occ):
                 raise FixtureFailure("封口超出各边的外侧条带")
             for pt in occ:
                 external[pt] = u

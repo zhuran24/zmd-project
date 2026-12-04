@@ -150,7 +150,6 @@ class Block:
         x, y, w, h = p["框"]
         candidates = defaultdict(list)
         bycell = defaultdict(list)
-        internal_cells = {tuple(r["位置"]) for r in p.get("内部口", [])}
         for i, r in enumerate(interfaces(p)):
             s = r["边"]
             label = self.tag((r["货"], r["速"]))
@@ -169,7 +168,7 @@ class Block:
                 if n in self.existing_cells or not all(0 <= a < 70 for a in n):
                     continue
                 v = m.new_bool_var("")
-                bycell[c].append((d, io, bool(pos), v))
+                bycell[c].append((d, io, v))
                 self.external[c, d, io].append(v)
                 if not self.direct or io == "进":
                     m.add(v <= self.track[c])
@@ -179,18 +178,13 @@ class Block:
         shared_cells = 0
         for c, pins in bycell.items():
             by_face = defaultdict(list)
-            for d, io, internal, v in pins:
+            for d, io, v in pins:
                 by_face[d].append(v)
-            if c not in internal_cells or len(by_face) == 1:
-                m.add_at_most_one(v for _, _, _, v in pins)
-                continue
             for vs in by_face.values():
                 m.add_at_most_one(vs)
-            # Ordinary frame slots retain their one-per-cell convention.
-            frame_pins = [v for _, _, internal, v in pins if not internal]
-            if len(frame_pins) > 1:
-                m.add_at_most_one(frame_pins)
-            if len({io for _, io, _, _ in pins}) == 2:
+            # The belt equations enforce one matching input/output on different
+            # faces. The direct-output machine exposes a single outward face.
+            if len(by_face) > 1 and len({io for _, io, _ in pins}) == 2:
                 shared_cells += 1
         return shared_cells
 

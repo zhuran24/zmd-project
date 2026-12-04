@@ -86,6 +86,7 @@ def solve(
     minimize=False,
     witness=None,
     pin=False,
+    workers=8,
 ):
     validate(p)
     t = monotonic()
@@ -97,7 +98,7 @@ def solve(
         约束数=len(b.m.proto.constraints),
         建模秒=round(monotonic() - t, 4),
         时限秒=seconds,
-        线程=8,
+        线程=workers,
         机器顶线=direct,
         框外供电=b.outside,
         最少占格=minimize,
@@ -108,7 +109,7 @@ def solve(
     output(work / "model.json", res)
     s = cp.CpSolver()
     s.parameters.fix_variables_to_their_hinted_value = pin
-    s.parameters.num_workers = 8
+    s.parameters.num_workers = workers
     s.parameters.max_time_in_seconds = seconds
     t = monotonic()
     st = s.solve(b.m)
@@ -152,6 +153,7 @@ if __name__ == "__main__":
     ap.add_argument("problem", type=Path)
     ap.add_argument("work", type=Path)
     ap.add_argument("--seconds", type=float, default=600)
+    ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--order", action="store_true")
     ap.add_argument("--direct", action="store_true")
     ap.add_argument("--outside", action="store_true")
@@ -161,8 +163,8 @@ if __name__ == "__main__":
     witness.add_argument("--pin", type=Path, help="将见证钉死做阳性自检")
     a = ap.parse_args()
     a.work = external_work(a.work)
-    if a.seconds <= 0:
-        ap.error("求解时限必须为正数")
+    if a.seconds <= 0 or a.workers < 1:
+        ap.error("求解时限与线程数必须为正数")
     a.work.mkdir(parents=True, exist_ok=True)
     r = solve(
         read(a.problem),
@@ -174,5 +176,6 @@ if __name__ == "__main__":
         a.minimize,
         a.pin or a.hint,
         bool(a.pin),
+        a.workers,
     )
     print(*(r[k] for k in ("状态", "变量数", "约束数", "建模秒", "求解秒")))

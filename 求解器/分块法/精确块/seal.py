@@ -102,11 +102,19 @@ def pole_fixture(poles, direct_pins):
             offset = (
                 2 if beside else int(any(pin["线"] in direct_pins for pin in group))
             )
-            frame = [x + offset * dx, y + offset * dy, w, h]
+            face_frame = [x, y, w, h]
+            if strip < 3:
+                axis = int(bool(dx))
+                face_frame[axis] = max(0, min(face_frame[axis] - 1, 67))
+                face_frame[axis + 2] = 3
+                group = [dict(r, 格=r["位置"][axis] - face_frame[axis]) for r in group]
+            frame = list(face_frame)
+            frame[0] += offset * dx
+            frame[1] += offset * dy
             try:
                 caps, paths = fixture({**p, "框": frame}, group, seed)
             except FixtureFailure:
-                caps, paths = compact_fixture(p["框"], side, group, occupied, direct_pins)
+                caps, paths = compact_fixture(face_frame, side, group, occupied, direct_pins)
                 pieces.extend(caps)
                 tails.update(paths)
                 continue
@@ -144,7 +152,8 @@ def certify_exact(p, bodies, nets, work, direct=False, outside=False):
             if not (direct and start.get("spec") and end.get("virtual")):
                 raise InvalidCandidate("零运输格线路必须从允许顶线的制造机出口出界")
             direct_pins.add(end["pin"])
-    if outside or direct:
+    narrow_face = any(p["框"][3 if r["边"] in "左右" else 2] < 3 for r in p["过界带"])
+    if outside or direct or narrow_face:
         poles = [u for u in bodies if outside and u["kind"] == "供电桩"]
         if outside:
             x, y, w, h = p["框"]
@@ -160,4 +169,5 @@ def certify_exact(p, bodies, nets, work, direct=False, outside=False):
                 {**u, "active": False} if u["kind"] == "供电桩" else u for u in bodies
             ]
         options["make_fixture"] = pole_fixture(poles, direct_pins)
+        options["allow_fixture_corners"] = narrow_face
     return certify(p, False, bodies, nets, work, 60, 17, **options)

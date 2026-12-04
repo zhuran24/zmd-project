@@ -165,7 +165,7 @@ def bent_stands(side, length, depth, pins, point, seed):
     raise FixtureFailure(f"{side}侧可用条带 {length}×{depth}，直线与错开试箱均未封通")
 
 
-def trunk_stands(side, length, depth, pins, point):
+def trunk_stands(side, length, depth, pins, point, *, anchors=None, pitch=2):
     """At zero steps, like inputs may share a source, like outputs a receiver."""
     groups = defaultdict(list)
     for r in pins:
@@ -180,6 +180,8 @@ def trunk_stands(side, length, depth, pins, point):
         for r in lanes:
             t = r["格"]
             for lo in range(max(0, t - 2), min(length - 3, t) + 1):
+                if anchors is not None and anchors[key] != (lo, t):
+                    continue
                 if used.isdisjoint(range(lo, lo + 3)):
                     options.append((sum(abs(v["格"] - t) for v in lanes), abs(t - lo - 1), lo, t))
         if not options:
@@ -188,7 +190,7 @@ def trunk_stands(side, length, depth, pins, point):
         used.update(range(lo, lo + 3))
         chosen.append((key, lanes, lo, t))
     level = 2
-    dist = 2 + 2 * (len(pins) - len(groups))
+    dist = 2 + pitch * (len(pins) - len(groups))
     if dist + 2 > depth:
         return None
     pieces = []
@@ -215,7 +217,7 @@ def trunk_stands(side, length, depth, pins, point):
                 path.extend(point(k, level) for k in range(a + delta, t + delta, delta))
                 path.extend(point(t, n) for n in range(level + 1, dist + 1))
                 junctions[point(t, level)] = ["汇流器" if io == "出" else "分流器", side]
-                level += 2
+                level += pitch
             tails[r["线"]] = path
             for prev, pos, nxt in zip(path, path[1:], path[2:]):
                 inc, out = direction(pos, prev), direction(pos, nxt)
