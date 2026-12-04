@@ -1,0 +1,5 @@
+06f8f95607486b7dd861aa926c0f39a14edbbc265fb4f6f93c77c758ae7764ee  ../../../../求解器/分块法/精确块/exact.py
+9dd760e452a7a1813cf279f0a55537f8d2b5dc521ca1fc9c06d3ecbc8f74e9ff  ../../../../求解器/分块法/精确块/model.py
+db2873abf902ad66d4c487dea66e0ea39fe1781481e7d5b388f50f70996b6107  ../../../../求解器/分块法/精确块/seal.py
+127475ac9b5d6f960e94148f7fd28ea276e76a62d700f51899c00fe0797f62aa  ../../../../求解器/分块法/规格清单/规格表.json
+93c6857c25a1521432eb6db7e3c1d10023772a8454e416480efa1b7e60ae8280  ../../../../规则模拟器/target/release/endfield-sim

@@ -1,0 +1,182 @@
+[
+  {
+    "id": "01",
+    "answer": "证无解",
+    "raw_answer": "证无解",
+    "evidence": "整组复测/01/exact.json"
+  },
+  {
+    "id": "02",
+    "answer": "证无解",
+    "raw_answer": "证无解",
+    "evidence": "整组复测/02/exact.json"
+  },
+  {
+    "id": "03",
+    "answer": "摆出",
+    "raw_answer": "摆出",
+    "evidence": "整组复测/03/exact.json"
+  },
+  {
+    "id": "04",
+    "answer": "摆出",
+    "raw_answer": "摆出",
+    "evidence": "整组复测/04/exact.json"
+  },
+  {
+    "id": "05",
+    "answer": "摆出",
+    "raw_answer": "摆出",
+    "evidence": "整组复测/05/exact.json"
+  },
+  {
+    "id": "06",
+    "answer": "摆出",
+    "raw_answer": "摆出",
+    "evidence": "整组复测/06/exact.json"
+  },
+  {
+    "id": "07",
+    "answer": "证无解",
+    "raw_answer": "证无解",
+    "evidence": "整组复测/07/exact.json"
+  },
+  {
+    "id": "08",
+    "answer": "证无解",
+    "raw_answer": "证无解",
+    "evidence": "整组复测/08/exact.json"
+  },
+  {
+    "id": "09",
+    "answer": "证无解",
+    "raw_answer": "证无解",
+    "evidence": "整组复测/09/exact.json"
+  },
+  {
+    "id": "10",
+    "answer": "证无解",
+    "raw_answer": "证无解",
+    "evidence": "整组复测/10/exact.json"
+  },
+  {
+    "id": "11",
+    "answer": "证无解",
+    "raw_answer": "证无解",
+    "evidence": "整组复测/11/exact.json"
+  },
+  {
+    "id": "12",
+    "answer": "证无解",
+    "raw_answer": "证无解",
+    "evidence": "整组复测/12/exact.json"
+  },
+  {
+    "id": "13",
+    "answer": "摆出",
+    "raw_answer": "摆出",
+    "evidence": "整组复测/13/exact.json"
+  },
+  {
+    "id": "14",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/14/exact.json"
+  },
+  {
+    "id": "15",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/15/exact.json"
+  },
+  {
+    "id": "16",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/16/exact.json"
+  },
+  {
+    "id": "17",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/17/exact.json"
+  },
+  {
+    "id": "18",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/18/exact.json"
+  },
+  {
+    "id": "19",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/19/exact.json"
+  },
+  {
+    "id": "20",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/20/exact.json"
+  },
+  {
+    "id": "21",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/21/exact.json"
+  },
+  {
+    "id": "22",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/22/exact.json"
+  },
+  {
+    "id": "23",
+    "answer": "摆出",
+    "raw_answer": "摆出",
+    "evidence": "整组复测/23/exact.json"
+  },
+  {
+    "id": "24",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/24/exact.json"
+  },
+  {
+    "id": "25",
+    "answer": "证无解",
+    "raw_answer": "证无解",
+    "evidence": "整组复测/25/exact.json"
+  },
+  {
+    "id": "26",
+    "answer": "证无解",
+    "raw_answer": "证无解",
+    "evidence": "整组复测/26/exact.json"
+  },
+  {
+    "id": "27",
+    "answer": "摆出",
+    "raw_answer": "摆出",
+    "evidence": "整组复测/27/exact.json"
+  },
+  {
+    "id": "28",
+    "answer": "摆出",
+    "raw_answer": "摆出",
+    "evidence": "整组复测/28/exact.json"
+  },
+  {
+    "id": "29",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/29/exact.json"
+  },
+  {
+    "id": "30",
+    "answer": "没结论",
+    "raw_answer": "超时",
+    "evidence": "整组复测/30/exact.json"
+  }
+]

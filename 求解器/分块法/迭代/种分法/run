@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+dir=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$dir/../../../.." && pwd)
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 RAYON_NUM_THREADS=1
+script="$1"
+shift
+exec "$repo/工具/限内存" python -B "$dir/$script" "$@"
