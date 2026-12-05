@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+export SQUEEZE_WORKERS=1 PYTHONDONTWRITEBYTECODE=1
+export RAYON_NUM_THREADS=1
+export GRAPH_RUN="${GRAPH_RUN:-$HOME/zmd-work/runs/分块迭代-搜图分法}"
+cd "$here"
+exec "$here/../../../../工具/限内存" python -B "$@"
