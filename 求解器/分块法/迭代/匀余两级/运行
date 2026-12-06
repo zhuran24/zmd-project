@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+run="$HOME/zmd-work/runs/分块迭代-匀余两级"
+export TMPDIR="$run/临时" EXACT_RUN="$run/精确" LOWER_RUN_DIR="$run/原生"
+export ENDFIELD_SIM="$(realpath ../../../../规则模拟器/target/release/endfield-sim)"
+export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1 SQUEEZE_WORKERS=1 VECLIB_MAXIMUM_THREADS=1
+mkdir -p "$TMPDIR"
+exec ../../../../工具/限内存 flock "$run/计算锁" python -B "$@"
