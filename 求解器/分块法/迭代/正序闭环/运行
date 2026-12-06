@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -eu
+dir=$(cd "$(dirname "$0")" && pwd)
+cd "$dir"
+export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1 SQUEEZE_WORKERS=1 VECLIB_MAXIMUM_THREADS=1
+export TMPDIR="$HOME/zmd-work/runs/分块迭代-正序闭环/临时"
+export ENDFIELD_SIM="$dir/../../../../规则模拟器/target/release/endfield-sim"
+mkdir -p "$TMPDIR"
+slots="${TMPDIR%/*}/席位"
+mkdir -p "$slots"
+while :; do
+  for i in {1..12}; do
+    exec 9>"$slots/$i"
+    if flock -n 9; then
+      "$dir/../../../../工具/限内存" python -B "$@"
+      exit $?
+    fi
+  done
+  sleep 1
+done
