@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# 在两份单级矩阵与两级矩阵均结束后使用，按本批最优方案做冷测。
+set -eu
+cd "$(dirname "$0")"
+./运行 finish.py
+./运行 test_hierarchy.py -v

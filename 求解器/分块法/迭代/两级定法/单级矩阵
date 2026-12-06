@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+run="$HOME/zmd-work/runs/分块迭代-两级定法/单级"
+for mode in first opt; do
+  for seconds in 60 180; do
+    for k in 38 40; do
+      for cap in 6 8; do
+        for method in A1 A2; do
+          if [[ ! -s "$run/$method-$k-$cap-$mode-$seconds/结果.json" ]]; then
+            ./运行 single.py "$k" "$cap" "$method" "$mode" "$seconds"
+          fi
+        done
+      done
+    done
+  done
+done

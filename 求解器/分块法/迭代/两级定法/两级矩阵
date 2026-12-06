@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+run="$HOME/zmd-work/runs/分块迭代-两级定法/两级"
+for workers in 8 1; do
+ for m in 8 7 6; do
+  for cap in 6 8; do
+   for mode in A1 A2; do
+    for reserve in 12 18; do
+     record="$run/$mode-$m-$cap-$workers-$reserve/结果.json"
+     if [[ ! -s "$record" ]] || ! python -B -c 'import json,sys; rows=json.load(open(sys.argv[1]))["rounds"]; sys.exit(not (len(rows)>=3 or "cross" in rows[-1]))' "$record"; then
+      ./运行 hierarchy.py "$m" "$cap" "$mode" "$workers" --rounds 3 --reserve "$reserve" --root-sec 12 --leaf-sec 10 --skip-finished
+     fi
+    done
+   done
+  done
+ done
+done
