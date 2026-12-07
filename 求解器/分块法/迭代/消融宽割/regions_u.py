@@ -1,0 +1,350 @@
+"""一个进程负责一个大区的逐叶赠电、二级反馈及多见证对口。"""
+
+from pathlib import Path
+from time import monotonic
+from common_u import (
+    SHAPE,
+    SIDES,
+    RUN,
+    count,
+    body_area,
+    area_account,
+    real_neighbours,
+    pole_coords,
+    pins_from,
+    accepted_segments,
+    read,
+    output,
+    log,
+    digest,
+)
+from split_u import leaves
+from screens import quick, fixture
+from library import face, covers
+from wiring import strict
+from physical_u import exact, certify_leaf, assemble_real, FAILED, power_range
+
+
+def selected_poles(plan, i, known):
+    q = plan["blocks"][i]
+    x, y, w, h = q["框"]
+    return sorted(
+        {
+            p
+            for j, s in known.items()
+            if i != j and real_neighbours(q["框"], plan["blocks"][j]["框"])
+            for p in pole_coords(s)
+            if x - 6 <= p[0] <= x + w + 4 and y - 6 <= p[1] <= y + h + 4
+        }
+    )
+
+
+def attempt(q, seg, donors, req, end, seed, dest, rec, seconds):
+    cand, r = exact(q, seg, "self", min(end, monotonic() + seconds), seed, donors, req)
+    r["request_limit"] = seconds
+    rec.append(r)
+    if cand:
+        try:
+            return certify_leaf(q, seg, cand, donors, dest)
+        except FAILED as exc:
+            r["reject"] = str(exc) or type(exc).__name__
+    return None
+
+
+def pinned(plan, i, assigned, external=None):
+    q = plan["blocks"][i]
+    result = []
+    for r in plan["segments"][i]:
+        j = r["peer"]
+        other = (external or {}).get(r.get("outer")) if j is None else assigned.get(j)
+        if other is None:
+            result.append(r)
+            continue
+        slots = pins_from(q, r, other)
+        if len(slots) != r["n"]:
+            return None
+        result.extend(dict(r, slots=[slot], n=1) for slot in slots)
+    return result
+
+
+def join_region(parent, plan, known, end, seed, dest, external=None):
+    qs = plan["blocks"]
+    # The archived tightness and connected traversal work for mixed rates.
+    from join import leaf_orders
+
+    lines = [
+        (i, r["peer"], r["item"], r["n"])
+        for i, rs in enumerate(plan["segments"])
+        for r in rs
+        if r["peer"] is not None and r["io"] == "出"
+    ]
+    tight, connected, _, _ = leaf_orders(dict(叶=dict(enumerate(qs)), 线路=lines))
+    pool = {i: [known[i]] for i in tight}
+    notes = []
+    for k, order in enumerate([connected, tight, tight[::-1], tight[1:] + tight[:1]]):
+        assigned = {}
+        for i in order:
+            q = qs[i]
+            if monotonic() >= end:
+                return None, None, notes + ["对口到时"]
+            if external is None:
+                locked = assigned
+            else:
+                # All internal ports of all border leaves remain on the accepted seam.
+                locked = known
+            seg = pinned(plan, i, locked, external)
+            if seg is None:
+                notes.append("跨区格位不在接收叶配额内")
+                break
+            current = next((s for s in pool[i] if accepted_segments(q, seg, s)), None)
+            if not current:
+                if end <= monotonic():
+                    return None, None, notes + ["对口预算耗尽"]
+                records = []
+                # Keep every physical pole promised on the original macro witness.
+                # A new witness never depends on a newly introduced neighbour pole here.
+                current = attempt(
+                    q,
+                    seg,
+                    selected_poles(plan, i, known),
+                    pole_coords(known[i]),
+                    end,
+                    seed + k,
+                    dest / f"序{k}叶{i}",
+                    records,
+                    10,
+                )
+                notes.append(dict(i=i, st=records))
+                if not current:
+                    break
+                pool[i].append(current)
+            assigned[i] = current
+        if len(assigned) == len(qs):
+            try:
+                result = assemble_real(
+                    parent, qs, [assigned[i] for i in range(len(qs))], dest / "大区"
+                )
+                return result, assigned, notes
+            except FAILED as exc:
+                notes.append(str(exc) or type(exc).__name__)
+    return None, None, notes
+
+
+def probe(plan, i, known, end, seed, dest, permanent, conditional):
+    q = plan["blocks"][i]
+    seg = plan["segments"][i]
+    donors = selected_poles(plan, i, known)
+    asks = []
+    # Begin with already available poles. If they work, test self-supply cold
+    # to distinguish gratuitous borrowing from a strictly attributable rescue.
+    s = attempt(q, seg, donors, [], end, seed, dest, asks, 12)
+    rescued = False
+    if s and donors:
+        _, r = exact(q, seg, "self", min(end, monotonic() + 5), seed)
+        r["check"] = "独立自供对照"
+        asks.append(r)
+        rescued = r["status"] == "INFEASIBLE"
+    if not s and asks[0]["status"] == "INFEASIBLE":
+        candidate, r = exact(q, seg, "outside", min(end, monotonic() + 5), seed)
+        asks.append(r)
+        if r["status"] == "INFEASIBLE":
+            rule, evidence = strict(q, seg, seed)
+            asks.extend(evidence)
+            if rule:
+                permanent.append((rule, evidence))
+        if candidate:
+            bodies, _ = candidate
+            external = [(u["x"], u["y"]) for u in bodies if u["kind"] == "供电桩"]
+            requests = [
+                dict(
+                    machine=u["name"],
+                    windows=[p for p in external if power_range(u, p)],
+                )
+                for u in bodies
+                if "spec" in u and not any(power_range(u, p) for p in donors)
+            ]
+
+            r["requests"] = requests
+            # Only the neighbour owning the entire 2x2 footprint can promise it.
+            # Try one request; unfulfilled or multiple-owner requests drive a recut.
+            for j, owner in list(known.items()):
+                f = plan["blocks"][j]["框"]
+                positions = [
+                    p
+                    for p in external
+                    if f[0] <= p[0] <= f[0] + f[2] - 2
+                    and f[1] <= p[1] <= f[1] + f[3] - 2
+                ]
+                if not positions or not real_neighbours(f, q["框"]):
+                    continue
+                re = []
+                neighbour = attempt(
+                    plan["blocks"][j],
+                    plan["segments"][j],
+                    selected_poles(plan, j, known),
+                    pole_coords(owner) + positions,
+                    end,
+                    seed,
+                    dest / f"借桩叶{j}",
+                    re,
+                    10,
+                )
+                asks.extend(re)
+                if neighbour:
+                    known[j] = neighbour
+                    s = attempt(
+                        q,
+                        seg,
+                        selected_poles(plan, i, known),
+                        [],
+                        end,
+                        seed,
+                        dest,
+                        asks,
+                        12,
+                    )
+                    if s:
+                        rescued = True
+                        break
+    return s, dict(i=i, n=count(q), asked=asks, passed=bool(s), rescued=rescued)
+
+
+def region(parent, outer, seed, end, dest, library):
+    begin = monotonic()
+    conditional = []
+    disproved = {}
+    best = None
+    fresh = []
+
+    def publish(i, proof):
+        rule, evidence = proof
+        source = dict(
+            path=str(folder.relative_to(RUN)),
+            i=i,
+            q=qs[i],
+            segments=plan["segments"][i],
+        )
+        if library.publish(rule, evidence, source):
+            fresh.append(digest(rule))
+            return True
+        return False
+
+    for turn in range(16):
+        if monotonic() + 1 >= end:
+            break
+        folder = dest / f"内{turn:02}"
+        entries = library.entries()
+        permanent = [r for _, r in entries]
+        local = conditional[-4:] if turn % 4 < 2 else []
+        plan, rec = leaves(
+            parent, outer, permanent, local, seed + 31 * turn, turn, end, shadow=True
+        )
+        rec.update(turn=turn, installed=[k for k, _ in entries], conditional=len(local))
+        shadow = rec.pop("challenger")
+        if shadow:
+            # A real solver candidate from the same model with permanent clauses omitted.
+            rec["shadow"] = shadow
+        if rec["status"] == "INFEASIBLE" and not local:
+            disproved[rec["method"]] = dict(ids=rec["installed"], turn=turn)
+        if plan:
+            output(folder / "分法.json", plan)
+            qs = plan["blocks"]
+            known = {}
+            rec.update(checks=[], screens=[], cuts=[], join=None)
+            latest = library.entries()
+            live_hits = [
+                (i, k) for i, q in enumerate(qs) for k, r in latest if covers(r, q)
+            ]
+            rec["live_hits"] = live_hits
+            dead = bool(live_hits)
+            for i, q in enumerate(qs):
+                checks = []
+                for lv in (1, 2):
+                    st, proof = quick(q, lv)
+                    checks.append(st)
+                    if proof:
+                        publish(i, proof)
+                        rec["cuts"].append(digest(proof[0]))
+                        dead = True
+                        break
+                rec["screens"].append(checks)
+            order = sorted(
+                range(len(qs)),
+                key=lambda i: (
+                    (
+                        qs[i]["框"][2] * qs[i]["框"][3]
+                        - body_area(qs[i])
+                        - len(qs[i]["过界带"])
+                        - area_account(qs[i])["固定及预留"]
+                    )
+                    / (qs[i]["框"][2] * qs[i]["框"][3]),
+                    i,
+                ),
+            )
+            result = None
+            for i in order:
+                if dead or monotonic() + 0.5 >= end:
+                    break
+                proof = []
+                seen, check = probe(
+                    plan,
+                    i,
+                    known,
+                    end,
+                    seed + i + turn,
+                    folder / f"叶{i}",
+                    proof,
+                    conditional,
+                )
+                rec["checks"].append(check)
+                if seen:
+                    known[i] = seen
+                if proof:
+                    publish(i, proof[0])
+                    rec["cuts"].append(digest(proof[0][0]))
+                    break
+                if not seen:
+                    q = qs[i]
+                    conditional.append(
+                        dict(
+                            level=4,
+                            w=q["框"][2],
+                            h=q["框"][3],
+                            fixture=fixture(q),
+                            specs=q["规格"],
+                            face=face(q),
+                        )
+                    )
+            if len(known) == len(qs):
+                join_end = max(end, monotonic() + 15.01)
+                rec["join_budget"] = join_end - monotonic()
+                result, chosen, rec["join"] = join_region(
+                    parent, plan, known, join_end, seed, folder / "对口"
+                )
+                if chosen:
+                    known = chosen
+                    output(folder / "定稿叶.json", [known[i] for i in range(len(qs))])
+            snap = dict(
+                path=str(folder.relative_to(RUN)),
+                turn=turn,
+                passed=len(known),
+                total=len(qs),
+                machines=sum(count(qs[i]) for i in known),
+                cross=plan["cross"],
+                joined=bool(result),
+                verified=sorted(known),
+            )
+
+            def score(s):
+                return (s["joined"], s["machines"], s["passed"], -s["cross"])
+
+            if best is None or score(snap) > score(best):
+                best = snap
+        log(dest / "内循环.jsonl", **rec)
+        if (best and best["joined"]) or len(disproved) == 4:
+            break
+    output(
+        dest / "区域结果.json",
+        dict(best=best, cuts=fresh, topologies=disproved, seconds=monotonic() - begin),
+    )
+    return best, disproved
