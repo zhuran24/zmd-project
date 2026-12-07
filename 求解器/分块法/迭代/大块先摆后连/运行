@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+run="$HOME/zmd-work/runs/分块迭代-大块先摆后连"
+export TMPDIR="$run/临时" PYTHONDONTWRITEBYTECODE=1
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
+mkdir -p "$TMPDIR" "$HOME/zmd-work/build/大块先摆后连"
+exec ../../../../工具/限内存 python -B seats.py "$@"

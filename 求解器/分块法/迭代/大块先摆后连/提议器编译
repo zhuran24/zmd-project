@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+build="$HOME/zmd-work/build/大块先摆后连"
+mkdir -p "$build"
+export TMPDIR="$build"
+exec ../../../../工具/限内存 g++ -std=c++17 -O3 -Wall -Wextra pose_search.cpp -o "$build/pose_search"
