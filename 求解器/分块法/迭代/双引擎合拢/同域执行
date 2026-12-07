@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+# Also works if invoked directly outside the batch launcher.
+scope=$(cut -d: -f3 /proc/self/cgroup)
+if [[ $(cat "/sys/fs/cgroup$scope/memory.max") == 6442450944 ]]; then exec "$@"; fi
+exec "$(dirname "$0")/../../../../工具/限内存" "$@"
