@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export TMPDIR="$HOME/zmd-work/runs/分块迭代-松绑两级/临时"
+export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
+mkdir -p "$TMPDIR"
+exec ../../../../工具/限内存 python -B seats_u.py "$@"

@@ -1,0 +1,203 @@
+"""自由叶、无桩占地的严格放宽、真实外桩验收与拼图。"""
+
+from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic
+import os
+from subprocess import TimeoutExpired
+from common_u import (
+    Block,
+    OK,
+    SIDES,
+    SIZES,
+    RUN,
+    cp,
+    solve,
+    digest,
+    fixed_key,
+    labels,
+    sections,
+    accepted_segments,
+    edge,
+    step,
+    decode,
+    certify,
+    bounded,
+    mixed_fixture,
+    pole_fixture,
+    output,
+    read,
+    rect_cells,
+    assemble,
+    FixtureFailure,
+    InvalidCandidate,
+)
+
+FAILED = (
+    FixtureFailure,
+    InvalidCandidate,
+    assemble.Rejected,
+    TimeoutExpired,
+    StopIteration,
+    AssertionError,
+)
+
+
+class FreePower(Block):
+    """仅在列举机器朝向时赠送电力；虚拟桩不占格、不遮挡边口。"""
+
+    def machines(self):
+        original = self.existing
+        self.existing = self.grid
+        try:
+            super().machines()
+        finally:
+            self.existing = original
+
+
+def exact(q, seg, mode, end, seed, donated=(), required=()):
+    start = monotonic()
+    p = dict(q)
+    if mode == "free":
+        b = FreePower(dict(p, 允许新桩=False), False, direct=True)
+    elif mode == "outside":
+        b = Block(p, False, direct=True, outside=True)
+        if not b.outside:
+            raise ValueError("外桩诊断必须由干净的矩形合同重建")
+    else:
+        if donated:
+            p["现有桩"] = [list(v) for v in donated]
+        b = Block(p, False, direct=True)
+    for c in required:
+        z = b.poles.get(tuple(c))
+        if z is None:
+            b.m.add_bool_or([])
+        else:
+            b.m.add(z == 1)
+    by = {}
+    for _, c, d, io, tag, z in b.pins:
+        by.setdefault((SIDES[d], io, tag), []).append((c[d % 2] - q["框"][d % 2], z))
+    for r in seg:
+        vs = by.get((r["side"], r["io"], b.tags[r["item"], r["rate"]]), [])
+        slots = set(r["slots"])
+        b.m.add(sum(z for t, z in vs if t in slots) == r["n"])
+    workers = min(3, len(os.sched_getaffinity(0)))
+    cp_start = monotonic()
+    solver, st = solve(b.m, end, seed, workers, first=True)
+    rec = dict(
+        mode=mode,
+        status=st,
+        workers=workers,
+        budget=max(0, end - start),
+        build=cp_start - start,
+        seconds=monotonic() - start,
+    )
+    return (decode(b, solver)[:2] if st in OK else None), rec
+
+
+def basic_rule(q):
+    return dict(
+        fixed=digest(fixed_key(q)),
+        spec=q["规格"],
+        face=[[*key, n] for key, n in sorted(labels(q).items())],
+    )
+
+
+def prove(q, seg, records, end, seed):
+    if [r["status"] for r in records[-2:]] != ["INFEASIBLE"] * 2 or [
+        r["mode"] for r in records[-2:]
+    ] != ["self", "outside"]:
+        return None
+    # Forget ALL segment subdivisions for the wider conclusion.
+    _, r = exact(q, sections(q), "free", end, seed)
+    records.append(r)
+    if r["status"] == "INFEASIBLE":
+        return dict(**basic_rule(q), q=q, segments=seg, proof="全边自由格与无占地满电")
+    return None
+
+
+def power_range(unit, pole):
+    a, b = SIZES[unit["kind"]]
+    if unit["d"] % 2:
+        a, b = b, a
+    x, y = unit["x"], unit["y"]
+    return x - 6 <= pole[0] <= x + a + 4 and y - 6 <= pole[1] <= y + b + 4
+
+
+def certify_leaf(q, seg, candidate, donated, dest):
+    bodies, nets = candidate
+    # Add only real, relevant neighbouring poles to the disposable fixture.
+    # The physical assembly contains each pole once, in its owner.
+    machines = [u for u in bodies if "spec" in u or "box" in u]
+    inside = [(u["x"], u["y"]) for u in bodies if u["kind"] == "供电桩"]
+    missing = [u for u in machines if not any(power_range(u, p) for p in inside)]
+    used = []
+    while missing:
+        best = max(donated, key=lambda p: sum(power_range(u, p) for u in missing), default=None)
+        if best is None or not any(power_range(u, best) for u in missing):
+            raise InvalidCandidate("实物机器找不到本桩或邻桩")
+        used.append(best)
+        missing = [u for u in missing if not power_range(u, best)]
+    real = [dict(name=f"邻桩{x},{y}", x=x, y=y) for x, y in used]
+    direct = {
+        bodies[b]["pin"] for _, b, _, _, path in nets if len(path) == 2 and "pin" in bodies[b]
+    }
+
+    def fixture(p, pins, seed):
+        if not real:
+            return mixed_fixture(p, pins, direct)
+        from seal import compact_fixture
+
+        occupied = {c for x, y in used for c in rect_cells([x, y, 2, 2])}
+        parts = [dict(种类=["供电桩"], 位置=list(v), 名=r["name"]) for v, r in zip(used, real)]
+        tails = {}
+        for side in SIDES:
+            rows = [dict(r, 货="零步试箱", 速=20) for r in pins if r["边"] == side]
+            if rows:
+                pieces, paths = compact_fixture(p["框"], side, rows, occupied, direct)
+                parts.extend(pieces)
+                tails.update(paths)
+        return parts, tails
+
+    with TemporaryDirectory(dir=os.environ["TMPDIR"]) as temp:
+        tmp = Path(temp)
+        seen = certify(
+            q,
+            False,
+            bodies,
+            nets,
+            tmp,
+            2,
+            317,
+            make_fixture=bounded(fixture, 1.5),
+            allow_fixture_corners=True,
+        )
+        if not accepted_segments(q, seg, seen):
+            raise ValueError("验后实际格位违反分段配额")
+        dest.mkdir(parents=True, exist_ok=True)
+        (tmp / "sealed.json").replace(dest / "sealed.json")
+        seen["现有桩"] = [list(p) for p in used]
+        output(dest / "见证.json", seen)
+        output(dest / "合同.json", dict(q=q, segments=seg))
+        return seen
+
+
+def cycles(qs, solutions):
+    from common_u import transport_cycles
+
+    return transport_cycles(dict(叶=dict(enumerate(qs))), dict(enumerate(solutions)))
+
+
+def assemble_real(parent, qs, seen, dest):
+    if cycles(qs, seen):
+        raise assemble.Rejected("跨块纯运输死圈")
+    with TemporaryDirectory(dir=os.environ["TMPDIR"]) as temp:
+        tmp = Path(temp)
+        result = bounded(assemble.join, 4)(parent, qs, seen, tmp)
+        dest.mkdir(parents=True, exist_ok=True)
+        for f in tmp.iterdir():
+            f.replace(dest / f.name)
+        output(dest / "合同.json", parent)
+        output(dest / "见证.json", result)
+        return result
