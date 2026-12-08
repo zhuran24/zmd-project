@@ -1,0 +1,197 @@
+[
+  {
+    "id": "8719ba3e96d2c9be0ac74b7c311318b710aa93261b74bf0dce2f2ee62a831ce0",
+    "case": "219-6",
+    "turn": 7,
+    "kind": "trees",
+    "tests": {
+      "6/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.014299828093498945
+        }
+      ],
+      "6/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.007268033921718597
+        }
+      ],
+      "6/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.014380180044099689
+        }
+      ],
+      "6/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.01268000714480877
+        }
+      ],
+      "7/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.016800392884761095
+        }
+      ],
+      "7/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.015964152058586478
+        }
+      ],
+      "7/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.01721781096421182
+        }
+      ],
+      "7/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.015601019142195582
+        }
+      ]
+    },
+    "positive_hits": []
+  },
+  {
+    "id": "06adf9ccb7fb864d485e560f4fcbaf89e9204c56cfb1438f567064ab3325f680",
+    "case": "219-6",
+    "turn": 9,
+    "kind": "trees",
+    "tests": {
+      "7/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.01876821694895625
+        }
+      ],
+      "7/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.01948718912899494
+        }
+      ],
+      "7/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.037771553033962846
+        }
+      ],
+      "8/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.023966805078089237
+        }
+      ],
+      "7/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.041911739856004715
+        }
+      ],
+      "8/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.04125880217179656
+        }
+      ],
+      "8/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.04712931392714381
+        }
+      ],
+      "8/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.04983282997272909
+        }
+      ]
+    },
+    "positive_hits": []
+  },
+  {
+    "id": "59c60f47ab13cf1239467b5f3bd3132d09d7ae7906f6d49f344fbf6934d1c043",
+    "case": "219-6",
+    "turn": 11,
+    "kind": "trees",
+    "tests": {
+      "8/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.019059594022110105
+        }
+      ],
+      "8/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.018702246015891433
+        }
+      ],
+      "8/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.026298297103494406
+        }
+      ],
+      "9/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.032219596207141876
+        }
+      ],
+      "8/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.02502004406414926
+        }
+      ],
+      "9/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.020966143812984228
+        }
+      ],
+      "9/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.03141989093273878
+        }
+      ],
+      "9/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.029890282079577446
+        }
+      ]
+    },
+    "positive_hits": []
+  }
+]

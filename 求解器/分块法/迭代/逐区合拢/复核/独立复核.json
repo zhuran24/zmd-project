@@ -1,0 +1,56 @@
+{
+  "maps": {
+    "叶": 1049,
+    "大区": 18,
+    "整图": 4
+  },
+  "sources": {
+    "leaf": 371,
+    "levels": {
+      "4": 170,
+      "2": 201
+    },
+    "macro": 3,
+    "heuristic": 0
+  },
+  "sample": 25,
+  "cold": 25,
+  "macro": 3,
+  "macro_pass": 3,
+  "positives": {
+    "old": {
+      "n": 1251,
+      "guards": 1872,
+      "statuses": {
+        "L1-OPTIMAL": 1251,
+        "L2-OPTIMAL": 1247,
+        "L2-SKIPPED": 4
+      },
+      "failures": [],
+      "walls": 387,
+      "covered": 387
+    },
+    "new": {
+      "n": 530,
+      "guards": 1872,
+      "statuses": {
+        "L1-OPTIMAL": 530,
+        "L2-OPTIMAL": 526,
+        "L2-UNKNOWN": 4
+      },
+      "failures": [],
+      "walls": 199,
+      "covered": 199
+    },
+    "union": 1728,
+    "archive": {
+      "point": 1249,
+      "macro": 22
+    },
+    "wall_model": {
+      "OPTIMAL": 1728
+    }
+  },
+  "workers": 1,
+  "seats": 12
+}
