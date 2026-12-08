@@ -1,0 +1,14 @@
+test_132_body_proposal (test_delivery.Delivery.test_132_body_proposal) ... ok
+test_core_delivery_and_fallback (test_delivery.Delivery.test_core_delivery_and_fallback) ... ok
+test_core_twelve_real_ports (test_delivery.Delivery.test_core_twelve_real_ports) ... ok
+test_delivery_build_timeout_cannot_publish_cut (test_delivery.Delivery.test_delivery_build_timeout_cannot_publish_cut) ... ok
+test_fixture_stems (test_delivery.Delivery.test_fixture_stems) ... ok
+test_free_upper_and_balance (test_delivery.Delivery.test_free_upper_and_balance) ... ok
+test_mirrors_and_all_topology_proofs (test_delivery.Delivery.test_mirrors_and_all_topology_proofs) ... ok
+test_mixed_reserve_both_engines (test_delivery.Delivery.test_mixed_reserve_both_engines) ... ok
+test_same_batch_translation_with_reserve (test_delivery.Delivery.test_same_batch_translation_with_reserve) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 4.107s
+
+OK

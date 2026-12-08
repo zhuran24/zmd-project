@@ -1,0 +1,2461 @@
+{
+  "44-2": {
+    "first_slack": [
+      {
+        "i": 0,
+        "n": 22,
+        "cells": 333,
+        "per_unit": 15.136363636363637,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 1,
+        "n": 22,
+        "cells": 333,
+        "per_unit": 15.136363636363637,
+        "core": false,
+        "reserve": false
+      }
+    ],
+    "cut_levels": {
+      "4": 34
+    },
+    "deep": {
+      "entered": 45,
+      "ready": 16,
+      "joined": 14,
+      "OPTIMAL": 46,
+      "UNKNOWN": 220,
+      "INFEASIBLE": 53
+    },
+    "free_redraw": [
+      {
+        "before": 2,
+        "after": 3,
+        "i": 0,
+        "frame": [
+          0,
+          0,
+          20,
+          36
+        ],
+        "n": 24,
+        "changed": true
+      },
+      {
+        "before": 2,
+        "after": 3,
+        "i": 1,
+        "frame": [
+          20,
+          0,
+          15,
+          36
+        ],
+        "n": 20,
+        "changed": true
+      },
+      {
+        "before": 4,
+        "after": 5,
+        "i": 1,
+        "frame": [
+          17,
+          0,
+          17,
+          36
+        ],
+        "n": 23,
+        "changed": true
+      },
+      {
+        "before": 13,
+        "after": 14,
+        "i": 1,
+        "frame": [
+          0,
+          18,
+          32,
+          18
+        ],
+        "n": 22,
+        "changed": true
+      },
+      {
+        "before": 14,
+        "after": 15,
+        "i": 1,
+        "frame": [
+          16,
+          0,
+          16,
+          36
+        ],
+        "n": 23,
+        "changed": true
+      },
+      {
+        "before": 15,
+        "after": 16,
+        "i": 1,
+        "frame": [
+          0,
+          18,
+          32,
+          18
+        ],
+        "n": 22,
+        "changed": true
+      },
+      {
+        "before": 28,
+        "after": 29,
+        "i": 1,
+        "frame": [
+          15,
+          0,
+          15,
+          36
+        ],
+        "n": 23,
+        "changed": true
+      },
+      {
+        "before": 34,
+        "after": 35,
+        "i": 1,
+        "frame": [
+          15,
+          0,
+          15,
+          36
+        ],
+        "n": 23,
+        "changed": true
+      }
+    ],
+    "rounds": 39,
+    "proposals": 39,
+    "all": 37,
+    "full": [
+      {
+        "turn": 1,
+        "width": 36,
+        "macro": 0,
+        "fast": {
+          "machines": 44,
+          "leaves": 8,
+          "total": 8,
+          "regions": 2,
+          "cross": 14
+        },
+        "final": {
+          "machines": 44,
+          "leaves": 8,
+          "total": 8,
+          "regions": 2,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 2,
+        "width": 35,
+        "macro": 9,
+        "fast": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 21
+        },
+        "final": {
+          "machines": 44,
+          "leaves": 8,
+          "total": 8,
+          "regions": 2,
+          "cross": 21
+        }
+      },
+      {
+        "turn": 3,
+        "width": 35,
+        "macro": 0,
+        "fast": {
+          "machines": 30,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 16
+        },
+        "final": {
+          "machines": 44,
+          "leaves": 8,
+          "total": 8,
+          "regions": 2,
+          "cross": 15
+        }
+      },
+      {
+        "turn": 4,
+        "width": 34,
+        "macro": 9,
+        "fast": {
+          "machines": 17,
+          "leaves": 3,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 40,
+          "leaves": 8,
+          "total": 9,
+          "regions": 1,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 5,
+        "width": 34,
+        "macro": 0,
+        "fast": {
+          "machines": 32,
+          "leaves": 6,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 44,
+          "leaves": 8,
+          "total": 8,
+          "regions": 2,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 6,
+        "width": 33,
+        "macro": 9,
+        "fast": {
+          "machines": 17,
+          "leaves": 3,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 23,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 7,
+        "width": 33,
+        "macro": 0,
+        "fast": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 44,
+          "leaves": 8,
+          "total": 8,
+          "regions": 2,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 8,
+        "width": 32,
+        "macro": 9,
+        "fast": {
+          "machines": 23,
+          "leaves": 4,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 9,
+        "width": 32,
+        "macro": 0,
+        "fast": {
+          "machines": 32,
+          "leaves": 6,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 32,
+          "leaves": 7,
+          "total": 9,
+          "regions": 0,
+          "cross": 16
+        }
+      },
+      {
+        "turn": 10,
+        "width": 32,
+        "macro": 9,
+        "fast": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 23,
+          "leaves": 4,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        }
+      },
+      {
+        "turn": 11,
+        "width": 32,
+        "macro": 0,
+        "fast": {
+          "machines": 32,
+          "leaves": 6,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 32,
+          "leaves": 6,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 12,
+        "width": 32,
+        "macro": 9,
+        "fast": {
+          "machines": 11,
+          "leaves": 2,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 16,
+          "leaves": 3,
+          "total": 9,
+          "regions": 0,
+          "cross": 26
+        }
+      },
+      {
+        "turn": 13,
+        "width": 32,
+        "macro": 1,
+        "fast": {
+          "machines": 27,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 40,
+          "leaves": 8,
+          "total": 9,
+          "regions": 1,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 14,
+        "width": 32,
+        "macro": 9,
+        "fast": {
+          "machines": 11,
+          "leaves": 2,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 32,
+          "leaves": 7,
+          "total": 9,
+          "regions": 1,
+          "cross": 27
+        }
+      },
+      {
+        "turn": 15,
+        "width": 32,
+        "macro": 1,
+        "fast": {
+          "machines": 38,
+          "leaves": 7,
+          "total": 8,
+          "regions": 1,
+          "cross": 13
+        },
+        "final": {
+          "machines": 38,
+          "leaves": 7,
+          "total": 8,
+          "regions": 1,
+          "cross": 13
+        }
+      },
+      {
+        "turn": 17,
+        "width": 31,
+        "macro": 0,
+        "fast": {
+          "machines": 28,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 15
+        },
+        "final": {
+          "machines": 28,
+          "leaves": 6,
+          "total": 9,
+          "regions": 0,
+          "cross": 15
+        }
+      },
+      {
+        "turn": 18,
+        "width": 31,
+        "macro": 9,
+        "fast": {
+          "machines": 9,
+          "leaves": 2,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 16,
+          "leaves": 4,
+          "total": 9,
+          "regions": 0,
+          "cross": 24
+        }
+      },
+      {
+        "turn": 19,
+        "width": 31,
+        "macro": 0,
+        "fast": {
+          "machines": 12,
+          "leaves": 2,
+          "total": 8,
+          "regions": 0,
+          "cross": 16
+        },
+        "final": {
+          "machines": 22,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 15
+        }
+      },
+      {
+        "turn": 20,
+        "width": 31,
+        "macro": 9,
+        "fast": {
+          "machines": 16,
+          "leaves": 3,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 28,
+          "leaves": 6,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 21,
+        "width": 31,
+        "macro": 1,
+        "fast": {
+          "machines": 27,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 28,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 15
+        }
+      },
+      {
+        "turn": 22,
+        "width": 31,
+        "macro": 9,
+        "fast": {
+          "machines": 24,
+          "leaves": 4,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 24,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 23
+        }
+      },
+      {
+        "turn": 23,
+        "width": 31,
+        "macro": 1,
+        "fast": {
+          "machines": 21,
+          "leaves": 4,
+          "total": 8,
+          "regions": 0,
+          "cross": 15
+        },
+        "final": {
+          "machines": 27,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 24,
+        "width": 31,
+        "macro": 9,
+        "fast": {
+          "machines": 24,
+          "leaves": 4,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 24,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 25,
+        "width": 31,
+        "macro": 1,
+        "fast": {
+          "machines": 27,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 27,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 27,
+        "width": 30,
+        "macro": 0,
+        "fast": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 28,
+        "width": 30,
+        "macro": 9,
+        "fast": {
+          "machines": 24,
+          "leaves": 4,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 34,
+          "leaves": 7,
+          "total": 9,
+          "regions": 1,
+          "cross": 29
+        }
+      },
+      {
+        "turn": 29,
+        "width": 30,
+        "macro": 0,
+        "fast": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 30,
+        "width": 30,
+        "macro": 9,
+        "fast": {
+          "machines": 12,
+          "leaves": 2,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 18,
+          "leaves": 3,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        }
+      },
+      {
+        "turn": 31,
+        "width": 30,
+        "macro": 1,
+        "fast": {
+          "machines": 21,
+          "leaves": 4,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 21,
+          "leaves": 4,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 32,
+        "width": 30,
+        "macro": 9,
+        "fast": {
+          "machines": 12,
+          "leaves": 2,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 17,
+          "leaves": 4,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 33,
+        "width": 30,
+        "macro": 1,
+        "fast": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 13
+        },
+        "final": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 13
+        }
+      },
+      {
+        "turn": 34,
+        "width": 30,
+        "macro": 9,
+        "fast": {
+          "machines": 28,
+          "leaves": 5,
+          "total": 8,
+          "regions": 1,
+          "cross": 23
+        },
+        "final": {
+          "machines": 29,
+          "leaves": 5,
+          "total": 9,
+          "regions": 1,
+          "cross": 31
+        }
+      },
+      {
+        "turn": 35,
+        "width": 30,
+        "macro": 1,
+        "fast": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 13
+        },
+        "final": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 13
+        }
+      },
+      {
+        "turn": 36,
+        "width": 29,
+        "macro": 9,
+        "fast": {
+          "machines": 12,
+          "leaves": 2,
+          "total": 8,
+          "regions": 0,
+          "cross": 23
+        },
+        "final": {
+          "machines": 13,
+          "leaves": 3,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 37,
+        "width": 29,
+        "macro": 0,
+        "fast": {
+          "machines": 20,
+          "leaves": 4,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        }
+      },
+      {
+        "turn": 38,
+        "width": 29,
+        "macro": 9,
+        "fast": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 8,
+          "regions": 0,
+          "cross": 24
+        },
+        "final": {
+          "machines": 18,
+          "leaves": 4,
+          "total": 9,
+          "regions": 0,
+          "cross": 23
+        }
+      },
+      {
+        "turn": 39,
+        "width": 29,
+        "macro": 0,
+        "fast": {
+          "machines": 32,
+          "leaves": 6,
+          "total": 8,
+          "regions": 0,
+          "cross": 14
+        },
+        "final": {
+          "machines": 44,
+          "leaves": 8,
+          "total": 8,
+          "regions": 2,
+          "cross": 14
+        }
+      }
+    ],
+    "columns": [
+      {
+        "width": 36,
+        "turns": 1,
+        "all": 1,
+        "seconds": 3.56,
+        "best": {
+          "turn": 1,
+          "width": 36,
+          "macro": 0,
+          "fast": {
+            "machines": 44,
+            "leaves": 8,
+            "total": 8,
+            "regions": 2,
+            "cross": 14
+          },
+          "final": {
+            "machines": 44,
+            "leaves": 8,
+            "total": 8,
+            "regions": 2,
+            "cross": 14
+          }
+        },
+        "image": {
+          "turn": 1,
+          "width": 36,
+          "height": 36,
+          "area": 1296,
+          "path": "四档定稿/44-2/轮0001/合拢/全厂"
+        }
+      },
+      {
+        "width": 35,
+        "turns": 2,
+        "all": 2,
+        "seconds": 163.13,
+        "best": {
+          "turn": 3,
+          "width": 35,
+          "macro": 0,
+          "fast": {
+            "machines": 30,
+            "leaves": 5,
+            "total": 8,
+            "regions": 0,
+            "cross": 16
+          },
+          "final": {
+            "machines": 44,
+            "leaves": 8,
+            "total": 8,
+            "regions": 2,
+            "cross": 15
+          }
+        },
+        "image": {
+          "turn": 3,
+          "width": 35,
+          "height": 36,
+          "area": 1260,
+          "path": "四档定稿/44-2/轮0003/合拢/全厂"
+        }
+      },
+      {
+        "width": 34,
+        "turns": 2,
+        "all": 2,
+        "seconds": 191.09,
+        "best": {
+          "turn": 5,
+          "width": 34,
+          "macro": 0,
+          "fast": {
+            "machines": 32,
+            "leaves": 6,
+            "total": 8,
+            "regions": 0,
+            "cross": 14
+          },
+          "final": {
+            "machines": 44,
+            "leaves": 8,
+            "total": 8,
+            "regions": 2,
+            "cross": 14
+          }
+        },
+        "image": {
+          "turn": 5,
+          "width": 34,
+          "height": 36,
+          "area": 1224,
+          "path": "四档定稿/44-2/轮0005/合拢/全厂"
+        }
+      },
+      {
+        "width": 33,
+        "turns": 2,
+        "all": 2,
+        "seconds": 201.98,
+        "best": {
+          "turn": 7,
+          "width": 33,
+          "macro": 0,
+          "fast": {
+            "machines": 26,
+            "leaves": 5,
+            "total": 8,
+            "regions": 0,
+            "cross": 14
+          },
+          "final": {
+            "machines": 44,
+            "leaves": 8,
+            "total": 8,
+            "regions": 2,
+            "cross": 14
+          }
+        },
+        "image": {
+          "turn": 7,
+          "width": 33,
+          "height": 36,
+          "area": 1188,
+          "path": "四档定稿/44-2/轮0007/合拢/全厂"
+        }
+      },
+      {
+        "width": 32,
+        "turns": 9,
+        "all": 8,
+        "seconds": 894.79,
+        "best": {
+          "turn": 13,
+          "width": 32,
+          "macro": 1,
+          "fast": {
+            "machines": 27,
+            "leaves": 5,
+            "total": 8,
+            "regions": 0,
+            "cross": 14
+          },
+          "final": {
+            "machines": 40,
+            "leaves": 8,
+            "total": 9,
+            "regions": 1,
+            "cross": 14
+          }
+        },
+        "image": null
+      },
+      {
+        "width": 31,
+        "turns": 10,
+        "all": 9,
+        "seconds": 897.34,
+        "best": {
+          "turn": 17,
+          "width": 31,
+          "macro": 0,
+          "fast": {
+            "machines": 28,
+            "leaves": 5,
+            "total": 8,
+            "regions": 0,
+            "cross": 15
+          },
+          "final": {
+            "machines": 28,
+            "leaves": 6,
+            "total": 9,
+            "regions": 0,
+            "cross": 15
+          }
+        },
+        "image": null
+      },
+      {
+        "width": 30,
+        "turns": 9,
+        "all": 9,
+        "seconds": 898.25,
+        "best": {
+          "turn": 28,
+          "width": 30,
+          "macro": 9,
+          "fast": {
+            "machines": 24,
+            "leaves": 4,
+            "total": 8,
+            "regions": 0,
+            "cross": 23
+          },
+          "final": {
+            "machines": 34,
+            "leaves": 7,
+            "total": 9,
+            "regions": 1,
+            "cross": 29
+          }
+        },
+        "image": null
+      },
+      {
+        "width": 29,
+        "turns": 4,
+        "all": 4,
+        "seconds": 456.64,
+        "best": {
+          "turn": 39,
+          "width": 29,
+          "macro": 0,
+          "fast": {
+            "machines": 32,
+            "leaves": 6,
+            "total": 8,
+            "regions": 0,
+            "cross": 14
+          },
+          "final": {
+            "machines": 44,
+            "leaves": 8,
+            "total": 8,
+            "regions": 2,
+            "cross": 14
+          }
+        },
+        "image": {
+          "turn": 39,
+          "width": 29,
+          "height": 36,
+          "area": 1044,
+          "path": "四档定稿/44-2/轮0039/合拢/全厂"
+        }
+      }
+    ],
+    "facilities": {
+      "核心": {
+        "attempts": 0,
+        "delivered": 0,
+        "within2": 0,
+        "times": [],
+        "maps": 0,
+        "mixed": 0,
+        "unique": 0,
+        "joined": 0
+      },
+      "空地": {
+        "attempts": 0,
+        "delivered": 0,
+        "within2": 0,
+        "times": [],
+        "maps": 0,
+        "mixed": 0,
+        "unique": 0,
+        "joined": 0
+      }
+    },
+    "squeeze": [
+      {
+        "width": 35,
+        "passed": false
+      },
+      {
+        "width": 34,
+        "passed": false
+      },
+      {
+        "width": 33,
+        "passed": false
+      },
+      {
+        "width": 32,
+        "passed": false
+      }
+    ],
+    "zero_splits": 0,
+    "plans": 74,
+    "fail_seconds": 0,
+    "joins": {
+      "叶": 1160,
+      "大区": 16,
+      "整图": 5
+    },
+    "result": {
+      "turns": 39,
+      "successes": [
+        {
+          "turn": 1,
+          "width": 36,
+          "height": 36,
+          "area": 1296,
+          "path": "四档定稿/44-2/轮0001/合拢/全厂"
+        },
+        {
+          "turn": 3,
+          "width": 35,
+          "height": 36,
+          "area": 1260,
+          "path": "四档定稿/44-2/轮0003/合拢/全厂"
+        },
+        {
+          "turn": 5,
+          "width": 34,
+          "height": 36,
+          "area": 1224,
+          "path": "四档定稿/44-2/轮0005/合拢/全厂"
+        },
+        {
+          "turn": 7,
+          "width": 33,
+          "height": 36,
+          "area": 1188,
+          "path": "四档定稿/44-2/轮0007/合拢/全厂"
+        },
+        {
+          "turn": 39,
+          "width": 29,
+          "height": 36,
+          "area": 1044,
+          "path": "四档定稿/44-2/轮0039/合拢/全厂"
+        }
+      ],
+      "minimum": {
+        "turn": 39,
+        "width": 29,
+        "height": 36,
+        "area": 1044,
+        "path": "四档定稿/44-2/轮0039/合拢/全厂"
+      }
+    }
+  },
+  "219-8": {
+    "first_slack": [
+      {
+        "i": 0,
+        "n": 30,
+        "cells": 205,
+        "per_unit": 6.833333333333333,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 1,
+        "n": 30,
+        "cells": 204,
+        "per_unit": 6.8,
+        "core": false,
+        "reserve": true
+      },
+      {
+        "i": 2,
+        "n": 24,
+        "cells": 125,
+        "per_unit": 5.208333333333333,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 3,
+        "n": 30,
+        "cells": 157,
+        "per_unit": 5.233333333333333,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 4,
+        "n": 25,
+        "cells": 124,
+        "per_unit": 4.96,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 5,
+        "n": 20,
+        "cells": 103,
+        "per_unit": 5.15,
+        "core": true,
+        "reserve": false
+      },
+      {
+        "i": 6,
+        "n": 30,
+        "cells": 144,
+        "per_unit": 4.8,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 7,
+        "n": 30,
+        "cells": 164,
+        "per_unit": 5.466666666666667,
+        "core": false,
+        "reserve": false
+      }
+    ],
+    "cut_levels": {
+      "4": 65,
+      "2": 162,
+      "1": 10
+    },
+    "deep": {
+      "entered": 13,
+      "ready": 0,
+      "joined": 0,
+      "INFEASIBLE": 106,
+      "UNKNOWN": 15,
+      "OPTIMAL": 10
+    },
+    "free_redraw": [],
+    "rounds": 15,
+    "proposals": 15,
+    "all": 13,
+    "full": [
+      {
+        "turn": 1,
+        "width": 70,
+        "macro": 46,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 40,
+          "regions": 0,
+          "cross": 158
+        },
+        "final": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 40,
+          "regions": 0,
+          "cross": 158
+        }
+      },
+      {
+        "turn": 2,
+        "width": 70,
+        "macro": 43,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 42,
+          "regions": 0,
+          "cross": 152
+        },
+        "final": {
+          "machines": 4,
+          "leaves": 1,
+          "total": 42,
+          "regions": 0,
+          "cross": 145
+        }
+      },
+      {
+        "turn": 3,
+        "width": 70,
+        "macro": 42,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 40,
+          "regions": 0,
+          "cross": 180
+        },
+        "final": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 40,
+          "regions": 0,
+          "cross": 169
+        }
+      },
+      {
+        "turn": 4,
+        "width": 70,
+        "macro": 38,
+        "fast": {
+          "machines": 4,
+          "leaves": 1,
+          "total": 41,
+          "regions": 0,
+          "cross": 175
+        },
+        "final": {
+          "machines": 11,
+          "leaves": 2,
+          "total": 41,
+          "regions": 0,
+          "cross": 173
+        }
+      },
+      {
+        "turn": 5,
+        "width": 70,
+        "macro": 40,
+        "fast": {
+          "machines": 3,
+          "leaves": 1,
+          "total": 39,
+          "regions": 0,
+          "cross": 165
+        },
+        "final": {
+          "machines": 3,
+          "leaves": 1,
+          "total": 39,
+          "regions": 0,
+          "cross": 163
+        }
+      },
+      {
+        "turn": 6,
+        "width": 70,
+        "macro": 44,
+        "fast": {
+          "machines": 2,
+          "leaves": 1,
+          "total": 40,
+          "regions": 0,
+          "cross": 205
+        },
+        "final": {
+          "machines": 6,
+          "leaves": 2,
+          "total": 41,
+          "regions": 0,
+          "cross": 210
+        }
+      },
+      {
+        "turn": 7,
+        "width": 70,
+        "macro": 43,
+        "fast": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 41,
+          "regions": 0,
+          "cross": 156
+        },
+        "final": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 41,
+          "regions": 0,
+          "cross": 156
+        }
+      },
+      {
+        "turn": 8,
+        "width": 70,
+        "macro": 43,
+        "fast": {
+          "machines": 2,
+          "leaves": 1,
+          "total": 40,
+          "regions": 0,
+          "cross": 157
+        },
+        "final": {
+          "machines": 2,
+          "leaves": 1,
+          "total": 40,
+          "regions": 0,
+          "cross": 157
+        }
+      },
+      {
+        "turn": 10,
+        "width": 70,
+        "macro": 53,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 40,
+          "regions": 0,
+          "cross": 207
+        },
+        "final": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 40,
+          "regions": 0,
+          "cross": 204
+        }
+      },
+      {
+        "turn": 11,
+        "width": 70,
+        "macro": 42,
+        "fast": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 41,
+          "regions": 0,
+          "cross": 199
+        },
+        "final": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 41,
+          "regions": 0,
+          "cross": 197
+        }
+      },
+      {
+        "turn": 12,
+        "width": 70,
+        "macro": 44,
+        "fast": {
+          "machines": 10,
+          "leaves": 2,
+          "total": 40,
+          "regions": 0,
+          "cross": 163
+        },
+        "final": {
+          "machines": 10,
+          "leaves": 2,
+          "total": 40,
+          "regions": 0,
+          "cross": 163
+        }
+      },
+      {
+        "turn": 13,
+        "width": 70,
+        "macro": 43,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 40,
+          "regions": 0,
+          "cross": 180
+        },
+        "final": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 40,
+          "regions": 0,
+          "cross": 176
+        }
+      },
+      {
+        "turn": 14,
+        "width": 70,
+        "macro": 36,
+        "fast": {
+          "machines": 2,
+          "leaves": 1,
+          "total": 41,
+          "regions": 0,
+          "cross": 194
+        },
+        "final": {
+          "machines": 2,
+          "leaves": 1,
+          "total": 41,
+          "regions": 0,
+          "cross": 194
+        }
+      }
+    ],
+    "columns": [
+      {
+        "width": 70,
+        "turns": 15,
+        "all": 13,
+        "seconds": 1500.01,
+        "best": {
+          "turn": 4,
+          "width": 70,
+          "macro": 38,
+          "fast": {
+            "machines": 4,
+            "leaves": 1,
+            "total": 41,
+            "regions": 0,
+            "cross": 175
+          },
+          "final": {
+            "machines": 11,
+            "leaves": 2,
+            "total": 41,
+            "regions": 0,
+            "cross": 173
+          }
+        },
+        "image": null
+      }
+    ],
+    "facilities": {
+      "核心": {
+        "attempts": 14,
+        "delivered": 13,
+        "within2": 10,
+        "times": [
+          0.5737027821596712,
+          1.1107741491869092,
+          4.1526546909008175
+        ],
+        "maps": 0,
+        "mixed": 0,
+        "unique": 0,
+        "joined": 0
+      },
+      "空地": {
+        "attempts": 13,
+        "delivered": 13,
+        "within2": 13,
+        "times": [
+          0.45642448402941227,
+          0.8434023479931056,
+          1.7852663898374885
+        ],
+        "maps": 0,
+        "mixed": 0,
+        "unique": 0,
+        "joined": 0
+      }
+    },
+    "squeeze": [],
+    "zero_splits": 29,
+    "plans": 104,
+    "fail_seconds": 4.726512327091768,
+    "joins": {
+      "叶": 37
+    },
+    "result": {
+      "turns": 15,
+      "successes": [],
+      "minimum": null
+    }
+  },
+  "219-10": {
+    "first_slack": [
+      {
+        "i": 0,
+        "n": 24,
+        "cells": 125,
+        "per_unit": 5.208333333333333,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 1,
+        "n": 25,
+        "cells": 119,
+        "per_unit": 4.76,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 2,
+        "n": 25,
+        "cells": 152,
+        "per_unit": 6.08,
+        "core": false,
+        "reserve": true
+      },
+      {
+        "i": 3,
+        "n": 24,
+        "cells": 122,
+        "per_unit": 5.083333333333333,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 4,
+        "n": 16,
+        "cells": 101,
+        "per_unit": 6.3125,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 5,
+        "n": 25,
+        "cells": 179,
+        "per_unit": 7.16,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 6,
+        "n": 18,
+        "cells": 99,
+        "per_unit": 5.5,
+        "core": true,
+        "reserve": false
+      },
+      {
+        "i": 7,
+        "n": 16,
+        "cells": 83,
+        "per_unit": 5.1875,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 8,
+        "n": 24,
+        "cells": 141,
+        "per_unit": 5.875,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 9,
+        "n": 22,
+        "cells": 105,
+        "per_unit": 4.7727272727272725,
+        "core": false,
+        "reserve": false
+      }
+    ],
+    "cut_levels": {
+      "2": 71,
+      "4": 22,
+      "1": 5
+    },
+    "deep": {
+      "entered": 13,
+      "ready": 0,
+      "joined": 0,
+      "UNKNOWN": 38,
+      "OPTIMAL": 7,
+      "INFEASIBLE": 48
+    },
+    "free_redraw": [],
+    "rounds": 18,
+    "proposals": 18,
+    "all": 13,
+    "full": [
+      {
+        "turn": 1,
+        "width": 70,
+        "macro": 50,
+        "fast": {
+          "machines": 4,
+          "leaves": 1,
+          "total": 42,
+          "regions": 0,
+          "cross": 130
+        },
+        "final": {
+          "machines": 4,
+          "leaves": 1,
+          "total": 42,
+          "regions": 0,
+          "cross": 125
+        }
+      },
+      {
+        "turn": 2,
+        "width": 70,
+        "macro": 56,
+        "fast": {
+          "machines": 2,
+          "leaves": 1,
+          "total": 44,
+          "regions": 0,
+          "cross": 177
+        },
+        "final": {
+          "machines": 2,
+          "leaves": 1,
+          "total": 44,
+          "regions": 0,
+          "cross": 174
+        }
+      },
+      {
+        "turn": 3,
+        "width": 70,
+        "macro": 52,
+        "fast": {
+          "machines": 8,
+          "leaves": 2,
+          "total": 42,
+          "regions": 0,
+          "cross": 133
+        },
+        "final": {
+          "machines": 8,
+          "leaves": 2,
+          "total": 42,
+          "regions": 0,
+          "cross": 133
+        }
+      },
+      {
+        "turn": 4,
+        "width": 70,
+        "macro": 62,
+        "fast": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 42,
+          "regions": 0,
+          "cross": 149
+        },
+        "final": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 42,
+          "regions": 0,
+          "cross": 148
+        }
+      },
+      {
+        "turn": 5,
+        "width": 70,
+        "macro": 51,
+        "fast": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 43,
+          "regions": 0,
+          "cross": 159
+        },
+        "final": {
+          "machines": 10,
+          "leaves": 2,
+          "total": 43,
+          "regions": 0,
+          "cross": 159
+        }
+      },
+      {
+        "turn": 6,
+        "width": 70,
+        "macro": 58,
+        "fast": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 44,
+          "regions": 0,
+          "cross": 135
+        },
+        "final": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 44,
+          "regions": 0,
+          "cross": 132
+        }
+      },
+      {
+        "turn": 8,
+        "width": 70,
+        "macro": 60,
+        "fast": {
+          "machines": 7,
+          "leaves": 2,
+          "total": 43,
+          "regions": 0,
+          "cross": 133
+        },
+        "final": {
+          "machines": 7,
+          "leaves": 2,
+          "total": 43,
+          "regions": 0,
+          "cross": 133
+        }
+      },
+      {
+        "turn": 11,
+        "width": 70,
+        "macro": 66,
+        "fast": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 42,
+          "regions": 0,
+          "cross": 144
+        },
+        "final": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 42,
+          "regions": 0,
+          "cross": 139
+        }
+      },
+      {
+        "turn": 12,
+        "width": 70,
+        "macro": 57,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 45,
+          "regions": 0,
+          "cross": 196
+        },
+        "final": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 45,
+          "regions": 0,
+          "cross": 196
+        }
+      },
+      {
+        "turn": 13,
+        "width": 70,
+        "macro": 66,
+        "fast": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 42,
+          "regions": 0,
+          "cross": 140
+        },
+        "final": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 42,
+          "regions": 0,
+          "cross": 137
+        }
+      },
+      {
+        "turn": 15,
+        "width": 70,
+        "macro": 58,
+        "fast": {
+          "machines": 5,
+          "leaves": 2,
+          "total": 44,
+          "regions": 0,
+          "cross": 153
+        },
+        "final": {
+          "machines": 5,
+          "leaves": 2,
+          "total": 44,
+          "regions": 0,
+          "cross": 147
+        }
+      },
+      {
+        "turn": 16,
+        "width": 70,
+        "macro": 74,
+        "fast": {
+          "machines": 14,
+          "leaves": 3,
+          "total": 43,
+          "regions": 0,
+          "cross": 171
+        },
+        "final": {
+          "machines": 14,
+          "leaves": 4,
+          "total": 44,
+          "regions": 0,
+          "cross": 173
+        }
+      },
+      {
+        "turn": 17,
+        "width": 70,
+        "macro": 55,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 42,
+          "regions": 0,
+          "cross": 139
+        },
+        "final": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 42,
+          "regions": 0,
+          "cross": 139
+        }
+      }
+    ],
+    "columns": [
+      {
+        "width": 70,
+        "turns": 18,
+        "all": 13,
+        "seconds": 1500.02,
+        "best": {
+          "turn": 16,
+          "width": 70,
+          "macro": 74,
+          "fast": {
+            "machines": 14,
+            "leaves": 3,
+            "total": 43,
+            "regions": 0,
+            "cross": 171
+          },
+          "final": {
+            "machines": 14,
+            "leaves": 4,
+            "total": 44,
+            "regions": 0,
+            "cross": 173
+          }
+        },
+        "image": null
+      }
+    ],
+    "facilities": {
+      "核心": {
+        "attempts": 17,
+        "delivered": 15,
+        "within2": 15,
+        "times": [
+          0.13744721096009016,
+          0.9502556771039963,
+          1.9741304751951247
+        ],
+        "maps": 0,
+        "mixed": 0,
+        "unique": 0,
+        "joined": 0
+      },
+      "空地": {
+        "attempts": 17,
+        "delivered": 15,
+        "within2": 15,
+        "times": [
+          0.4171083429828286,
+          0.8381437801290303,
+          1.969532439019531
+        ],
+        "maps": 0,
+        "mixed": 0,
+        "unique": 0,
+        "joined": 0
+      }
+    },
+    "squeeze": [],
+    "zero_splits": 21,
+    "plans": 137,
+    "fail_seconds": 4.712149247061461,
+    "joins": {
+      "叶": 57
+    },
+    "result": {
+      "turns": 18,
+      "successes": [],
+      "minimum": null
+    }
+  },
+  "219-12": {
+    "first_slack": [
+      {
+        "i": 0,
+        "n": 17,
+        "cells": 107,
+        "per_unit": 6.294117647058823,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 1,
+        "n": 21,
+        "cells": 123,
+        "per_unit": 5.857142857142857,
+        "core": false,
+        "reserve": true
+      },
+      {
+        "i": 2,
+        "n": 21,
+        "cells": 129,
+        "per_unit": 6.142857142857143,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 3,
+        "n": 22,
+        "cells": 114,
+        "per_unit": 5.181818181818182,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 4,
+        "n": 16,
+        "cells": 99,
+        "per_unit": 6.1875,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 5,
+        "n": 17,
+        "cells": 84,
+        "per_unit": 4.9411764705882355,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 6,
+        "n": 21,
+        "cells": 118,
+        "per_unit": 5.619047619047619,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 7,
+        "n": 22,
+        "cells": 118,
+        "per_unit": 5.363636363636363,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 8,
+        "n": 14,
+        "cells": 79,
+        "per_unit": 5.642857142857143,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 9,
+        "n": 14,
+        "cells": 66,
+        "per_unit": 4.714285714285714,
+        "core": true,
+        "reserve": false
+      },
+      {
+        "i": 10,
+        "n": 20,
+        "cells": 123,
+        "per_unit": 6.15,
+        "core": false,
+        "reserve": false
+      },
+      {
+        "i": 11,
+        "n": 14,
+        "cells": 66,
+        "per_unit": 4.714285714285714,
+        "core": false,
+        "reserve": false
+      }
+    ],
+    "cut_levels": {
+      "2": 120,
+      "4": 39,
+      "1": 4
+    },
+    "deep": {
+      "entered": 14,
+      "ready": 0,
+      "joined": 0,
+      "INFEASIBLE": 63,
+      "UNKNOWN": 17,
+      "OPTIMAL": 5
+    },
+    "free_redraw": [],
+    "rounds": 27,
+    "proposals": 27,
+    "all": 14,
+    "full": [
+      {
+        "turn": 1,
+        "width": 70,
+        "macro": 73,
+        "fast": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 43,
+          "regions": 0,
+          "cross": 97
+        },
+        "final": {
+          "machines": 7,
+          "leaves": 2,
+          "total": 43,
+          "regions": 0,
+          "cross": 98
+        }
+      },
+      {
+        "turn": 2,
+        "width": 70,
+        "macro": 67,
+        "fast": {
+          "machines": 4,
+          "leaves": 1,
+          "total": 44,
+          "regions": 0,
+          "cross": 122
+        },
+        "final": {
+          "machines": 4,
+          "leaves": 1,
+          "total": 44,
+          "regions": 0,
+          "cross": 122
+        }
+      },
+      {
+        "turn": 3,
+        "width": 70,
+        "macro": 71,
+        "fast": {
+          "machines": 13,
+          "leaves": 3,
+          "total": 45,
+          "regions": 0,
+          "cross": 103
+        },
+        "final": {
+          "machines": 13,
+          "leaves": 3,
+          "total": 45,
+          "regions": 0,
+          "cross": 103
+        }
+      },
+      {
+        "turn": 4,
+        "width": 70,
+        "macro": 79,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 43,
+          "regions": 0,
+          "cross": 107
+        },
+        "final": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 43,
+          "regions": 0,
+          "cross": 107
+        }
+      },
+      {
+        "turn": 8,
+        "width": 70,
+        "macro": 95,
+        "fast": {
+          "machines": 3,
+          "leaves": 1,
+          "total": 45,
+          "regions": 0,
+          "cross": 140
+        },
+        "final": {
+          "machines": 3,
+          "leaves": 1,
+          "total": 45,
+          "regions": 0,
+          "cross": 138
+        }
+      },
+      {
+        "turn": 12,
+        "width": 70,
+        "macro": 77,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 43,
+          "regions": 0,
+          "cross": 136
+        },
+        "final": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 43,
+          "regions": 0,
+          "cross": 136
+        }
+      },
+      {
+        "turn": 13,
+        "width": 70,
+        "macro": 85,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 44,
+          "regions": 0,
+          "cross": 108
+        },
+        "final": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 44,
+          "regions": 0,
+          "cross": 105
+        }
+      },
+      {
+        "turn": 17,
+        "width": 70,
+        "macro": 61,
+        "fast": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 43,
+          "regions": 0,
+          "cross": 119
+        },
+        "final": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 43,
+          "regions": 0,
+          "cross": 119
+        }
+      },
+      {
+        "turn": 19,
+        "width": 70,
+        "macro": 74,
+        "fast": {
+          "machines": 14,
+          "leaves": 3,
+          "total": 43,
+          "regions": 0,
+          "cross": 109
+        },
+        "final": {
+          "machines": 14,
+          "leaves": 3,
+          "total": 43,
+          "regions": 0,
+          "cross": 109
+        }
+      },
+      {
+        "turn": 21,
+        "width": 70,
+        "macro": 53,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 45,
+          "regions": 0,
+          "cross": 113
+        },
+        "final": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 45,
+          "regions": 0,
+          "cross": 113
+        }
+      },
+      {
+        "turn": 22,
+        "width": 70,
+        "macro": 90,
+        "fast": {
+          "machines": 9,
+          "leaves": 2,
+          "total": 44,
+          "regions": 0,
+          "cross": 140
+        },
+        "final": {
+          "machines": 9,
+          "leaves": 2,
+          "total": 44,
+          "regions": 0,
+          "cross": 140
+        }
+      },
+      {
+        "turn": 23,
+        "width": 70,
+        "macro": 94,
+        "fast": {
+          "machines": 22,
+          "leaves": 4,
+          "total": 43,
+          "regions": 0,
+          "cross": 94
+        },
+        "final": {
+          "machines": 22,
+          "leaves": 4,
+          "total": 43,
+          "regions": 0,
+          "cross": 94
+        }
+      },
+      {
+        "turn": 24,
+        "width": 70,
+        "macro": 68,
+        "fast": {
+          "machines": 11,
+          "leaves": 2,
+          "total": 43,
+          "regions": 0,
+          "cross": 103
+        },
+        "final": {
+          "machines": 17,
+          "leaves": 3,
+          "total": 43,
+          "regions": 0,
+          "cross": 103
+        }
+      },
+      {
+        "turn": 26,
+        "width": 70,
+        "macro": 69,
+        "fast": {
+          "machines": 7,
+          "leaves": 2,
+          "total": 41,
+          "regions": 0,
+          "cross": 102
+        },
+        "final": {
+          "machines": 7,
+          "leaves": 2,
+          "total": 41,
+          "regions": 0,
+          "cross": 102
+        }
+      }
+    ],
+    "columns": [
+      {
+        "width": 70,
+        "turns": 27,
+        "all": 14,
+        "seconds": 1452.88,
+        "best": {
+          "turn": 23,
+          "width": 70,
+          "macro": 94,
+          "fast": {
+            "machines": 22,
+            "leaves": 4,
+            "total": 43,
+            "regions": 0,
+            "cross": 94
+          },
+          "final": {
+            "machines": 22,
+            "leaves": 4,
+            "total": 43,
+            "regions": 0,
+            "cross": 94
+          }
+        },
+        "image": null
+      }
+    ],
+    "facilities": {
+      "核心": {
+        "attempts": 26,
+        "delivered": 14,
+        "within2": 14,
+        "times": [
+          0.13932767906226218,
+          0.5558171306038275,
+          1.9563414719887078
+        ],
+        "maps": 0,
+        "mixed": 0,
+        "unique": 0,
+        "joined": 0
+      },
+      "空地": {
+        "attempts": 15,
+        "delivered": 14,
+        "within2": 14,
+        "times": [
+          0.06560637685470283,
+          0.48547950701322407,
+          1.1900683708954602
+        ],
+        "maps": 0,
+        "mixed": 0,
+        "unique": 0,
+        "joined": 0
+      }
+    },
+    "squeeze": [],
+    "zero_splits": 11,
+    "plans": 168,
+    "fail_seconds": 4.711893962929025,
+    "joins": {
+      "叶": 56
+    },
+    "result": {
+      "turns": 27,
+      "successes": [],
+      "minimum": null
+    }
+  }
+}
