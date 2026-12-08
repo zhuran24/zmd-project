@@ -1,0 +1,56 @@
+[
+  {
+    "path": "归档回归/44-3-轮45/叶/sealed.json",
+    "machines": 6,
+    "donated": 1,
+    "poles": 1,
+    "signature": "75566132af3f7d65b46b61832a0e0d0a939a2e40f104c6f23ec26fa40d3e09bc",
+    "bare": false,
+    "raw_zero": null
+  },
+  {
+    "path": "归档回归/引线/44-3/叶/sealed.json",
+    "machines": 5,
+    "donated": 1,
+    "poles": 2,
+    "signature": "87d23fed237724d4f92faf743bb138049bf111bdab7da857eb837981de1459f6",
+    "bare": false,
+    "raw_zero": null
+  },
+  {
+    "path": "归档回归/引线/同施工对照/叶/sealed.json",
+    "machines": 5,
+    "donated": 1,
+    "poles": 2,
+    "signature": "ab89776b3ecb9fb30bfd9d3a2d4b8c602298a6fa2226165d8a099141da9b14c5",
+    "bare": false,
+    "raw_zero": null
+  },
+  {
+    "path": "归档回归/44-3-轮45/大区/封口.json",
+    "machines": 17,
+    "donated": 0,
+    "poles": 5,
+    "signature": "72b7fca77362b540fb37bd1d987b9e00a84460fe426faa887f2887410b06dac8",
+    "bare": true,
+    "raw_zero": false
+  },
+  {
+    "path": "归档回归/缩框/44-2/33/32/封口.json",
+    "machines": 44,
+    "donated": 0,
+    "poles": 14,
+    "signature": "e477a6c16ef830bb0486767bafdf24fbe375afc526738a3fcd67f88b6f138d3e",
+    "bare": true,
+    "raw_zero": false
+  },
+  {
+    "path": "归档回归/缩框/44-2/36/35/封口.json",
+    "machines": 44,
+    "donated": 0,
+    "poles": 14,
+    "signature": "8eba6413704e33e1052daa6eb9166b7a2435725ddfc9aee2370a36be2430486b",
+    "bare": true,
+    "raw_zero": false
+  }
+]

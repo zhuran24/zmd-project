@@ -1,0 +1,682 @@
+[
+  {
+    "id": "ac8233be822a3e341c91777499aaaee0c48199a136449a1af192527ab5d1dbee",
+    "level": 2,
+    "source": "四档定稿/219-8/轮0009/区0/内06",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.004200241062790155
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.40718859899789095
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.3981046851258725
+      }
+    ]
+  },
+  {
+    "id": "02f40265bcbb3264119f46c2916598994cf80f9d4a1e6aa20b272b99cb90078a",
+    "level": 4,
+    "source": "四档定稿/44-2/轮0048/区0/内04",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 4.60006868513301
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.4016578551381826
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 4.701980818063021
+      }
+    ]
+  },
+  {
+    "id": "dc8d529e73ec99fd283242d0a5a9a53ac26246d63c14b0beee25a1edcdf0dd39",
+    "level": 4,
+    "source": "四档定稿/44-2/轮0006/区0/内04",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.9396843300200999
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.0323493028990924
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.9771304100286216
+      }
+    ]
+  },
+  {
+    "id": "eeadaf5f2c7af16332869ba681ce4b43f7d9c613b580e834fbc81035dee300a0",
+    "level": 4,
+    "source": "四档定稿/219-8/轮0006/区5/内07",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.1463015538174659
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.15028515295125544
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.14817365584895015
+      }
+    ]
+  },
+  {
+    "id": "7426fcbee4f929e0d4a47d492f88c8134647f3ad7c4de7a8e50a54db4ff5b269",
+    "level": 4,
+    "source": "四档定稿/219-8/轮0008/区7/内05",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.311315265018493
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.3139040239620954
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.248431404819712
+      }
+    ]
+  },
+  {
+    "id": "05ca99e9fbd536f61ea9f86424dffea01d8f75e2932acb34acbc0dcd3a492e25",
+    "level": 4,
+    "source": "四档定稿/219-8/轮0009/区0/内00",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.5420849479269236
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.2093221100512892
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.5285428918432444
+      }
+    ]
+  },
+  {
+    "id": "3e134fada98da818d1d2c0411df50371d8e1c5121e83370bf3d9ca71c90e2857",
+    "level": 2,
+    "source": "四档定稿/219-8/轮0002/区1/内06",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.0019805810879915953
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.0328398949932307
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.2508439749944955
+      }
+    ]
+  },
+  {
+    "id": "4c2421903b1c8e4ff9d204af44cc7783808f6059252787fa872e0b18447dfe34",
+    "level": 2,
+    "source": "四档定稿/219-6/轮0010/区3/内02",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.0024998988956212997
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.41889714007265866
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.2241887741256505
+      }
+    ]
+  },
+  {
+    "id": "a5b3573bcfa84386aadc9b5084e4f60726a5c146dee8955a6d9b3017652f541e",
+    "level": 4,
+    "source": "四档定稿/44-2/轮0011/区0/内03",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.07515249378047884
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.13353830086998641
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.13239993201568723
+      }
+    ]
+  },
+  {
+    "id": "867c1944d0c41f93f65c4b6ae33f8971f018b4e72ad89b03822032ea12e57dbe",
+    "level": 2,
+    "source": "四档定稿/219-8/轮0002/区1/内12",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.0271948438603431
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 2.053742737043649
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 2.0899794490542263
+      }
+    ]
+  },
+  {
+    "id": "fecb6c79ebcbf9a85d07007b1ee6fbf9010627415f89075259a8a0e24e3aa03a",
+    "level": 4,
+    "source": "四档定稿/44-2/轮0049/区0/内08",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.2234126338735223
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.8604646120220423
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.2279568510130048
+      }
+    ]
+  },
+  {
+    "id": "8cb2f776214b00a4849b044a095cc7729f42db24a9c7dc0a1e412e2fcdd13c67",
+    "level": 2,
+    "source": "四档定稿/219-6/轮0008/区1/内16",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.0018940330483019352
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.19263583095744252
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.2927966290153563
+      }
+    ]
+  },
+  {
+    "id": "82b20357e0bc57afe8dee77b3bf63c5498e9bc05492ef87a4484456f6f925315",
+    "level": 2,
+    "source": "四档定稿/219-8/轮0002/区1/内06",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.0027552410028874874
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.895031639141962
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.7914356000255793
+      }
+    ]
+  },
+  {
+    "id": "c549f0507a0777635e4ec64832bb9a762a44468e2e5cfa1b883d5a5abac3cfa1",
+    "level": 2,
+    "source": "四档定稿/219-8/轮0001/区4/内04",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.0049537308514118195
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.27860770793631673
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.37695466610603034
+      }
+    ]
+  },
+  {
+    "id": "5846be53f7c2459e68395b39e35864bcc5a44f62bfac36d6ef07b3d8c57d4b7b",
+    "level": 4,
+    "source": "四档定稿/44-2/轮0048/区0/内03",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.145265239989385
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.14989209990017116
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.14567874209024012
+      }
+    ]
+  },
+  {
+    "id": "6310435ced061ba5d096cc0f6d5305aa82490888658a448bcc7951f40f65d4cc",
+    "level": 4,
+    "source": "四档定稿/219-8/轮0005/区4/内03",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.3496626710984856
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.35146322194486856
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.2957394868135452
+      }
+    ]
+  },
+  {
+    "id": "5037daaf591ba90556c322f4ccba5b345633f2d1d36b066dde89fe255c94d6c7",
+    "level": 2,
+    "source": "四档定稿/219-8/轮0002/区1/内17",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.01518088998273015
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 2.230978249106556
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 2.4820401549804956
+      }
+    ]
+  },
+  {
+    "id": "4f377fa9c4a1c582929ed11a9ac9c39635f7a41178a190b17f81035b87d5e182",
+    "level": 4,
+    "source": "四档定稿/219-8/轮0006/区5/内10",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 2.390712738968432
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 2.5107569759711623
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 2.589941129088402
+      }
+    ]
+  },
+  {
+    "id": "7ab948e4276ede938a9450be9c438cc0d7c2d8e1655feb6b7bdb2b856b2afe4d",
+    "level": 2,
+    "source": "四档定稿/219-8/轮0004/区2/内12",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.004063713829964399
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.04657376115210354
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.04514227993786335
+      }
+    ]
+  },
+  {
+    "id": "8da0ffaf4d0815281ff43d2e31ae41b2ff936bce3a60cec09abed5014ad27e8d",
+    "level": 2,
+    "source": "四档定稿/219-6/轮0009/区2/内01",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.004175174981355667
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.9054767380002886
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.8912263349629939
+      }
+    ]
+  },
+  {
+    "id": "68cc37e433907bcbe9030af42f89f1bb2f64490c008a38c353a069623bf45163",
+    "level": 4,
+    "source": "四档定稿/44-2/轮0032/区0/内05",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.5546923300717026
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.5629403570201248
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.5551976640708745
+      }
+    ]
+  },
+  {
+    "id": "c3943382664be06d08a49f8324a9fdee5e153cca43097851aaf031bdb9af024a",
+    "level": 2,
+    "source": "四档定稿/219-8/轮0011/区2/内01",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.002359685953706503
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.3454196478705853
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.2556724820751697
+      }
+    ]
+  },
+  {
+    "id": "228b59385f97c455377afb7d5318b93b8ac1b59b9c7d02fd57c127daa20a0bd4",
+    "level": 4,
+    "source": "四档定稿/219-6/轮0014/区5/内03",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.01055387407541275
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.011093145003542304
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.010295907966792583
+      }
+    ]
+  },
+  {
+    "id": "14d6fb07a194773fab0ec624fd3c4d77dd36982e66936ed2e9ce34569a70bae4",
+    "level": 4,
+    "source": "四档定稿/44-2/轮0048/区0/内08",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.1008868720382452
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 2.2026480010244995
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.4830778031609952
+      }
+    ]
+  },
+  {
+    "id": "91eb143b3882ffe2a9b283d3e224bb724af1d97145acf599fcf1122d52a02958",
+    "level": 4,
+    "source": "四档定稿/44-3/轮0003/区1/内05",
+    "guard": [
+      {
+        "limit": 5,
+        "status": "UNKNOWN",
+        "seconds": 5.019497337983921
+      },
+      {
+        "limit": 20,
+        "status": "UNKNOWN",
+        "seconds": 20.019105111947283
+      },
+      {
+        "limit": 90,
+        "status": "INFEASIBLE",
+        "seconds": 20.30314977094531
+      }
+    ],
+    "outside": [
+      {
+        "limit": 5,
+        "status": "UNKNOWN",
+        "seconds": 5.0196119588799775
+      },
+      {
+        "limit": 20,
+        "status": "UNKNOWN",
+        "seconds": 20.019763100892305
+      },
+      {
+        "limit": 90,
+        "status": "INFEASIBLE",
+        "seconds": 30.17643048404716
+      }
+    ],
+    "free": [
+      {
+        "limit": 5,
+        "status": "UNKNOWN",
+        "seconds": 5.02224658196792
+      },
+      {
+        "limit": 20,
+        "status": "UNKNOWN",
+        "seconds": 20.019379254197702
+      },
+      {
+        "limit": 90,
+        "status": "INFEASIBLE",
+        "seconds": 20.369046584004536
+      }
+    ]
+  }
+]

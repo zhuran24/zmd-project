@@ -1,0 +1,16 @@
+test_axis_envelope (test_balance.Balance.test_axis_envelope) ... ok
+test_external_stems_keep_exact_internal_candidate (test_balance.Balance.test_external_stems_keep_exact_internal_candidate) ... ok
+test_extra_manufacturing_leaf (test_balance.Balance.test_extra_manufacturing_leaf) ... ok
+test_factory_slack_and_weighted_cut (test_balance.Balance.test_factory_slack_and_weighted_cut) ... ok
+test_first_infeasible_with_temporary_conditions_cannot_lift (test_balance.Balance.test_first_infeasible_with_temporary_conditions_cannot_lift) ... ok
+test_joint_choice_enforces_both_leaf_quotas (test_balance.Balance.test_joint_choice_enforces_both_leaf_quotas) ... ok
+test_large_historical_leaf_survives_clean_proof_model (test_balance.Balance.test_large_historical_leaf_survives_clean_proof_model) ... ok
+test_no_heuristic_failure_survives (test_balance.Balance.test_no_heuristic_failure_survives) ... ok
+test_reroute_before_unrestricted_enquiry (test_balance.Balance.test_reroute_before_unrestricted_enquiry) ... ok
+test_reseal_archived_last_leaf (test_balance.Balance.test_reseal_archived_last_leaf) ... ok
+test_verified_nonstraight_column_contraction (test_balance.Balance.test_verified_nonstraight_column_contraction) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 1.823s
+
+OK

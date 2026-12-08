@@ -1,0 +1,72 @@
+{
+  "maps": {
+    "叶": 954,
+    "大区": 17,
+    "缩框": 2,
+    "整图": 2
+  },
+  "sources": {
+    "leaf": 227,
+    "levels": {
+      "4": 125,
+      "2": 102
+    },
+    "macro": 1,
+    "heuristic": 0
+  },
+  "novel": 215,
+  "sample": 25,
+  "cold": 25,
+  "macro": 1,
+  "macro_pass": 1,
+  "positives": {
+    "old": {
+      "n": 1728,
+      "guards": 2090,
+      "statuses": {
+        "L1-OPTIMAL": 1728,
+        "L2-OPTIMAL": 1720,
+        "L2-SKIPPED": 4,
+        "L2-UNKNOWN": 4
+      },
+      "failures": [],
+      "walls": 565,
+      "covered": 565
+    },
+    "new": {
+      "n": 417,
+      "guards": 2090,
+      "statuses": {
+        "L1-OPTIMAL": 417,
+        "L2-OPTIMAL": 412,
+        "L2-UNKNOWN": 5
+      },
+      "failures": [],
+      "walls": 194,
+      "covered": 194
+    },
+    "regression": {
+      "n": 6,
+      "guards": 2090,
+      "statuses": {
+        "L1-OPTIMAL": 6,
+        "L2-OPTIMAL": 4,
+        "L2-UNKNOWN": 2
+      },
+      "failures": [],
+      "walls": 6,
+      "covered": 6
+    },
+    "union": 2085,
+    "including_regressions": 2087,
+    "archive": {
+      "point": 1249,
+      "macro": 25
+    },
+    "wall_model": {
+      "OPTIMAL": 2087
+    }
+  },
+  "workers": 1,
+  "seats": 12
+}

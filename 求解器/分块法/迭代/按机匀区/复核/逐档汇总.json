@@ -1,0 +1,394 @@
+{
+  "44-2": {
+    "frozen_sources": [
+      "physical_u.py"
+    ],
+    "full_turns": 1,
+    "max_phase_a": 0.09668882982805371,
+    "selected": {
+      "turn": 1,
+      "complete": true,
+      "covered": 44,
+      "passed": 8,
+      "joined": 2,
+      "leaves": 8,
+      "cross": 18
+    },
+    "turns": 56,
+    "elapsed": 3899.0044005909003,
+    "columns": {
+      "turns": 56,
+      "successes": [
+        {
+          "turn": 1,
+          "width": 36,
+          "height": 36,
+          "area": 1296,
+          "path": "四档定稿/44-2/轮0001/合拢/全厂"
+        },
+        {
+          "width": 35,
+          "height": 36,
+          "area": 1260,
+          "path": "四档定稿/44-2/缩框/35"
+        },
+        {
+          "turn": 5,
+          "width": 34,
+          "height": 36,
+          "area": 1224,
+          "path": "四档定稿/44-2/轮0005/合拢/全厂"
+        },
+        {
+          "width": 33,
+          "height": 36,
+          "area": 1188,
+          "path": "四档定稿/44-2/缩框/33"
+        }
+      ],
+      "minimum": {
+        "width": 33,
+        "height": 36,
+        "area": 1188,
+        "path": "四档定稿/44-2/缩框/33"
+      }
+    },
+    "split_mean": 1.1285773435194555,
+    "counts": {
+      "二级": 336,
+      "二级未决": 0,
+      "零底线问": 0,
+      "分法": 298,
+      "暖启动/known": 6,
+      "无中转L3问": 60,
+      "暖启动/摆块": 88,
+      "对口": 1
+    },
+    "stages": {
+      "cache/exact": 131,
+      "摆块/无正式正例": 394,
+      "self/INFEASIBLE": 114,
+      "outside/OPTIMAL": 13,
+      "outside/INFEASIBLE": 81,
+      "L3/OPTIMAL": 71,
+      "L4/INFEASIBLE": 62,
+      "摆块/验通": 231,
+      "fixed_poses/INFEASIBLE": 87,
+      "self/UNKNOWN": 237,
+      "outside/UNKNOWN": 14,
+      "self/OPTIMAL": 40,
+      "L4/OPTIMAL": 6,
+      "cache/relative": 11,
+      "L4/UNKNOWN": 13,
+      "L3/UNKNOWN": 10,
+      "fixed_poses/OPTIMAL": 3,
+      "fixed_poses/UNKNOWN": 1
+    },
+    "sources": {
+      "gate.py": "8b782361d03219f5163ca784afd30fca159850be30f2d79a727781fdf55a046c",
+      "macro_cache.py": "216844a9128a3e25df3e14afe1754a34aaa110e11460533513391d1dc0d635b9",
+      "physical_u.py": "52abcad23e72afae8a810baa03c2b455b45e8dce209c0a4d3ee770f82bae1fee",
+      "upper_u.py": "d0486fc690e3582264757269661feecbf60c80a6b50d5a75e66ccca184414d97",
+      "factory_accept.py": "6cb95b3ef0135c092379296e82005102c1915ba1af8aba127f88544487dbc7a7",
+      "prepare_seq.py": "09196e3c58f0b828df87075b329a2abe3b632c0c06d7c2276bb85f505c2b6d8b",
+      "split_u.py": "60d78b8e5114b5fdf41af8b97c20a656597d4ca502842709b465afcf6bd3be52",
+      "preflight.py": "ce086e6a82f5d1d142596f09815513b0e352630672abddccf689f5bb74faddb5",
+      "schedule.py": "84a0d672e61a1dbe4a154c70aa7bbde67c4cf29f81c5ed4d51000be1c6299ee5",
+      "regions_u.py": "f980f35c4beb2b4551e5d072dabb12032ab25da636a50f8e2300603d08394738",
+      "common_u.py": "9c8f2f43e5b150b12215f28003e7541f13a440bfadc291086465223ed2b34446",
+      "squeeze_verified.py": "8300c3890cabd4ce5b951206f9f874070341909f27c44093964e060c3b565515",
+      "balance.py": "c4a128b2ec564227b51330e1f94f612ab7525a14007bdc29ac55f73f5d8de54c",
+      "同域执行": "3948b898bdeb3a9fbda7004f9d0490e6061120f13deecb027900e731b5350aa8",
+      "fixed_driver.py": "ac11c69ce9432bbcb585c9b3e2d22ff3adeb4d74aaa32ddae417b6d5d6848cb4",
+      "fast_positive.py": "f401a61e8a21cb3bd22ebb8f44ecc9e8f4b7f874d9de70ca91fb4651a55b9b71",
+      "seam_plan.py": "123c01864973dd6c9b93715d1243725b3fa3a2c6394debc716e2f0c152942215",
+      "exterior.py": "853dde05a97bdb09490870f1b63f63b84d310322fc3fd87af3071dca7e9ba065",
+      "archive_seed.py": "ad3946fd2021a22521ef3194bf385fc30bb1f62fa8550e6d001020c0c3477cbe",
+      "experiment.py": "e8edae2203a60a6a43195481166daadbf25d3d98e153e00d93874b0c2b9ae8b6",
+      "运行": "10946370efa61c1e27a5e65d7bd2a3e24fa5cc5bf1f1b8a7bc7d8f96522b93f1"
+    },
+    "cpus": [
+      0,
+      1,
+      2
+    ],
+    "accepted": {
+      "摆块": {
+        "n": 231,
+        "seconds": 64.82589737838134,
+        "mean": 0.2806315903826032
+      },
+      "self": {
+        "n": 40,
+        "seconds": 87.55608178605326,
+        "mean": 2.188902044651331
+      },
+      "fixed_poses": {
+        "n": 3,
+        "seconds": 0.6056049738544971,
+        "mean": 0.2018683246181657
+      }
+    }
+  },
+  "44-3": {
+    "frozen_sources": [
+      "physical_u.py"
+    ],
+    "full_turns": 11,
+    "max_phase_a": 0.04629763192497194,
+    "selected": {
+      "turn": 6,
+      "complete": true,
+      "covered": 44,
+      "passed": 8,
+      "joined": 2,
+      "leaves": 8,
+      "cross": 37
+    },
+    "turns": 15,
+    "elapsed": 899.3052289658226,
+    "columns": {
+      "turns": 15,
+      "successes": [],
+      "minimum": null
+    },
+    "split_mean": 0.09555488152841134,
+    "counts": {
+      "二级": 138,
+      "二级未决": 0,
+      "正净余补问": 44,
+      "未决转正净余可行": 0,
+      "零底线问": 20,
+      "分法": 75,
+      "对口": 12,
+      "暖启动/known": 20,
+      "暖启动/摆块": 21,
+      "无中转L3问": 2
+    },
+    "stages": {
+      "cache/exact": 36,
+      "摆块/无正式正例": 97,
+      "self/INFEASIBLE": 35,
+      "outside/UNKNOWN": 17,
+      "self/UNKNOWN": 47,
+      "fixed_poses/INFEASIBLE": 40,
+      "self/OPTIMAL": 15,
+      "摆块/验通": 59,
+      "outside/OPTIMAL": 1,
+      "outside/INFEASIBLE": 6,
+      "L3/UNKNOWN": 3,
+      "L4/UNKNOWN": 1,
+      "L3/OPTIMAL": 3,
+      "L4/INFEASIBLE": 3,
+      "cache/relative": 1,
+      "L4/OPTIMAL": 2
+    },
+    "sources": {
+      "gate.py": "8b782361d03219f5163ca784afd30fca159850be30f2d79a727781fdf55a046c",
+      "macro_cache.py": "216844a9128a3e25df3e14afe1754a34aaa110e11460533513391d1dc0d635b9",
+      "physical_u.py": "52abcad23e72afae8a810baa03c2b455b45e8dce209c0a4d3ee770f82bae1fee",
+      "upper_u.py": "d0486fc690e3582264757269661feecbf60c80a6b50d5a75e66ccca184414d97",
+      "factory_accept.py": "6cb95b3ef0135c092379296e82005102c1915ba1af8aba127f88544487dbc7a7",
+      "prepare_seq.py": "09196e3c58f0b828df87075b329a2abe3b632c0c06d7c2276bb85f505c2b6d8b",
+      "split_u.py": "60d78b8e5114b5fdf41af8b97c20a656597d4ca502842709b465afcf6bd3be52",
+      "preflight.py": "ce086e6a82f5d1d142596f09815513b0e352630672abddccf689f5bb74faddb5",
+      "schedule.py": "84a0d672e61a1dbe4a154c70aa7bbde67c4cf29f81c5ed4d51000be1c6299ee5",
+      "regions_u.py": "f980f35c4beb2b4551e5d072dabb12032ab25da636a50f8e2300603d08394738",
+      "common_u.py": "9c8f2f43e5b150b12215f28003e7541f13a440bfadc291086465223ed2b34446",
+      "squeeze_verified.py": "8300c3890cabd4ce5b951206f9f874070341909f27c44093964e060c3b565515",
+      "balance.py": "c4a128b2ec564227b51330e1f94f612ab7525a14007bdc29ac55f73f5d8de54c",
+      "同域执行": "3948b898bdeb3a9fbda7004f9d0490e6061120f13deecb027900e731b5350aa8",
+      "fixed_driver.py": "ac11c69ce9432bbcb585c9b3e2d22ff3adeb4d74aaa32ddae417b6d5d6848cb4",
+      "fast_positive.py": "f401a61e8a21cb3bd22ebb8f44ecc9e8f4b7f874d9de70ca91fb4651a55b9b71",
+      "seam_plan.py": "123c01864973dd6c9b93715d1243725b3fa3a2c6394debc716e2f0c152942215",
+      "exterior.py": "853dde05a97bdb09490870f1b63f63b84d310322fc3fd87af3071dca7e9ba065",
+      "archive_seed.py": "ad3946fd2021a22521ef3194bf385fc30bb1f62fa8550e6d001020c0c3477cbe",
+      "experiment.py": "e8edae2203a60a6a43195481166daadbf25d3d98e153e00d93874b0c2b9ae8b6",
+      "运行": "10946370efa61c1e27a5e65d7bd2a3e24fa5cc5bf1f1b8a7bc7d8f96522b93f1"
+    },
+    "cpus": [
+      3,
+      4,
+      5
+    ],
+    "accepted": {
+      "摆块": {
+        "n": 59,
+        "seconds": 20.664025785867125,
+        "mean": 0.35023772518418855
+      },
+      "self": {
+        "n": 11,
+        "seconds": 16.047541859094054,
+        "mean": 1.458867441735823
+      }
+    }
+  },
+  "219-6": {
+    "frozen_sources": [
+      "physical_u.py"
+    ],
+    "full_turns": 0,
+    "max_phase_a": 0.2539745068643242,
+    "selected": null,
+    "turns": 15,
+    "elapsed": 1199.5045057563111,
+    "columns": {
+      "turns": 15,
+      "successes": [],
+      "minimum": null
+    },
+    "split_mean": 3.613903299026371,
+    "counts": {
+      "二级": 218,
+      "二级未决": 131,
+      "正净余补问": 206,
+      "未决转正净余可行": 31,
+      "零底线问": 47,
+      "分法": 45,
+      "暖启动/摆块": 8,
+      "无中转L3问": 11
+    },
+    "stages": {
+      "摆块/验通": 10,
+      "摆块/无正式正例": 44,
+      "self/INFEASIBLE": 17,
+      "outside/INFEASIBLE": 16,
+      "L3/OPTIMAL": 11,
+      "L4/INFEASIBLE": 11,
+      "self/UNKNOWN": 19,
+      "fixed_poses/UNKNOWN": 3,
+      "self/OPTIMAL": 8,
+      "outside/UNKNOWN": 1,
+      "fixed_poses/INFEASIBLE": 5,
+      "cache/exact": 3,
+      "L3/UNKNOWN": 5,
+      "L4/UNKNOWN": 4,
+      "L4/OPTIMAL": 1
+    },
+    "sources": {
+      "gate.py": "8b782361d03219f5163ca784afd30fca159850be30f2d79a727781fdf55a046c",
+      "macro_cache.py": "216844a9128a3e25df3e14afe1754a34aaa110e11460533513391d1dc0d635b9",
+      "physical_u.py": "52abcad23e72afae8a810baa03c2b455b45e8dce209c0a4d3ee770f82bae1fee",
+      "upper_u.py": "d0486fc690e3582264757269661feecbf60c80a6b50d5a75e66ccca184414d97",
+      "factory_accept.py": "6cb95b3ef0135c092379296e82005102c1915ba1af8aba127f88544487dbc7a7",
+      "prepare_seq.py": "09196e3c58f0b828df87075b329a2abe3b632c0c06d7c2276bb85f505c2b6d8b",
+      "split_u.py": "60d78b8e5114b5fdf41af8b97c20a656597d4ca502842709b465afcf6bd3be52",
+      "preflight.py": "ce086e6a82f5d1d142596f09815513b0e352630672abddccf689f5bb74faddb5",
+      "schedule.py": "84a0d672e61a1dbe4a154c70aa7bbde67c4cf29f81c5ed4d51000be1c6299ee5",
+      "regions_u.py": "f980f35c4beb2b4551e5d072dabb12032ab25da636a50f8e2300603d08394738",
+      "common_u.py": "9c8f2f43e5b150b12215f28003e7541f13a440bfadc291086465223ed2b34446",
+      "squeeze_verified.py": "8300c3890cabd4ce5b951206f9f874070341909f27c44093964e060c3b565515",
+      "balance.py": "c4a128b2ec564227b51330e1f94f612ab7525a14007bdc29ac55f73f5d8de54c",
+      "同域执行": "3948b898bdeb3a9fbda7004f9d0490e6061120f13deecb027900e731b5350aa8",
+      "fixed_driver.py": "ac11c69ce9432bbcb585c9b3e2d22ff3adeb4d74aaa32ddae417b6d5d6848cb4",
+      "fast_positive.py": "f401a61e8a21cb3bd22ebb8f44ecc9e8f4b7f874d9de70ca91fb4651a55b9b71",
+      "seam_plan.py": "123c01864973dd6c9b93715d1243725b3fa3a2c6394debc716e2f0c152942215",
+      "exterior.py": "853dde05a97bdb09490870f1b63f63b84d310322fc3fd87af3071dca7e9ba065",
+      "archive_seed.py": "ad3946fd2021a22521ef3194bf385fc30bb1f62fa8550e6d001020c0c3477cbe",
+      "experiment.py": "e8edae2203a60a6a43195481166daadbf25d3d98e153e00d93874b0c2b9ae8b6",
+      "运行": "10946370efa61c1e27a5e65d7bd2a3e24fa5cc5bf1f1b8a7bc7d8f96522b93f1"
+    },
+    "cpus": [
+      9,
+      10,
+      11
+    ],
+    "accepted": {
+      "摆块": {
+        "n": 10,
+        "seconds": 5.911313754040748,
+        "mean": 0.5911313754040748
+      },
+      "self": {
+        "n": 8,
+        "seconds": 21.810520489467308,
+        "mean": 2.7263150611834135
+      }
+    }
+  },
+  "219-8": {
+    "frozen_sources": [
+      "physical_u.py"
+    ],
+    "full_turns": 0,
+    "max_phase_a": 0.24083073809742928,
+    "selected": null,
+    "turns": 15,
+    "elapsed": 1199.493505982682,
+    "columns": {
+      "turns": 15,
+      "successes": [],
+      "minimum": null
+    },
+    "split_mean": 2.4448087393791393,
+    "counts": {
+      "二级": 143,
+      "二级未决": 15,
+      "正净余补问": 102,
+      "未决转正净余可行": 59,
+      "零底线问": 20,
+      "分法": 107,
+      "无中转L3问": 45,
+      "暖启动/摆块": 3
+    },
+    "stages": {
+      "摆块/无正式正例": 110,
+      "self/INFEASIBLE": 80,
+      "outside/INFEASIBLE": 63,
+      "L3/OPTIMAL": 39,
+      "L4/INFEASIBLE": 50,
+      "摆块/验通": 10,
+      "outside/UNKNOWN": 11,
+      "L3/UNKNOWN": 24,
+      "L4/UNKNOWN": 10,
+      "self/UNKNOWN": 23,
+      "self/OPTIMAL": 7,
+      "outside/OPTIMAL": 6,
+      "fixed_poses/INFEASIBLE": 2,
+      "L4/OPTIMAL": 3,
+      "cache/exact": 3,
+      "fixed_poses/UNKNOWN": 1
+    },
+    "sources": {
+      "gate.py": "8b782361d03219f5163ca784afd30fca159850be30f2d79a727781fdf55a046c",
+      "macro_cache.py": "216844a9128a3e25df3e14afe1754a34aaa110e11460533513391d1dc0d635b9",
+      "physical_u.py": "52abcad23e72afae8a810baa03c2b455b45e8dce209c0a4d3ee770f82bae1fee",
+      "upper_u.py": "d0486fc690e3582264757269661feecbf60c80a6b50d5a75e66ccca184414d97",
+      "factory_accept.py": "6cb95b3ef0135c092379296e82005102c1915ba1af8aba127f88544487dbc7a7",
+      "prepare_seq.py": "09196e3c58f0b828df87075b329a2abe3b632c0c06d7c2276bb85f505c2b6d8b",
+      "split_u.py": "60d78b8e5114b5fdf41af8b97c20a656597d4ca502842709b465afcf6bd3be52",
+      "preflight.py": "ce086e6a82f5d1d142596f09815513b0e352630672abddccf689f5bb74faddb5",
+      "schedule.py": "84a0d672e61a1dbe4a154c70aa7bbde67c4cf29f81c5ed4d51000be1c6299ee5",
+      "regions_u.py": "f980f35c4beb2b4551e5d072dabb12032ab25da636a50f8e2300603d08394738",
+      "common_u.py": "9c8f2f43e5b150b12215f28003e7541f13a440bfadc291086465223ed2b34446",
+      "squeeze_verified.py": "8300c3890cabd4ce5b951206f9f874070341909f27c44093964e060c3b565515",
+      "balance.py": "c4a128b2ec564227b51330e1f94f612ab7525a14007bdc29ac55f73f5d8de54c",
+      "同域执行": "3948b898bdeb3a9fbda7004f9d0490e6061120f13deecb027900e731b5350aa8",
+      "fixed_driver.py": "ac11c69ce9432bbcb585c9b3e2d22ff3adeb4d74aaa32ddae417b6d5d6848cb4",
+      "fast_positive.py": "f401a61e8a21cb3bd22ebb8f44ecc9e8f4b7f874d9de70ca91fb4651a55b9b71",
+      "seam_plan.py": "123c01864973dd6c9b93715d1243725b3fa3a2c6394debc716e2f0c152942215",
+      "exterior.py": "853dde05a97bdb09490870f1b63f63b84d310322fc3fd87af3071dca7e9ba065",
+      "archive_seed.py": "ad3946fd2021a22521ef3194bf385fc30bb1f62fa8550e6d001020c0c3477cbe",
+      "experiment.py": "e8edae2203a60a6a43195481166daadbf25d3d98e153e00d93874b0c2b9ae8b6",
+      "运行": "10946370efa61c1e27a5e65d7bd2a3e24fa5cc5bf1f1b8a7bc7d8f96522b93f1"
+    },
+    "cpus": [
+      6,
+      7,
+      8
+    ],
+    "accepted": {
+      "摆块": {
+        "n": 10,
+        "seconds": 5.01580131566152,
+        "mean": 0.501580131566152
+      },
+      "self": {
+        "n": 7,
+        "seconds": 6.368724158266559,
+        "mean": 0.9098177368952227
+      }
+    }
+  }
+}

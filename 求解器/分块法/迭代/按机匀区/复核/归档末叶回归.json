@@ -1,0 +1,48 @@
+{
+  "cp": {
+    "mode": "self",
+    "status": "OPTIMAL",
+    "workers": 3,
+    "budget": 19.999998888000846,
+    "build": 0.061939301900565624,
+    "seconds": 4.453606441849843
+  },
+  "leaf": {
+    "path": "归档回归/44-3-轮45/叶/sealed.json",
+    "machines": 6,
+    "donated": 1,
+    "poles": 1,
+    "signature": "75566132af3f7d65b46b61832a0e0d0a939a2e40f104c6f23ec26fa40d3e09bc",
+    "bare": false,
+    "raw_zero": null
+  },
+  "region": {
+    "path": "归档回归/44-3-轮45/大区/封口.json",
+    "machines": 17,
+    "donated": 0,
+    "poles": 5,
+    "signature": "72b7fca77362b540fb37bd1d987b9e00a84460fe426faa887f2887410b06dac8",
+    "bare": true,
+    "raw_zero": false
+  },
+  "interfaces": [
+    {
+      "regions": [
+        0,
+        1
+      ],
+      "left": 10,
+      "right": 10,
+      "matched": 1
+    },
+    {
+      "regions": [
+        1,
+        2
+      ],
+      "left": 8,
+      "right": 8,
+      "matched": 1
+    }
+  ]
+}
