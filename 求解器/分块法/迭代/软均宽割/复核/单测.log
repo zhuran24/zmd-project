@@ -1,0 +1,15 @@
+test_all_clean_trees_strictly_impossible (test_soft.Soft.test_all_clean_trees_strictly_impossible) ... ok
+test_empty_leaf_preserves_required_poles (test_soft.Soft.test_empty_leaf_preserves_required_poles) ... ok
+test_fixture_stems_preserve_real_donor (test_soft.Soft.test_fixture_stems_preserve_real_donor) ... ok
+test_free_negative_bypasses_both_power_queries (test_soft.Soft.test_free_negative_bypasses_both_power_queries) ... ok
+test_free_to_power_poses (test_soft.Soft.test_free_to_power_poses) ... ok
+test_landing_and_transpose (test_soft.Soft.test_landing_and_transpose) ... ok
+test_mixed_core_reserve_and_large_bodies (test_soft.Soft.test_mixed_core_reserve_and_large_bodies) ... ok
+test_nine_and_mirrors (test_soft.Soft.test_nine_and_mirrors) ... ok
+test_tight_manufacturing_leaf (test_soft.Soft.test_tight_manufacturing_leaf) ... ok
+test_unknown_exclusion_is_local_and_cross_topology (test_soft.Soft.test_unknown_exclusion_is_local_and_cross_topology) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 1.117s
+
+OK
