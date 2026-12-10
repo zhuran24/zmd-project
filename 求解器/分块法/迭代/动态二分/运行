@@ -1,0 +1,25 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+root="$HOME/zmd-work/runs/分块迭代-动态二分"
+export TMPDIR="$root/临时" MEM=6G PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
+export SQLITE_TMPDIR="$TMPDIR" MPLCONFIGDIR="$root/临时/matplotlib"
+export LOWER_BUILD_DIR="$root/构建/下层" LOWER_RUN_DIR="$root/临时/下层准备" ZMD_LIMIT="$PWD/同域执行"
+mkdir -p "$TMPDIR"
+if [[ ${1:-} == 五档 ]]; then
+    batch=${2:?缺批次名}
+    case "$batch" in .|..|*/*) exit 2 ;; esac
+    mkdir "$root/$batch"
+    ./运行 prepare_seq.py
+    cp "$root"/{混装包络证明,裸机身包络,门槛正例}.json "$root/$batch/"
+    ./运行 -m unittest -v test_dynamic > "$root/$batch/单测.log" 2>&1
+    run_case() { ./运行 experiment.py "$1" --batch "$batch" > "$root/$batch/$1.log" 2>&1; }
+    for task in 44-1 44-2 219-6 219-8; do run_case "$task" & done
+    failed=0
+    wait -n || failed=1
+    run_case 219-10 &
+    for ((i=0; i<4; i++)); do wait -n || failed=1; done
+    ((failed == 0)) || exit 1
+    exec ./运行 audit_dynamic.py "$batch"
+fi
+exec ./同域执行 python -B ../松绑两级/seats_u.py "$@"

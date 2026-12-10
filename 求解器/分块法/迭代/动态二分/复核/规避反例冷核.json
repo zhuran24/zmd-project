@@ -1,0 +1,29 @@
+[
+  {
+    "node": "44-2/轮0012/区0/刀00/子0",
+    "first": 0,
+    "repeat": 2,
+    "child": 0,
+    "signature": "2858dfaf77721921e3e3a13b19aa3a6eefc998452c036979dec489467606dea7",
+    "before": "OPTIMAL",
+    "after": "INFEASIBLE"
+  },
+  {
+    "node": "44-2/轮0012/区0/刀00/子0",
+    "first": 2,
+    "repeat": 3,
+    "child": 0,
+    "signature": "2858dfaf77721921e3e3a13b19aa3a6eefc998452c036979dec489467606dea7",
+    "before": "OPTIMAL",
+    "after": "INFEASIBLE"
+  },
+  {
+    "node": "44-2/轮0024/区1/刀01/子0",
+    "first": 0,
+    "repeat": 4,
+    "child": 1,
+    "signature": "64cbfc1e5e487c52e51d93b3d7c40660f6fdfff47703362428dd050b201c0b15",
+    "before": "OPTIMAL",
+    "after": "INFEASIBLE"
+  }
+]
