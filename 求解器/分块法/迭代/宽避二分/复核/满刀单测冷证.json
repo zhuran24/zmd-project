@@ -1,0 +1,834 @@
+{
+  "source": {
+    "cut": {
+      "kind": "region_wide",
+      "rule": {
+        "w": 6,
+        "h": 4,
+        "fixture": {
+          "walls": [],
+          "core": null,
+          "reserve": null
+        },
+        "specs": {
+          "碎源矿": 2
+        },
+        "face": [
+          [
+            "左",
+            "出",
+            "源石粉末",
+            20,
+            2
+          ],
+          [
+            "左",
+            "进",
+            "源矿",
+            20,
+            2
+          ]
+        ],
+        "boxes": []
+      },
+      "evidence": [
+        {
+          "2/竖带": {
+            "m": 2,
+            "method": "竖带",
+            "local": 0,
+            "clean": true,
+            "workers": 1,
+            "build": 0.0007140201050788164,
+            "preloaded": 0,
+            "pool": 1,
+            "rounds": [
+              {
+                "status": "OPTIMAL",
+                "budget": 1.1000000000931323,
+                "solve": 0.0003610590938478708,
+                "check": 7.670000195503235e-05,
+                "violated": [
+                  "fce62642c1d9d8c893348b0ef590cf91e6feea4cc94a350bc07d87a368ecec1e"
+                ],
+                "region_hits": []
+              },
+              {
+                "status": "INFEASIBLE",
+                "budget": 0.44999999995343387,
+                "solve": 0.00023254589177668095
+              }
+            ],
+            "installed": [
+              "fce62642c1d9d8c893348b0ef590cf91e6feea4cc94a350bc07d87a368ecec1e"
+            ],
+            "status": "INFEASIBLE",
+            "seconds": 0.0017309410031884909
+          },
+          "2/横带": {
+            "m": 2,
+            "method": "横带",
+            "local": 0,
+            "clean": true,
+            "workers": 1,
+            "build": 0.0008835000917315483,
+            "preloaded": 1,
+            "pool": 1,
+            "rounds": [
+              {
+                "status": "INFEASIBLE",
+                "budget": 1.1000000000931323,
+                "solve": 0.00021255784668028355
+              }
+            ],
+            "installed": [
+              "fce62642c1d9d8c893348b0ef590cf91e6feea4cc94a350bc07d87a368ecec1e"
+            ],
+            "status": "INFEASIBLE",
+            "seconds": 0.0010979219805449247
+          }
+        },
+        {
+          "2/竖带": {
+            "m": 2,
+            "method": "竖带",
+            "local": 0,
+            "clean": true,
+            "workers": 1,
+            "build": 0.0006693769246339798,
+            "preloaded": 0,
+            "pool": 1,
+            "rounds": [
+              {
+                "status": "INFEASIBLE",
+                "budget": 1.1000000000931323,
+                "solve": 0.00016541406512260437
+              }
+            ],
+            "installed": [],
+            "status": "INFEASIBLE",
+            "seconds": 0.0008357809856534004
+          },
+          "2/横带": {
+            "m": 2,
+            "method": "横带",
+            "local": 0,
+            "clean": true,
+            "workers": 1,
+            "build": 0.0005900200922042131,
+            "preloaded": 0,
+            "pool": 1,
+            "rounds": [
+              {
+                "status": "OPTIMAL",
+                "budget": 1.1000000000931323,
+                "solve": 0.000299002043902874,
+                "check": 6.201793439686298e-05,
+                "violated": [
+                  "fce62642c1d9d8c893348b0ef590cf91e6feea4cc94a350bc07d87a368ecec1e"
+                ],
+                "region_hits": []
+              },
+              {
+                "status": "INFEASIBLE",
+                "budget": 0.44999999995343387,
+                "solve": 0.0002103110309690237
+              }
+            ],
+            "installed": [
+              "fce62642c1d9d8c893348b0ef590cf91e6feea4cc94a350bc07d87a368ecec1e"
+            ],
+            "status": "INFEASIBLE",
+            "seconds": 0.0014730170369148254
+          }
+        }
+      ],
+      "engine": "CP-SAT",
+      "source": {
+        "q": {
+          "版本": 1,
+          "框": [
+            12,
+            12,
+            6,
+            4
+          ],
+          "规格": {
+            "碎源矿": 2
+          },
+          "过界带": [
+            {
+              "边": "左",
+              "向": "进",
+              "货": "源矿",
+              "速": 20
+            },
+            {
+              "边": "左",
+              "向": "进",
+              "货": "源矿",
+              "速": 20
+            },
+            {
+              "边": "左",
+              "向": "出",
+              "货": "源石粉末",
+              "速": 20
+            },
+            {
+              "边": "左",
+              "向": "出",
+              "货": "源石粉末",
+              "速": 20
+            }
+          ]
+        },
+        "segments": [
+          {
+            "side": "左",
+            "io": "进",
+            "item": "源矿",
+            "rate": 20,
+            "n": 2,
+            "slots": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "peer": null
+          },
+          {
+            "side": "左",
+            "io": "出",
+            "item": "源石粉末",
+            "rate": 20,
+            "n": 2,
+            "slots": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "peer": null
+          }
+        ],
+        "path": "限刀",
+        "i": null,
+        "method": null,
+        "trigger": "满刀新增叶割复证"
+      }
+    },
+    "leaf": {
+      "id": "fce62642c1d9d8c893348b0ef590cf91e6feea4cc94a350bc07d87a368ecec1e",
+      "q": {
+        "版本": 1,
+        "框": [
+          12,
+          12,
+          3,
+          4
+        ],
+        "规格": {
+          "碎源矿": 1
+        },
+        "过界带": [
+          {
+            "边": "左",
+            "向": "进",
+            "货": "源矿",
+            "速": 20
+          },
+          {
+            "边": "左",
+            "向": "进",
+            "货": "源矿",
+            "速": 20
+          },
+          {
+            "边": "左",
+            "向": "出",
+            "货": "源石粉末",
+            "速": 20
+          },
+          {
+            "边": "左",
+            "向": "出",
+            "货": "源石粉末",
+            "速": 20
+          },
+          {
+            "边": "右",
+            "向": "出",
+            "货": "源矿",
+            "速": 20
+          },
+          {
+            "边": "右",
+            "向": "进",
+            "货": "源石粉末",
+            "速": 20
+          }
+        ]
+      },
+      "segments": [
+        {
+          "side": "左",
+          "io": "进",
+          "item": "源矿",
+          "rate": 20,
+          "n": 2,
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "peer": null,
+          "outer": 0
+        },
+        {
+          "side": "左",
+          "io": "出",
+          "item": "源石粉末",
+          "rate": 20,
+          "n": 2,
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "peer": null,
+          "outer": 1
+        },
+        {
+          "side": "右",
+          "io": "出",
+          "item": "源矿",
+          "rate": 20,
+          "n": 1,
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "peer": 1,
+          "outer": null
+        },
+        {
+          "side": "右",
+          "io": "进",
+          "item": "源石粉末",
+          "rate": 20,
+          "n": 1,
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "peer": 1,
+          "outer": null
+        }
+      ],
+      "rule": {
+        "level": 2,
+        "w": 3,
+        "h": 4,
+        "fixture": {
+          "walls": [],
+          "core": null,
+          "reserve": null
+        },
+        "roles": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "double": false,
+        "loads": [
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          2,
+          2
+        ]
+      },
+      "evidence": [
+        {
+          "size": [
+            3,
+            4
+          ],
+          "loads": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            2,
+            2
+          ],
+          "status": "INFEASIBLE"
+        },
+        {
+          "size": [
+            3,
+            4
+          ],
+          "loads": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "status": "OPTIMAL"
+        },
+        {
+          "size": [
+            70,
+            4
+          ],
+          "loads": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            2,
+            2
+          ],
+          "status": "OPTIMAL"
+        },
+        {
+          "size": [
+            3,
+            70
+          ],
+          "loads": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            2,
+            2
+          ],
+          "status": "OPTIMAL"
+        }
+      ]
+    },
+    "root": {
+      "q": {
+        "版本": 1,
+        "框": [
+          12,
+          12,
+          6,
+          4
+        ],
+        "规格": {
+          "碎源矿": 2
+        },
+        "过界带": [
+          {
+            "边": "左",
+            "向": "进",
+            "货": "源矿",
+            "速": 20
+          },
+          {
+            "边": "左",
+            "向": "进",
+            "货": "源矿",
+            "速": 20
+          },
+          {
+            "边": "左",
+            "向": "出",
+            "货": "源石粉末",
+            "速": 20
+          },
+          {
+            "边": "左",
+            "向": "出",
+            "货": "源石粉末",
+            "速": 20
+          }
+        ]
+      },
+      "segments": [
+        {
+          "side": "左",
+          "io": "进",
+          "item": "源矿",
+          "rate": 20,
+          "n": 2,
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "peer": null
+        },
+        {
+          "side": "左",
+          "io": "出",
+          "item": "源石粉末",
+          "rate": 20,
+          "n": 2,
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "peer": null
+        }
+      ],
+      "donors": [],
+      "depth": 0,
+      "asked": [
+        {
+          "mode": "快筛1",
+          "status": "UNKNOWN"
+        },
+        {
+          "mode": "快筛2",
+          "status": "UNKNOWN"
+        }
+      ],
+      "trials": [
+        {
+          "directions": [
+            {
+              "m": 2,
+              "method": "竖带",
+              "local": 0,
+              "clean": true,
+              "workers": 3,
+              "build": 0.009906729916110635,
+              "preloaded": 0,
+              "pool": 0,
+              "rounds": [
+                {
+                  "status": "OPTIMAL",
+                  "budget": 0.5400888291187584,
+                  "solve": 0.005408792989328504,
+                  "check": 8.13689548522234e-05,
+                  "violated": [],
+                  "region_hits": []
+                }
+              ],
+              "installed": [],
+              "status": "OPTIMAL",
+              "seconds": 0.08859291998669505
+            },
+            {
+              "m": 2,
+              "method": "横带",
+              "local": 0,
+              "clean": true,
+              "workers": 3,
+              "build": 0.000928663881495595,
+              "preloaded": 0,
+              "pool": 0,
+              "rounds": [
+                {
+                  "status": "INFEASIBLE",
+                  "budget": 0.5490655922330916,
+                  "solve": 0.00027228519320487976
+                }
+              ],
+              "installed": [],
+              "status": "INFEASIBLE",
+              "seconds": 0.001202377025038004
+            }
+          ],
+          "avoid": 0,
+          "method": "竖带",
+          "knife": [
+            3
+          ],
+          "children": [
+            {
+              "i": 0,
+              "status": "INFEASIBLE",
+              "rule": "fce62642c1d9d8c893348b0ef590cf91e6feea4cc94a350bc07d87a368ecec1e"
+            }
+          ]
+        }
+      ],
+      "leaf_growth": [
+        0,
+        1
+      ],
+      "status": "INFEASIBLE",
+      "reason": "满刀新增叶割复证",
+      "machines": 0,
+      "passed": 0,
+      "seconds": 0.11154385493136942
+    },
+    "parent": {
+      "版本": 1,
+      "框": [
+        12,
+        12,
+        6,
+        8
+      ],
+      "规格": {
+        "碎源矿": 4
+      },
+      "过界带": [
+        {
+          "边": "左",
+          "向": "进",
+          "货": "源矿",
+          "速": 20
+        },
+        {
+          "边": "左",
+          "向": "进",
+          "货": "源矿",
+          "速": 20
+        },
+        {
+          "边": "左",
+          "向": "进",
+          "货": "源矿",
+          "速": 20
+        },
+        {
+          "边": "左",
+          "向": "进",
+          "货": "源矿",
+          "速": 20
+        },
+        {
+          "边": "左",
+          "向": "出",
+          "货": "源石粉末",
+          "速": 20
+        },
+        {
+          "边": "左",
+          "向": "出",
+          "货": "源石粉末",
+          "速": 20
+        },
+        {
+          "边": "左",
+          "向": "出",
+          "货": "源石粉末",
+          "速": 20
+        },
+        {
+          "边": "左",
+          "向": "出",
+          "货": "源石粉末",
+          "速": 20
+        }
+      ]
+    }
+  },
+  "leaf": [
+    {
+      "status": "INFEASIBLE",
+      "seconds": 0.0009990949183702469,
+      "budget": 5
+    }
+  ],
+  "before": [
+    {
+      "竖带": "OPTIMAL",
+      "横带": "INFEASIBLE"
+    },
+    {
+      "竖带": "INFEASIBLE",
+      "横带": "OPTIMAL"
+    }
+  ],
+  "after": [
+    {
+      "orientation": {
+        "w": 6,
+        "h": 4,
+        "fixture": {
+          "walls": [],
+          "core": null,
+          "reserve": null
+        },
+        "specs": {
+          "碎源矿": 2
+        },
+        "face": [
+          [
+            "左",
+            "出",
+            "源石粉末",
+            20,
+            2
+          ],
+          [
+            "左",
+            "进",
+            "源矿",
+            20,
+            2
+          ]
+        ],
+        "boxes": []
+      },
+      "choice": "2/竖带",
+      "trace": [
+        {
+          "status": "INFEASIBLE",
+          "seconds": 0.0002460379619151354,
+          "budget": 5
+        }
+      ],
+      "workers": 1
+    },
+    {
+      "orientation": {
+        "w": 6,
+        "h": 4,
+        "fixture": {
+          "walls": [],
+          "core": null,
+          "reserve": null
+        },
+        "specs": {
+          "碎源矿": 2
+        },
+        "face": [
+          [
+            "左",
+            "出",
+            "源石粉末",
+            20,
+            2
+          ],
+          [
+            "左",
+            "进",
+            "源矿",
+            20,
+            2
+          ]
+        ],
+        "boxes": []
+      },
+      "choice": "2/横带",
+      "trace": [
+        {
+          "status": "INFEASIBLE",
+          "seconds": 0.00021707010455429554,
+          "budget": 5
+        }
+      ],
+      "workers": 1
+    },
+    {
+      "orientation": {
+        "w": 4,
+        "h": 6,
+        "fixture": {
+          "walls": [],
+          "core": null,
+          "reserve": null
+        },
+        "specs": {
+          "碎源矿": 2
+        },
+        "face": [
+          [
+            "上",
+            "出",
+            "源石粉末",
+            20,
+            2
+          ],
+          [
+            "上",
+            "进",
+            "源矿",
+            20,
+            2
+          ]
+        ],
+        "boxes": []
+      },
+      "choice": "2/竖带",
+      "trace": [
+        {
+          "status": "INFEASIBLE",
+          "seconds": 0.0001731407828629017,
+          "budget": 5
+        }
+      ],
+      "workers": 1
+    },
+    {
+      "orientation": {
+        "w": 4,
+        "h": 6,
+        "fixture": {
+          "walls": [],
+          "core": null,
+          "reserve": null
+        },
+        "specs": {
+          "碎源矿": 2
+        },
+        "face": [
+          [
+            "上",
+            "出",
+            "源石粉末",
+            20,
+            2
+          ],
+          [
+            "上",
+            "进",
+            "源矿",
+            20,
+            2
+          ]
+        ],
+        "boxes": []
+      },
+      "choice": "2/横带",
+      "trace": [
+        {
+          "status": "INFEASIBLE",
+          "seconds": 0.0002685410436242819,
+          "budget": 5
+        }
+      ],
+      "workers": 1
+    }
+  ]
+}

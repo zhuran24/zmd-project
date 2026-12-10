@@ -1,0 +1,17 @@
+test_archived_three_collisions (test_dynamic.Dynamic.test_archived_three_collisions) ... ok
+test_avoid_cancelled_counterflows (test_dynamic.Dynamic.test_avoid_cancelled_counterflows) ... ok
+test_child_guard_axes_sides_and_facilities (test_dynamic.Dynamic.test_child_guard_axes_sides_and_facilities) ... ok
+test_clean_no_cut_confirms_a_real_leaf (test_dynamic.Dynamic.test_clean_no_cut_confirms_a_real_leaf) ... ok
+test_large_direct (test_dynamic.Dynamic.test_large_direct) ... ok
+test_limit_district_proof_and_both_parents (test_dynamic.Dynamic.test_limit_district_proof_and_both_parents) ... ok
+test_monotone_preconditions (test_dynamic.Dynamic.test_monotone_preconditions) ... ok
+test_no_pole_room (test_dynamic.Dynamic.test_no_pole_room) ... ok
+test_pinned_outer (test_dynamic.Dynamic.test_pinned_outer) ... ok
+test_pole_failure_moves_parent (test_dynamic.Dynamic.test_pole_failure_moves_parent) ... ok
+test_recut_and_translate (test_dynamic.Dynamic.test_recut_and_translate) ... ok
+test_tree_guard_preserves_an_atomic_solution (test_dynamic.Dynamic.test_tree_guard_preserves_an_atomic_solution) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 7.323s
+
+OK

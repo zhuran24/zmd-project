@@ -1,0 +1,24 @@
+{
+  "key": "1302feb7a98455403dfd520dafe6823a333f44a696e02d0cc8c736b25b67e004",
+  "gate": {
+    "n": 6150,
+    "guards": 0,
+    "statuses": {
+      "L1-OPTIMAL": 6140,
+      "L2-OPTIMAL": 6095,
+      "L1-UNKNOWN": 10,
+      "L2-SKIPPED": 4,
+      "L2-UNKNOWN": 51
+    },
+    "failures": [],
+    "walls": 1961,
+    "covered": 1961,
+    "retry": {
+      "L1-OPTIMAL": 10,
+      "L2-OPTIMAL": 51
+    }
+  },
+  "wall": {
+    "OPTIMAL": 6150
+  }
+}
