@@ -1,0 +1,20 @@
+test_deep_failure_rechecks_new_pool (test_cross.Cross.test_deep_failure_rechecks_new_pool) ... ok
+test_avoid_dominance (test_cross.Cross.test_avoid_dominance) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.020s
+
+OK
+test_wall_front_landing_is_required (test_cross.Cross.test_wall_front_landing_is_required) ... ok
+test_tight_manufacturing_leaf_below_130 (test_cross.Cross.test_tight_manufacturing_leaf_below_130) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.016s
+
+OK
+test_archived_29_by_18 (test_lazy.Lazy.test_archived_29_by_18) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.298s
+
+OK

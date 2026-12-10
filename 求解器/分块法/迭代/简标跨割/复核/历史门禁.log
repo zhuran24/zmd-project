@@ -1,0 +1,1 @@
+{'n': 4990, 'guards': 8604, 'statuses': {'L1-OPTIMAL': 4983, 'L2-OPTIMAL': 4959, 'L1-UNKNOWN': 7, 'L2-SKIPPED': 4, 'L2-UNKNOWN': 27}, 'failures': [], 'walls': 1544, 'covered': 1544}

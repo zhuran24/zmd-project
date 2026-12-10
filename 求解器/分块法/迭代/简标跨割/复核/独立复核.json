@@ -1,0 +1,174 @@
+{
+  "resources": {
+    "44-2": {
+      "cpus": [
+        4,
+        7,
+        11
+      ],
+      "k": 2,
+      "cap": 24,
+      "empty": {
+        "永久割": 0,
+        "叶见证": 0,
+        "大区": 0
+      },
+      "memory": 6442450944,
+      "seconds": 900,
+      "sources": "81e3133db676a2452a1fdbb9e03d2b2093740ff39fd5b00ac6376d4b958aa141",
+      "peak": 932364288
+    },
+    "219-8": {
+      "cpus": [
+        5,
+        8,
+        10
+      ],
+      "k": 8,
+      "cap": 32,
+      "empty": {
+        "永久割": 0,
+        "叶见证": 0,
+        "大区": 0
+      },
+      "memory": 6442450944,
+      "seconds": 1800,
+      "sources": "81e3133db676a2452a1fdbb9e03d2b2093740ff39fd5b00ac6376d4b958aa141",
+      "peak": 758464512
+    },
+    "219-10": {
+      "cpus": [
+        0,
+        1,
+        2
+      ],
+      "k": 10,
+      "cap": 26,
+      "empty": {
+        "永久割": 0,
+        "叶见证": 0,
+        "大区": 0
+      },
+      "memory": 6442450944,
+      "seconds": 1800,
+      "sources": "81e3133db676a2452a1fdbb9e03d2b2093740ff39fd5b00ac6376d4b958aa141",
+      "peak": 786907136
+    },
+    "219-12": {
+      "cpus": [
+        3,
+        6,
+        9
+      ],
+      "k": 12,
+      "cap": 24,
+      "empty": {
+        "永久割": 0,
+        "叶见证": 0,
+        "大区": 0
+      },
+      "memory": 6442450944,
+      "seconds": 1800,
+      "sources": "81e3133db676a2452a1fdbb9e03d2b2093740ff39fd5b00ac6376d4b958aa141",
+      "peak": 751730688
+    }
+  },
+  "schedule": {
+    "交付拓扑顺序": 622,
+    "深攻拓扑顺序": 1493,
+    "有效规避对候选区核对": 3472
+  },
+  "rounds": {
+    "交付分法": 601,
+    "预算截止前未启动摆块": 0,
+    "全区交付轮": 121
+  },
+  "inner": {
+    "预筛退回": 396,
+    "短期规避": 370,
+    "跨拓扑规避重用": 1486,
+    "总内轮": 1630,
+    "实解内轮": 1091
+  },
+  "separation": {
+    "44-2": {
+      "leaves": 3932,
+      "plans": 851
+    },
+    "219-8": {
+      "leaves": 2123,
+      "plans": 417
+    },
+    "219-10": {
+      "leaves": 1454,
+      "plans": 376
+    },
+    "219-12": {
+      "leaves": 1556,
+      "plans": 444
+    }
+  },
+  "maps": {
+    "叶": 1787,
+    "缩框": 1,
+    "大区": 39,
+    "整图": 3
+  },
+  "unit_maps": [],
+  "historical": 4990,
+  "batch": 968,
+  "unique": 5868,
+  "new": 878,
+  "unit_contracts": 0,
+  "levels": {
+    "4": 756,
+    "2": 789,
+    "1": 71
+  },
+  "leaf_sources": 1616,
+  "heuristic_cuts": 0,
+  "workers": 1,
+  "diagonals": {
+    "total": 19,
+    "levels": {
+      "2": 8,
+      "4": 10,
+      "3": 1
+    },
+    "statuses": {
+      "INFEASIBLE": 19
+    }
+  },
+  "novel": 1425,
+  "sample": 25,
+  "cold": {
+    "INFEASIBLE": 75
+  },
+  "macro_sources": 13,
+  "macro_models": 108,
+  "wall_replay": {
+    "OPTIMAL": 5868
+  },
+  "gate": {
+    "n": 5868,
+    "guards": 10048,
+    "variants": 16892,
+    "statuses": {
+      "L1-OPTIMAL": 5861,
+      "L2-OPTIMAL": 5817,
+      "L1-UNKNOWN": 7,
+      "L2-SKIPPED": 4,
+      "L2-UNKNOWN": 47
+    },
+    "failures": [],
+    "retry": {
+      "L1-UNKNOWN-OPTIMAL": 7,
+      "L2-SKIPPED-OPTIMAL": 4,
+      "L2-UNKNOWN-OPTIMAL": 47
+    },
+    "walls": 1865,
+    "covered": 1865
+  },
+  "historical_points": 1249,
+  "point_hits": []
+}

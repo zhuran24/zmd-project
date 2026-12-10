@@ -1,0 +1,759 @@
+{
+  "44-2": [],
+  "219-8": [],
+  "219-10": [
+    {
+      "id": "9d3a4ce25ecc72271c33384e70590cd259dc681005f08f522ad3ced985881f26",
+      "kind": "region_wide",
+      "source_i": 0,
+      "source_method": "A1",
+      "source_box": [
+        0,
+        0,
+        22,
+        21
+      ],
+      "tests": [
+        {
+          "method": "A1转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        }
+      ]
+    },
+    {
+      "id": "3c94e52a1eaf9c718e0f4ae6150e8b95f29ff77635636a1f7e4913c2879039f4",
+      "kind": "region_wide",
+      "source_i": 7,
+      "source_method": "A2",
+      "source_box": [
+        34,
+        29,
+        12,
+        41
+      ],
+      "tests": [
+        {
+          "method": "A1",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A1转",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        }
+      ]
+    }
+  ],
+  "219-12": [
+    {
+      "id": "60fef3a32b59ac6100ef865cc2fa684285b8a43049180611d7ece3897503547f",
+      "kind": "region_wide",
+      "source_i": 6,
+      "source_method": "A2",
+      "source_box": [
+        34,
+        0,
+        14,
+        36
+      ],
+      "tests": [
+        {
+          "method": "A1",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A1转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        }
+      ]
+    },
+    {
+      "id": "bd75fc00eb312d1c616a5fead6df924d64c94a397ca0ef3267614c47d0b2a14e",
+      "kind": "region_wide",
+      "source_i": 0,
+      "source_method": "A2转",
+      "source_box": [
+        0,
+        0,
+        35,
+        12
+      ],
+      "tests": [
+        {
+          "method": "A1",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A1转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        }
+      ]
+    },
+    {
+      "id": "31c4f973c578167de6767d0a38e321f276f92c9c5bfbc88353249952fd4ce2e5",
+      "kind": "region_wide",
+      "source_i": 0,
+      "source_method": "A2转",
+      "source_box": [
+        0,
+        0,
+        37,
+        12
+      ],
+      "tests": [
+        {
+          "method": "A1",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A1转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        }
+      ]
+    },
+    {
+      "id": "dcf6ca8306e923270f2c90975780c920beb5f25c650904d3da0e5b2f8a69b14a",
+      "kind": "pack",
+      "source_i": 6,
+      "source_method": "A1",
+      "source_box": [
+        22,
+        37,
+        24,
+        14
+      ],
+      "tests": [
+        {
+          "method": "A1转",
+          "status": "OPTIMAL",
+          "seconds_limit": 3,
+          "i": 1,
+          "variant": 1,
+          "q": {
+            "版本": 1,
+            "框": [
+              2,
+              0,
+              14,
+              24
+            ],
+            "规格": {
+              "砂叶整圈种植": 7,
+              "砂叶满载采种": 3
+            },
+            "过界带": [
+              {
+                "边": "左",
+                "向": "进",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "蓝铁矿",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "钢制零件",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "钢块",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "钢块",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "进",
+                "货": "钢块",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "出",
+                "货": "砂叶粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "出",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "出",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "出",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "出",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "出",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "出",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "出",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "出",
+                "货": "荞花粉末",
+                "速": 20
+              },
+              {
+                "边": "左",
+                "向": "出",
+                "货": "蓝铁粉末",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "荞花",
+                "速": 10
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "出",
+                "货": "钢制零件",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "砂叶粉末",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "右",
+                "向": "进",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "砂叶",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "砂叶",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "砂叶",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "砂叶",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "荞花种子",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "蓝铁矿",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "钢块",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "钢块",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "出",
+                "货": "钢块",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "进",
+                "货": "砂叶种子",
+                "速": 20
+              },
+              {
+                "边": "下",
+                "向": "进",
+                "货": "荞花",
+                "速": 10
+              },
+              {
+                "边": "下",
+                "向": "进",
+                "货": "蓝铁粉末",
+                "速": 20
+              }
+            ]
+          },
+          "after": "INFEASIBLE"
+        }
+      ]
+    },
+    {
+      "id": "f909c5a7e0a4fdae9decccbbab68252acf7d05456bb29d304fc51ed8b8f5bb10",
+      "kind": "region_wide",
+      "source_i": 0,
+      "source_method": "A1",
+      "source_box": [
+        0,
+        0,
+        22,
+        15
+      ],
+      "tests": [
+        {
+          "method": "A1转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        }
+      ]
+    },
+    {
+      "id": "ed6a6a9d5f8bb5060814dc187b093dfb1e705a59fa42985c0fb99d4e3d4b2e59",
+      "kind": "region_wide",
+      "source_i": 6,
+      "source_method": "A2",
+      "source_box": [
+        34,
+        0,
+        12,
+        35
+      ],
+      "tests": [
+        {
+          "method": "A1",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A1转",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        }
+      ]
+    },
+    {
+      "id": "3f1b6ddbb3cffde9fcc9a6454cb5e911935c74854226a65b1ef34d0129575a99",
+      "kind": "region_wide",
+      "source_i": 0,
+      "source_method": "A1",
+      "source_box": [
+        0,
+        0,
+        22,
+        18
+      ],
+      "tests": [
+        {
+          "method": "A1转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        }
+      ]
+    },
+    {
+      "id": "441783d75f1dbabdd676dbc9ac8659ca6e51ae408495d145ecb8056757a8dc69",
+      "kind": "region_wide",
+      "source_i": 0,
+      "source_method": "A2转",
+      "source_box": [
+        0,
+        0,
+        35,
+        12
+      ],
+      "tests": [
+        {
+          "method": "A1",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A1转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        }
+      ]
+    },
+    {
+      "id": "3d8ee0cffb41423e296d4bda3b33ccf41b4be9008417576f363db5fe1701b157",
+      "kind": "region_wide",
+      "source_i": 6,
+      "source_method": "A2",
+      "source_box": [
+        37,
+        0,
+        14,
+        34
+      ],
+      "tests": [
+        {
+          "method": "A1",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A1转",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        }
+      ]
+    },
+    {
+      "id": "bcd4d55ce71470d023ca5323d0b25d6bc1a836608a267acec59424ae816af401",
+      "kind": "region_wide",
+      "source_i": 4,
+      "source_method": "A2转",
+      "source_box": [
+        35,
+        13,
+        15,
+        23
+      ],
+      "tests": [
+        {
+          "method": "A1",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A1转",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        }
+      ]
+    },
+    {
+      "id": "92d56a71bc3c47d66430b3ca994e530e348ec80f01e2d6bf624f8f39000cec14",
+      "kind": "region_wide",
+      "source_i": 0,
+      "source_method": "A1",
+      "source_box": [
+        0,
+        0,
+        25,
+        15
+      ],
+      "tests": [
+        {
+          "method": "A1转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2",
+          "status": "INFEASIBLE",
+          "seconds_limit": 3
+        },
+        {
+          "method": "A2转",
+          "status": "UNKNOWN",
+          "seconds_limit": 3
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+test_closed_envelope (test_cross.Cross.test_closed_envelope) ... ok
+test_compiled_guard_all_positions_and_methods (test_cross.Cross.test_compiled_guard_all_positions_and_methods) ... ok
+test_lazy_vs_full (test_cross.Cross.test_lazy_vs_full) ... ok
+test_macro_pack (test_cross.Cross.test_macro_pack) ... ok
+test_relaxed_faces_and_topology_certificate (test_cross.Cross.test_relaxed_faces_and_topology_certificate) ... ok
+test_schedule_order (test_cross.Cross.test_schedule_order) ... ok
+test_targets (test_cross.Cross.test_targets) ... ok
+test_free_unknown_receives_continuous_self_budget (test_lazy.Lazy.test_free_unknown_receives_continuous_self_budget) ... ok
+test_real_pool_build (test_lazy.Lazy.test_real_pool_build) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 3.326s
+
+OK
