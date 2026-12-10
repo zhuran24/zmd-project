@@ -1,0 +1,8 @@
+test_feasible_repair_and_each_fixed_knife (test_lazy.Lazy.test_feasible_repair_and_each_fixed_knife) ... ok
+test_free_unknown_receives_continuous_self_budget (test_lazy.Lazy.test_free_unknown_receives_continuous_self_budget) ... ok
+test_delivery_proves_every_impossible_tree (test_lazy.Lazy.test_delivery_proves_every_impossible_tree) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.198s
+
+OK

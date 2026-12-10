@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+export TMPDIR="$HOME/zmd-work/runs/分块迭代-惰割调权/临时" MEM=6G PYTHONDONTWRITEBYTECODE=1
+dir=$(cd "$(dirname "$0")" && pwd)
+if [[ ${1:-} == python && ${3:-} == */下层/src/solve.py && ${6:-} == --mode && ${7:-} == fixed ]]; then
+    shift 3
+    set -- python -B "$dir/fixed_driver.py" "$@"
+fi
+scope=$(cut -d: -f3 /proc/self/cgroup)
+if [[ $(cat "/sys/fs/cgroup$scope/memory.max") == 6442450944 ]]; then exec "$@"; fi
+exec "$dir/../../../../工具/限内存" "$@"

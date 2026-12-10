@@ -1,0 +1,3121 @@
+{
+  "44-2": {
+    "split_time": {
+      "36": {
+        "trials": 6,
+        "build_over": 0,
+        "max_build": 0.05276769888587296
+      },
+      "35": {
+        "trials": 16,
+        "build_over": 0,
+        "max_build": 0.05741962278261781
+      },
+      "34": {
+        "trials": 2,
+        "build_over": 0,
+        "max_build": 0.0587905109860003
+      },
+      "33": {
+        "trials": 12,
+        "build_over": 0,
+        "max_build": 0.05890798498876393
+      },
+      "32": {
+        "trials": 16,
+        "build_over": 0,
+        "max_build": 0.05595903308130801
+      },
+      "31": {
+        "trials": 16,
+        "build_over": 0,
+        "max_build": 0.05356074683368206
+      },
+      "30": {
+        "trials": 16,
+        "build_over": 0,
+        "max_build": 0.048006403958424926
+      },
+      "29": {
+        "trials": 16,
+        "build_over": 0,
+        "max_build": 0.05314698093570769
+      },
+      "28": {
+        "trials": 16,
+        "build_over": 0,
+        "max_build": 0.05580623517744243
+      },
+      "27": {
+        "trials": 16,
+        "build_over": 0,
+        "max_build": 0.053416891023516655
+      },
+      "26": {
+        "trials": 18,
+        "build_over": 0,
+        "max_build": 0.053393644047901034
+      }
+    },
+    "target": 112,
+    "first": [
+      {
+        "n": 22,
+        "body": 291,
+        "slack5": 321,
+        "pins": 3,
+        "deficit": 8
+      },
+      {
+        "n": 22,
+        "body": 291,
+        "slack5": 321,
+        "pins": 3,
+        "deficit": 8
+      }
+    ],
+    "joins": 6,
+    "accepted": 2,
+    "elapsed": {
+      "36": 306.2253338077571,
+      "35": 897.580702879699,
+      "34": 75.6201757369563,
+      "33": 895.0281742834486,
+      "32": 895.048631091835,
+      "31": 894.7040394914802,
+      "30": 895.1932308720425,
+      "29": 889.3814339779783,
+      "28": 886.8210199682508,
+      "27": 890.6581777120009,
+      "26": 899.1938440760132
+    },
+    "rounds": 83,
+    "proposals": 83,
+    "full": [
+      {
+        "turn": 1,
+        "width": 36,
+        "macro": 0,
+        "fast": {
+          "machines": 38,
+          "leaves": 9,
+          "total": 10,
+          "regions": 0,
+          "cross": 21
+        },
+        "deep": {
+          "machines": 44,
+          "leaves": 10,
+          "total": 10,
+          "regions": 1,
+          "cross": 17
+        }
+      },
+      {
+        "turn": 2,
+        "width": 36,
+        "macro": 1,
+        "fast": {
+          "machines": 25,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 44,
+          "leaves": 8,
+          "total": 8,
+          "regions": 2,
+          "cross": 15
+        }
+      },
+      {
+        "turn": 3,
+        "width": 36,
+        "macro": 1,
+        "fast": {
+          "machines": 16,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 24
+        },
+        "deep": {
+          "machines": 44,
+          "leaves": 10,
+          "total": 10,
+          "regions": 2,
+          "cross": 17
+        }
+      },
+      {
+        "turn": 4,
+        "width": 35,
+        "macro": 0,
+        "fast": {
+          "machines": 19,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 27
+        },
+        "deep": {
+          "machines": 40,
+          "leaves": 9,
+          "total": 10,
+          "regions": 1,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 5,
+        "width": 35,
+        "macro": 1,
+        "fast": {
+          "machines": 36,
+          "leaves": 8,
+          "total": 10,
+          "regions": 1,
+          "cross": 24
+        },
+        "deep": {
+          "machines": 44,
+          "leaves": 10,
+          "total": 10,
+          "regions": 1,
+          "cross": 24
+        }
+      },
+      {
+        "turn": 6,
+        "width": 35,
+        "macro": 1,
+        "fast": {
+          "machines": 24,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 32,
+          "leaves": 8,
+          "total": 10,
+          "regions": 1,
+          "cross": 25
+        }
+      },
+      {
+        "turn": 7,
+        "width": 35,
+        "macro": 2,
+        "fast": {
+          "machines": 19,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 23
+        },
+        "deep": {
+          "machines": 44,
+          "leaves": 10,
+          "total": 10,
+          "regions": 2,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 8,
+        "width": 35,
+        "macro": 2,
+        "fast": {
+          "machines": 22,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 18
+        },
+        "deep": {
+          "machines": 27,
+          "leaves": 7,
+          "total": 10,
+          "regions": 0,
+          "cross": 18
+        }
+      },
+      {
+        "turn": 9,
+        "width": 35,
+        "macro": 2,
+        "fast": {
+          "machines": 27,
+          "leaves": 6,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 27,
+          "leaves": 6,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 10,
+        "width": 35,
+        "macro": 2,
+        "fast": {
+          "machines": 14,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 21
+        },
+        "deep": {
+          "machines": 30,
+          "leaves": 7,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 11,
+        "width": 35,
+        "macro": 10,
+        "fast": {
+          "machines": 32,
+          "leaves": 8,
+          "total": 10,
+          "regions": 0,
+          "cross": 25
+        },
+        "deep": {
+          "machines": 32,
+          "leaves": 8,
+          "total": 10,
+          "regions": 0,
+          "cross": 25
+        }
+      },
+      {
+        "turn": 13,
+        "width": 34,
+        "macro": 0,
+        "fast": {
+          "machines": 24,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 21
+        },
+        "deep": {
+          "machines": 44,
+          "leaves": 10,
+          "total": 10,
+          "regions": 2,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 14,
+        "width": 33,
+        "macro": 0,
+        "fast": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 24
+        },
+        "deep": {
+          "machines": 32,
+          "leaves": 6,
+          "total": 9,
+          "regions": 0,
+          "cross": 24
+        }
+      },
+      {
+        "turn": 15,
+        "width": 33,
+        "macro": 1,
+        "fast": {
+          "machines": 13,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 24
+        },
+        "deep": {
+          "machines": 38,
+          "leaves": 7,
+          "total": 8,
+          "regions": 1,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 16,
+        "width": 33,
+        "macro": 1,
+        "fast": {
+          "machines": 27,
+          "leaves": 6,
+          "total": 10,
+          "regions": 1,
+          "cross": 25
+        },
+        "deep": {
+          "machines": 44,
+          "leaves": 10,
+          "total": 10,
+          "regions": 1,
+          "cross": 25
+        }
+      },
+      {
+        "turn": 17,
+        "width": 33,
+        "macro": 2,
+        "fast": {
+          "machines": 17,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 18
+        },
+        "deep": {
+          "machines": 44,
+          "leaves": 9,
+          "total": 9,
+          "regions": 2,
+          "cross": 18
+        }
+      },
+      {
+        "turn": 18,
+        "width": 33,
+        "macro": 2,
+        "fast": {
+          "machines": 21,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 18
+        },
+        "deep": {
+          "machines": 38,
+          "leaves": 9,
+          "total": 10,
+          "regions": 1,
+          "cross": 17
+        }
+      },
+      {
+        "turn": 19,
+        "width": 33,
+        "macro": 2,
+        "fast": {
+          "machines": 24,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 23
+        },
+        "deep": {
+          "machines": 39,
+          "leaves": 9,
+          "total": 10,
+          "regions": 1,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 21,
+        "width": 32,
+        "macro": 0,
+        "fast": {
+          "machines": 8,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 25
+        },
+        "deep": {
+          "machines": 19,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 22,
+        "width": 32,
+        "macro": 1,
+        "fast": {
+          "machines": 14,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 25
+        },
+        "deep": {
+          "machines": 19,
+          "leaves": 4,
+          "total": 9,
+          "regions": 0,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 23,
+        "width": 32,
+        "macro": 1,
+        "fast": {
+          "machines": 16,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 18
+        },
+        "deep": {
+          "machines": 16,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 18
+        }
+      },
+      {
+        "turn": 24,
+        "width": 32,
+        "macro": 2,
+        "fast": {
+          "machines": 10,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 36,
+          "leaves": 8,
+          "total": 10,
+          "regions": 1,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 25,
+        "width": 32,
+        "macro": 2,
+        "fast": {
+          "machines": 16,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 28,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 18
+        }
+      },
+      {
+        "turn": 26,
+        "width": 32,
+        "macro": 2,
+        "fast": {
+          "machines": 15,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 31
+        },
+        "deep": {
+          "machines": 19,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 23
+        }
+      },
+      {
+        "turn": 27,
+        "width": 32,
+        "macro": 2,
+        "fast": {
+          "machines": 22,
+          "leaves": 4,
+          "total": 9,
+          "regions": 0,
+          "cross": 16
+        },
+        "deep": {
+          "machines": 32,
+          "leaves": 7,
+          "total": 9,
+          "regions": 1,
+          "cross": 18
+        }
+      },
+      {
+        "turn": 28,
+        "width": 32,
+        "macro": 9,
+        "fast": {
+          "machines": 12,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 30
+        },
+        "deep": {
+          "machines": 14,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 35
+        }
+      },
+      {
+        "turn": 30,
+        "width": 31,
+        "macro": 0,
+        "fast": {
+          "machines": 25,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 21
+        },
+        "deep": {
+          "machines": 25,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 21
+        }
+      },
+      {
+        "turn": 31,
+        "width": 31,
+        "macro": 1,
+        "fast": {
+          "machines": 20,
+          "leaves": 4,
+          "total": 9,
+          "regions": 0,
+          "cross": 18
+        },
+        "deep": {
+          "machines": 44,
+          "leaves": 9,
+          "total": 9,
+          "regions": 2,
+          "cross": 16
+        }
+      },
+      {
+        "turn": 32,
+        "width": 31,
+        "macro": 1,
+        "fast": {
+          "machines": 16,
+          "leaves": 3,
+          "total": 9,
+          "regions": 0,
+          "cross": 21
+        },
+        "deep": {
+          "machines": 22,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 33,
+        "width": 31,
+        "macro": 2,
+        "fast": {
+          "machines": 14,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 23
+        },
+        "deep": {
+          "machines": 28,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 23
+        }
+      },
+      {
+        "turn": 34,
+        "width": 31,
+        "macro": 2,
+        "fast": {
+          "machines": 12,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 20,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 35,
+        "width": 31,
+        "macro": 9,
+        "fast": {
+          "machines": 18,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 24
+        },
+        "deep": {
+          "machines": 29,
+          "leaves": 7,
+          "total": 10,
+          "regions": 0,
+          "cross": 27
+        }
+      },
+      {
+        "turn": 36,
+        "width": 31,
+        "macro": 2,
+        "fast": {
+          "machines": 30,
+          "leaves": 6,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 30,
+          "leaves": 6,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 37,
+        "width": 31,
+        "macro": 2,
+        "fast": {
+          "machines": 24,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 29,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 23
+        }
+      },
+      {
+        "turn": 39,
+        "width": 30,
+        "macro": 0,
+        "fast": {
+          "machines": 27,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 17
+        },
+        "deep": {
+          "machines": 38,
+          "leaves": 9,
+          "total": 10,
+          "regions": 1,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 40,
+        "width": 30,
+        "macro": 1,
+        "fast": {
+          "machines": 13,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 32
+        },
+        "deep": {
+          "machines": 18,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 32
+        }
+      },
+      {
+        "turn": 41,
+        "width": 30,
+        "macro": 1,
+        "fast": {
+          "machines": 21,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 25
+        },
+        "deep": {
+          "machines": 22,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 25
+        }
+      },
+      {
+        "turn": 42,
+        "width": 30,
+        "macro": 2,
+        "fast": {
+          "machines": 19,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 16
+        },
+        "deep": {
+          "machines": 29,
+          "leaves": 7,
+          "total": 10,
+          "regions": 0,
+          "cross": 16
+        }
+      },
+      {
+        "turn": 43,
+        "width": 30,
+        "macro": 9,
+        "fast": {
+          "machines": 5,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 30
+        },
+        "deep": {
+          "machines": 18,
+          "leaves": 4,
+          "total": 9,
+          "regions": 0,
+          "cross": 28
+        }
+      },
+      {
+        "turn": 44,
+        "width": 30,
+        "macro": 2,
+        "fast": {
+          "machines": 18,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 23,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 45,
+        "width": 30,
+        "macro": 2,
+        "fast": {
+          "machines": 25,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 25,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 46,
+        "width": 30,
+        "macro": 2,
+        "fast": {
+          "machines": 20,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 18
+        },
+        "deep": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 18
+        }
+      },
+      {
+        "turn": 48,
+        "width": 29,
+        "macro": 0,
+        "fast": {
+          "machines": 18,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 22
+        },
+        "deep": {
+          "machines": 22,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 49,
+        "width": 29,
+        "macro": 1,
+        "fast": {
+          "machines": 16,
+          "leaves": 3,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 16,
+          "leaves": 3,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 50,
+        "width": 29,
+        "macro": 1,
+        "fast": {
+          "machines": 14,
+          "leaves": 3,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        },
+        "deep": {
+          "machines": 14,
+          "leaves": 3,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 51,
+        "width": 29,
+        "macro": 2,
+        "fast": {
+          "machines": 7,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 23
+        },
+        "deep": {
+          "machines": 19,
+          "leaves": 4,
+          "total": 9,
+          "regions": 0,
+          "cross": 16
+        }
+      },
+      {
+        "turn": 52,
+        "width": 29,
+        "macro": 9,
+        "fast": {
+          "machines": 5,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 33
+        },
+        "deep": {
+          "machines": 5,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 28
+        }
+      },
+      {
+        "turn": 53,
+        "width": 29,
+        "macro": 2,
+        "fast": {
+          "machines": 11,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 26
+        },
+        "deep": {
+          "machines": 28,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 54,
+        "width": 29,
+        "macro": 2,
+        "fast": {
+          "machines": 10,
+          "leaves": 2,
+          "total": 9,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 16,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 55,
+        "width": 29,
+        "macro": 2,
+        "fast": {
+          "machines": 12,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 16,
+          "leaves": 3,
+          "total": 9,
+          "regions": 0,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 57,
+        "width": 28,
+        "macro": 0,
+        "fast": {
+          "machines": 11,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 16,
+          "leaves": 3,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 58,
+        "width": 28,
+        "macro": 1,
+        "fast": {
+          "machines": 18,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 26,
+          "leaves": 5,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 59,
+        "width": 28,
+        "macro": 1,
+        "fast": {
+          "machines": 10,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 10,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 60,
+        "width": 28,
+        "macro": 2,
+        "fast": {
+          "machines": 12,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 26
+        },
+        "deep": {
+          "machines": 22,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 61,
+        "width": 28,
+        "macro": 2,
+        "fast": {
+          "machines": 12,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 25
+        },
+        "deep": {
+          "machines": 12,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 25
+        }
+      },
+      {
+        "turn": 62,
+        "width": 28,
+        "macro": 10,
+        "fast": {
+          "machines": 8,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 27
+        },
+        "deep": {
+          "machines": 12,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 27
+        }
+      },
+      {
+        "turn": 63,
+        "width": 28,
+        "macro": 2,
+        "fast": {
+          "machines": 11,
+          "leaves": 3,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 18,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 64,
+        "width": 28,
+        "macro": 2,
+        "fast": {
+          "machines": 16,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 16
+        },
+        "deep": {
+          "machines": 16,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 16
+        }
+      },
+      {
+        "turn": 66,
+        "width": 27,
+        "macro": 0,
+        "fast": {
+          "machines": 7,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 28
+        },
+        "deep": {
+          "machines": 7,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 28
+        }
+      },
+      {
+        "turn": 67,
+        "width": 27,
+        "macro": 1,
+        "fast": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 9,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 5,
+          "leaves": 2,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 68,
+        "width": 27,
+        "macro": 1,
+        "fast": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 9,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 12,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 69,
+        "width": 27,
+        "macro": 2,
+        "fast": {
+          "machines": 24,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 34,
+          "leaves": 7,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 70,
+        "width": 27,
+        "macro": 2,
+        "fast": {
+          "machines": 2,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 12,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 71,
+        "width": 27,
+        "macro": 2,
+        "fast": {
+          "machines": 16,
+          "leaves": 5,
+          "total": 10,
+          "regions": 0,
+          "cross": 17
+        },
+        "deep": {
+          "machines": 20,
+          "leaves": 6,
+          "total": 10,
+          "regions": 0,
+          "cross": 17
+        }
+      },
+      {
+        "turn": 72,
+        "width": 27,
+        "macro": 2,
+        "fast": {
+          "machines": 10,
+          "leaves": 2,
+          "total": 9,
+          "regions": 0,
+          "cross": 21
+        },
+        "deep": {
+          "machines": 18,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 21
+        }
+      },
+      {
+        "turn": 73,
+        "width": 27,
+        "macro": 9,
+        "fast": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 10,
+          "regions": 0,
+          "cross": 31
+        },
+        "deep": {
+          "machines": 3,
+          "leaves": 1,
+          "total": 10,
+          "regions": 0,
+          "cross": 31
+        }
+      },
+      {
+        "turn": 75,
+        "width": 26,
+        "macro": 0,
+        "fast": {
+          "machines": 8,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 22
+        },
+        "deep": {
+          "machines": 18,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 76,
+        "width": 26,
+        "macro": 1,
+        "fast": {
+          "machines": 12,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 23
+        },
+        "deep": {
+          "machines": 12,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 23
+        }
+      },
+      {
+        "turn": 77,
+        "width": 26,
+        "macro": 1,
+        "fast": {
+          "machines": 4,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        },
+        "deep": {
+          "machines": 4,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 19
+        }
+      },
+      {
+        "turn": 78,
+        "width": 26,
+        "macro": 2,
+        "fast": {
+          "machines": 11,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 17
+        },
+        "deep": {
+          "machines": 16,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 18
+        }
+      },
+      {
+        "turn": 79,
+        "width": 26,
+        "macro": 9,
+        "fast": {
+          "machines": 5,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 29
+        },
+        "deep": {
+          "machines": 6,
+          "leaves": 3,
+          "total": 10,
+          "regions": 0,
+          "cross": 31
+        }
+      },
+      {
+        "turn": 80,
+        "width": 26,
+        "macro": 2,
+        "fast": {
+          "machines": 6,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 21
+        },
+        "deep": {
+          "machines": 17,
+          "leaves": 4,
+          "total": 10,
+          "regions": 0,
+          "cross": 21
+        }
+      },
+      {
+        "turn": 81,
+        "width": 26,
+        "macro": 2,
+        "fast": {
+          "machines": 6,
+          "leaves": 1,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        },
+        "deep": {
+          "machines": 11,
+          "leaves": 2,
+          "total": 9,
+          "regions": 0,
+          "cross": 22
+        }
+      },
+      {
+        "turn": 82,
+        "width": 26,
+        "macro": 2,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        },
+        "deep": {
+          "machines": 8,
+          "leaves": 2,
+          "total": 10,
+          "regions": 0,
+          "cross": 20
+        }
+      },
+      {
+        "turn": 83,
+        "width": 26,
+        "macro": 9,
+        "fast": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 10,
+          "regions": 0,
+          "cross": 32
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 10,
+          "regions": 0,
+          "cross": 32
+        }
+      }
+    ],
+    "levels": {
+      "4": 287,
+      "2": 22
+    },
+    "counts": {
+      "pre_rejected": 19,
+      "deep_rounds": 641,
+      "screens": 660,
+      "live_hit_leaves": 6,
+      "ready": 32
+    },
+    "modes": {
+      "cache": {
+        "exact": 239,
+        "relative": 67
+      },
+      "摆块": {
+        "无正式正例": 974,
+        "验通": 516
+      },
+      "free": {
+        "UNKNOWN": 391,
+        "INFEASIBLE": 306,
+        "OPTIMAL": 168
+      },
+      "self": {
+        "INFEASIBLE": 168,
+        "OPTIMAL": 171,
+        "零步": 168,
+        "UNKNOWN": 248
+      },
+      "outside": {
+        "INFEASIBLE": 63,
+        "UNKNOWN": 45,
+        "OPTIMAL": 56
+      },
+      "L1": {
+        "OPTIMAL": 369
+      },
+      "L2": {
+        "OPTIMAL": 368,
+        "UNKNOWN": 1
+      },
+      "L4": {
+        "INFEASIBLE": 287,
+        "OPTIMAL": 36,
+        "UNKNOWN": 45
+      },
+      "fixed_poses": {
+        "INFEASIBLE": 135,
+        "OPTIMAL": 13,
+        "零步": 13,
+        "UNKNOWN": 11
+      },
+      "power_poses": {
+        "INFEASIBLE": 99,
+        "OPTIMAL": 69,
+        "零步": 68
+      },
+      "空叶": {
+        "验通": 5
+      }
+    },
+    "free_self": {
+      "queries": 491,
+      "long": 454,
+      "accepted": 81,
+      "full": 431
+    },
+    "tight_six": {
+      "27": {
+        "queries": 22,
+        "full": 19,
+        "OPTIMAL": 3,
+        "verified": 3,
+        "late": 0,
+        "UNKNOWN": 12,
+        "INFEASIBLE": 7
+      },
+      "29": {
+        "queries": 20,
+        "full": 17,
+        "UNKNOWN": 19,
+        "verified": 0,
+        "late": 0,
+        "INFEASIBLE": 1
+      },
+      "26": {
+        "queries": 13,
+        "full": 11,
+        "UNKNOWN": 6,
+        "verified": 1,
+        "late": 1,
+        "INFEASIBLE": 6,
+        "OPTIMAL": 1
+      },
+      "33": {
+        "queries": 17,
+        "full": 14,
+        "OPTIMAL": 3,
+        "verified": 3,
+        "late": 3,
+        "UNKNOWN": 13,
+        "INFEASIBLE": 1
+      },
+      "28": {
+        "queries": 18,
+        "full": 17,
+        "UNKNOWN": 14,
+        "verified": 2,
+        "late": 0,
+        "INFEASIBLE": 2,
+        "OPTIMAL": 2
+      },
+      "31": {
+        "queries": 26,
+        "full": 22,
+        "UNKNOWN": 21,
+        "verified": 4,
+        "late": 2,
+        "OPTIMAL": 4,
+        "INFEASIBLE": 1
+      },
+      "30": {
+        "queries": 25,
+        "full": 20,
+        "OPTIMAL": 5,
+        "verified": 5,
+        "late": 1,
+        "UNKNOWN": 18,
+        "INFEASIBLE": 2
+      },
+      "35": {
+        "queries": 26,
+        "full": 21,
+        "UNKNOWN": 23,
+        "verified": 2,
+        "late": 0,
+        "OPTIMAL": 3
+      },
+      "36": {
+        "queries": 4,
+        "full": 4,
+        "UNKNOWN": 3,
+        "verified": 1,
+        "late": 1,
+        "OPTIMAL": 1
+      },
+      "32": {
+        "queries": 32,
+        "full": 28,
+        "UNKNOWN": 27,
+        "verified": 4,
+        "late": 3,
+        "OPTIMAL": 4,
+        "INFEASIBLE": 1
+      }
+    },
+    "result": {
+      "turns": 83,
+      "successes": [
+        {
+          "turn": 3,
+          "width": 36,
+          "height": 36,
+          "area": 1296,
+          "path": "四档实测/44-2/轮0003/合拢/全厂"
+        },
+        {
+          "turn": 13,
+          "width": 34,
+          "height": 36,
+          "area": 1224,
+          "path": "四档实测/44-2/轮0013/合拢/全厂"
+        }
+      ],
+      "minimum": {
+        "turn": 13,
+        "width": 34,
+        "height": 36,
+        "area": 1224,
+        "path": "四档实测/44-2/轮0013/合拢/全厂"
+      }
+    },
+    "widths": {
+      "36": 3,
+      "35": 9,
+      "34": 1,
+      "33": 7,
+      "32": 9,
+      "31": 9,
+      "30": 9,
+      "29": 9,
+      "28": 9,
+      "27": 9,
+      "26": 9
+    },
+    "macros": 0
+  },
+  "219-8": {
+    "split_time": {
+      "70": {
+        "trials": 124,
+        "build_over": 0,
+        "max_build": 0.04323130799457431
+      }
+    },
+    "target": 32,
+    "first": [
+      {
+        "n": 20,
+        "body": 255,
+        "slack5": 81,
+        "pins": 20,
+        "deficit": 21
+      },
+      {
+        "n": 32,
+        "body": 457,
+        "slack5": 138,
+        "pins": 13,
+        "deficit": 22
+      },
+      {
+        "n": 31,
+        "body": 402,
+        "slack5": 138,
+        "pins": 19,
+        "deficit": 10
+      },
+      {
+        "n": 31,
+        "body": 450,
+        "slack5": 150,
+        "pins": 22,
+        "deficit": 16
+      },
+      {
+        "n": 25,
+        "body": 349,
+        "slack5": 107,
+        "pins": 11,
+        "deficit": 16
+      },
+      {
+        "n": 21,
+        "body": 442,
+        "slack5": 125,
+        "pins": 5,
+        "deficit": 22
+      },
+      {
+        "n": 27,
+        "body": 496,
+        "slack5": 152,
+        "pins": 13,
+        "deficit": 20
+      },
+      {
+        "n": 32,
+        "body": 474,
+        "slack5": 147,
+        "pins": 11,
+        "deficit": 16
+      }
+    ],
+    "joins": 0,
+    "accepted": 0,
+    "elapsed": {
+      "70": 1767.592154770624
+    },
+    "rounds": 16,
+    "proposals": 16,
+    "full": [
+      {
+        "turn": 1,
+        "width": 70,
+        "macro": 57,
+        "fast": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 48,
+          "regions": 0,
+          "cross": 220
+        },
+        "deep": {
+          "machines": 7,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 215
+        }
+      },
+      {
+        "turn": 2,
+        "width": 70,
+        "macro": 45,
+        "fast": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 48,
+          "regions": 0,
+          "cross": 146
+        },
+        "deep": {
+          "machines": 1,
+          "leaves": 2,
+          "total": 48,
+          "regions": 0,
+          "cross": 148
+        }
+      },
+      {
+        "turn": 3,
+        "width": 70,
+        "macro": 43,
+        "fast": {
+          "machines": 0,
+          "leaves": 2,
+          "total": 48,
+          "regions": 0,
+          "cross": 148
+        },
+        "deep": {
+          "machines": 2,
+          "leaves": 3,
+          "total": 49,
+          "regions": 0,
+          "cross": 153
+        }
+      },
+      {
+        "turn": 4,
+        "width": 70,
+        "macro": 47,
+        "fast": {
+          "machines": 4,
+          "leaves": 2,
+          "total": 48,
+          "regions": 0,
+          "cross": 168
+        },
+        "deep": {
+          "machines": 4,
+          "leaves": 2,
+          "total": 48,
+          "regions": 0,
+          "cross": 168
+        }
+      },
+      {
+        "turn": 5,
+        "width": 70,
+        "macro": 50,
+        "fast": {
+          "machines": 2,
+          "leaves": 2,
+          "total": 46,
+          "regions": 0,
+          "cross": 222
+        },
+        "deep": {
+          "machines": 2,
+          "leaves": 1,
+          "total": 46,
+          "regions": 0,
+          "cross": 202
+        }
+      },
+      {
+        "turn": 6,
+        "width": 70,
+        "macro": 41,
+        "fast": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 48,
+          "regions": 0,
+          "cross": 148
+        },
+        "deep": {
+          "machines": 5,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 152
+        }
+      },
+      {
+        "turn": 7,
+        "width": 70,
+        "macro": 52,
+        "fast": {
+          "machines": 6,
+          "leaves": 5,
+          "total": 47,
+          "regions": 0,
+          "cross": 130
+        },
+        "deep": {
+          "machines": 9,
+          "leaves": 6,
+          "total": 48,
+          "regions": 0,
+          "cross": 132
+        }
+      },
+      {
+        "turn": 8,
+        "width": 70,
+        "macro": 62,
+        "fast": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 48,
+          "regions": 0,
+          "cross": 157
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 48,
+          "regions": 0,
+          "cross": 154
+        }
+      },
+      {
+        "turn": 9,
+        "width": 70,
+        "macro": 53,
+        "fast": {
+          "machines": 5,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 158
+        },
+        "deep": {
+          "machines": 5,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 158
+        }
+      },
+      {
+        "turn": 10,
+        "width": 70,
+        "macro": 53,
+        "fast": {
+          "machines": 2,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 171
+        },
+        "deep": {
+          "machines": 4,
+          "leaves": 4,
+          "total": 48,
+          "regions": 0,
+          "cross": 174
+        }
+      },
+      {
+        "turn": 11,
+        "width": 70,
+        "macro": 46,
+        "fast": {
+          "machines": 10,
+          "leaves": 5,
+          "total": 47,
+          "regions": 0,
+          "cross": 170
+        },
+        "deep": {
+          "machines": 10,
+          "leaves": 5,
+          "total": 47,
+          "regions": 0,
+          "cross": 170
+        }
+      },
+      {
+        "turn": 13,
+        "width": 70,
+        "macro": 53,
+        "fast": {
+          "machines": 3,
+          "leaves": 1,
+          "total": 46,
+          "regions": 0,
+          "cross": 224
+        },
+        "deep": {
+          "machines": 3,
+          "leaves": 1,
+          "total": 46,
+          "regions": 0,
+          "cross": 197
+        }
+      },
+      {
+        "turn": 14,
+        "width": 70,
+        "macro": 42,
+        "fast": {
+          "machines": 2,
+          "leaves": 3,
+          "total": 46,
+          "regions": 0,
+          "cross": 148
+        },
+        "deep": {
+          "machines": 4,
+          "leaves": 4,
+          "total": 47,
+          "regions": 0,
+          "cross": 148
+        }
+      },
+      {
+        "turn": 15,
+        "width": 70,
+        "macro": 68,
+        "fast": {
+          "machines": 0,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 160
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 4,
+          "total": 49,
+          "regions": 0,
+          "cross": 163
+        }
+      }
+    ],
+    "levels": {
+      "2": 683,
+      "4": 123,
+      "1": 24
+    },
+    "counts": {
+      "pre_rejected": 270,
+      "deep_rounds": 107,
+      "screens": 377,
+      "live_hit_leaves": 16,
+      "ready": 0
+    },
+    "modes": {
+      "摆块": {
+        "无正式正例": 183,
+        "验通": 24
+      },
+      "free": {
+        "OPTIMAL": 24,
+        "INFEASIBLE": 124,
+        "UNKNOWN": 19
+      },
+      "power_poses": {
+        "OPTIMAL": 3,
+        "零步": 3,
+        "INFEASIBLE": 21
+      },
+      "L1": {
+        "OPTIMAL": 134
+      },
+      "L2": {
+        "OPTIMAL": 131,
+        "UNKNOWN": 1,
+        "SKIPPED": 2
+      },
+      "L4": {
+        "INFEASIBLE": 123,
+        "OPTIMAL": 4,
+        "UNKNOWN": 7
+      },
+      "self": {
+        "INFEASIBLE": 29,
+        "UNKNOWN": 7,
+        "OPTIMAL": 20,
+        "零步": 19
+      },
+      "outside": {
+        "OPTIMAL": 15,
+        "INFEASIBLE": 10,
+        "UNKNOWN": 3
+      },
+      "空叶": {
+        "验通": 7
+      },
+      "cache": {
+        "relative": 1,
+        "exact": 2
+      },
+      "fixed_poses": {
+        "INFEASIBLE": 3
+      }
+    },
+    "free_self": {
+      "queries": 40,
+      "long": 32,
+      "accepted": 6,
+      "full": 27
+    },
+    "tight_six": {
+      "70": {
+        "queries": 10,
+        "full": 7,
+        "UNKNOWN": 2,
+        "verified": 0,
+        "late": 0,
+        "INFEASIBLE": 8
+      }
+    },
+    "result": {
+      "turns": 16,
+      "successes": [],
+      "minimum": null
+    },
+    "widths": {
+      "70": 16
+    },
+    "macros": 0
+  },
+  "219-9": {
+    "split_time": {
+      "70": {
+        "trials": 141,
+        "build_over": 0,
+        "max_build": 0.0906582351308316
+      }
+    },
+    "target": 32,
+    "first": [
+      {
+        "n": 14,
+        "body": 171,
+        "slack5": 51,
+        "pins": 17,
+        "deficit": 21
+      },
+      {
+        "n": 29,
+        "body": 367,
+        "slack5": 116,
+        "pins": 16,
+        "deficit": 18
+      },
+      {
+        "n": 34,
+        "body": 443,
+        "slack5": 155,
+        "pins": 13,
+        "deficit": 0
+      },
+      {
+        "n": 29,
+        "body": 447,
+        "slack5": 153,
+        "pins": 23,
+        "deficit": 14
+      },
+      {
+        "n": 18,
+        "body": 369,
+        "slack5": 111,
+        "pins": 13,
+        "deficit": 21
+      },
+      {
+        "n": 32,
+        "body": 411,
+        "slack5": 141,
+        "pins": 8,
+        "deficit": 0
+      },
+      {
+        "n": 18,
+        "body": 383,
+        "slack5": 100,
+        "pins": 7,
+        "deficit": 30
+      },
+      {
+        "n": 19,
+        "body": 407,
+        "slack5": 118,
+        "pins": 17,
+        "deficit": 30
+      },
+      {
+        "n": 26,
+        "body": 327,
+        "slack5": 93,
+        "pins": 4,
+        "deficit": 16
+      }
+    ],
+    "joins": 0,
+    "accepted": 0,
+    "elapsed": {
+      "70": 1800.052249651635
+    },
+    "rounds": 16,
+    "proposals": 16,
+    "full": [
+      {
+        "turn": 1,
+        "width": 70,
+        "macro": 59,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 49,
+          "regions": 0,
+          "cross": 184
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 49,
+          "regions": 0,
+          "cross": 182
+        }
+      },
+      {
+        "turn": 2,
+        "width": 70,
+        "macro": 62,
+        "fast": {
+          "machines": 0,
+          "leaves": 3,
+          "total": 49,
+          "regions": 0,
+          "cross": 162
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 3,
+          "total": 49,
+          "regions": 0,
+          "cross": 162
+        }
+      },
+      {
+        "turn": 3,
+        "width": 70,
+        "macro": 71,
+        "fast": {
+          "machines": 0,
+          "leaves": 2,
+          "total": 47,
+          "regions": 0,
+          "cross": 149
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 2,
+          "total": 47,
+          "regions": 0,
+          "cross": 148
+        }
+      },
+      {
+        "turn": 4,
+        "width": 70,
+        "macro": 57,
+        "fast": {
+          "machines": 1,
+          "leaves": 1,
+          "total": 48,
+          "regions": 0,
+          "cross": 174
+        },
+        "deep": {
+          "machines": 1,
+          "leaves": 1,
+          "total": 49,
+          "regions": 0,
+          "cross": 171
+        }
+      },
+      {
+        "turn": 5,
+        "width": 70,
+        "macro": 59,
+        "fast": {
+          "machines": 1,
+          "leaves": 2,
+          "total": 51,
+          "regions": 0,
+          "cross": 168
+        },
+        "deep": {
+          "machines": 2,
+          "leaves": 2,
+          "total": 51,
+          "regions": 0,
+          "cross": 181
+        }
+      },
+      {
+        "turn": 6,
+        "width": 70,
+        "macro": 53,
+        "fast": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 47,
+          "regions": 0,
+          "cross": 152
+        },
+        "deep": {
+          "machines": 5,
+          "leaves": 1,
+          "total": 47,
+          "regions": 0,
+          "cross": 150
+        }
+      },
+      {
+        "turn": 7,
+        "width": 70,
+        "macro": 70,
+        "fast": {
+          "machines": 1,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 140
+        },
+        "deep": {
+          "machines": 3,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 145
+        }
+      },
+      {
+        "turn": 8,
+        "width": 70,
+        "macro": 65,
+        "fast": {
+          "machines": 6,
+          "leaves": 2,
+          "total": 48,
+          "regions": 0,
+          "cross": 134
+        },
+        "deep": {
+          "machines": 6,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 131
+        }
+      },
+      {
+        "turn": 9,
+        "width": 70,
+        "macro": 54,
+        "fast": {
+          "machines": 7,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 146
+        },
+        "deep": {
+          "machines": 7,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 146
+        }
+      },
+      {
+        "turn": 10,
+        "width": 70,
+        "macro": 47,
+        "fast": {
+          "machines": 5,
+          "leaves": 3,
+          "total": 49,
+          "regions": 0,
+          "cross": 143
+        },
+        "deep": {
+          "machines": 8,
+          "leaves": 3,
+          "total": 48,
+          "regions": 0,
+          "cross": 142
+        }
+      },
+      {
+        "turn": 11,
+        "width": 70,
+        "macro": 58,
+        "fast": {
+          "machines": 3,
+          "leaves": 4,
+          "total": 48,
+          "regions": 0,
+          "cross": 154
+        },
+        "deep": {
+          "machines": 3,
+          "leaves": 4,
+          "total": 48,
+          "regions": 0,
+          "cross": 153
+        }
+      },
+      {
+        "turn": 12,
+        "width": 70,
+        "macro": 55,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 50,
+          "regions": 0,
+          "cross": 165
+        },
+        "deep": {
+          "machines": 6,
+          "leaves": 2,
+          "total": 49,
+          "regions": 0,
+          "cross": 163
+        }
+      },
+      {
+        "turn": 13,
+        "width": 70,
+        "macro": 66,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 49,
+          "regions": 0,
+          "cross": 125
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 49,
+          "regions": 0,
+          "cross": 122
+        }
+      },
+      {
+        "turn": 14,
+        "width": 70,
+        "macro": 59,
+        "fast": {
+          "machines": 6,
+          "leaves": 3,
+          "total": 47,
+          "regions": 0,
+          "cross": 140
+        },
+        "deep": {
+          "machines": 7,
+          "leaves": 3,
+          "total": 47,
+          "regions": 0,
+          "cross": 140
+        }
+      },
+      {
+        "turn": 15,
+        "width": 70,
+        "macro": 69,
+        "fast": {
+          "machines": 1,
+          "leaves": 1,
+          "total": 50,
+          "regions": 0,
+          "cross": 171
+        },
+        "deep": {
+          "machines": 3,
+          "leaves": 1,
+          "total": 50,
+          "regions": 0,
+          "cross": 172
+        }
+      }
+    ],
+    "levels": {
+      "4": 156,
+      "2": 331,
+      "1": 37
+    },
+    "counts": {
+      "pre_rejected": 155,
+      "deep_rounds": 158,
+      "screens": 313,
+      "live_hit_leaves": 7,
+      "ready": 0
+    },
+    "modes": {
+      "cache": {
+        "exact": 18,
+        "relative": 1
+      },
+      "摆块": {
+        "无正式正例": 231,
+        "验通": 26
+      },
+      "self": {
+        "INFEASIBLE": 68,
+        "OPTIMAL": 21,
+        "零步": 21,
+        "UNKNOWN": 14
+      },
+      "outside": {
+        "INFEASIBLE": 52,
+        "OPTIMAL": 11,
+        "UNKNOWN": 4
+      },
+      "L1": {
+        "OPTIMAL": 177
+      },
+      "L2": {
+        "OPTIMAL": 140,
+        "SKIPPED": 37
+      },
+      "L4": {
+        "INFEASIBLE": 156,
+        "OPTIMAL": 12,
+        "UNKNOWN": 9
+      },
+      "fixed_poses": {
+        "INFEASIBLE": 9,
+        "OPTIMAL": 1,
+        "零步": 1
+      },
+      "空叶": {
+        "验通": 2
+      },
+      "free": {
+        "INFEASIBLE": 125,
+        "UNKNOWN": 32,
+        "OPTIMAL": 13
+      },
+      "power_poses": {
+        "INFEASIBLE": 11,
+        "OPTIMAL": 2,
+        "零步": 2
+      }
+    },
+    "free_self": {
+      "queries": 43,
+      "long": 33,
+      "accepted": 0,
+      "full": 31
+    },
+    "tight_six": {
+      "70": {
+        "queries": 16,
+        "full": 8,
+        "UNKNOWN": 11,
+        "verified": 0,
+        "late": 0,
+        "INFEASIBLE": 5
+      }
+    },
+    "result": {
+      "turns": 16,
+      "successes": [],
+      "minimum": null
+    },
+    "widths": {
+      "70": 16
+    },
+    "macros": 0
+  },
+  "219-12": {
+    "split_time": {
+      "70": {
+        "trials": 207,
+        "build_over": 0,
+        "max_build": 0.07125587691552937
+      }
+    },
+    "target": 32,
+    "first": [
+      {
+        "n": 18,
+        "body": 255,
+        "slack5": 90,
+        "pins": 7,
+        "deficit": 0
+      },
+      {
+        "n": 22,
+        "body": 308,
+        "slack5": 106,
+        "pins": 11,
+        "deficit": 4
+      },
+      {
+        "n": 24,
+        "body": 309,
+        "slack5": 105,
+        "pins": 10,
+        "deficit": 4
+      },
+      {
+        "n": 24,
+        "body": 306,
+        "slack5": 85,
+        "pins": 10,
+        "deficit": 23
+      },
+      {
+        "n": 18,
+        "body": 303,
+        "slack5": 81,
+        "pins": 9,
+        "deficit": 25
+      },
+      {
+        "n": 15,
+        "body": 324,
+        "slack5": 84,
+        "pins": 6,
+        "deficit": 26
+      },
+      {
+        "n": 20,
+        "body": 353,
+        "slack5": 127,
+        "pins": 16,
+        "deficit": 2
+      },
+      {
+        "n": 24,
+        "body": 276,
+        "slack5": 84,
+        "pins": 15,
+        "deficit": 20
+      },
+      {
+        "n": 6,
+        "body": 84,
+        "slack5": 33,
+        "pins": 15,
+        "deficit": 9
+      },
+      {
+        "n": 16,
+        "body": 300,
+        "slack5": 99,
+        "pins": 24,
+        "deficit": 21
+      },
+      {
+        "n": 14,
+        "body": 285,
+        "slack5": 93,
+        "pins": 12,
+        "deficit": 11
+      },
+      {
+        "n": 18,
+        "body": 222,
+        "slack5": 51,
+        "pins": 5,
+        "deficit": 26
+      }
+    ],
+    "joins": 0,
+    "accepted": 0,
+    "elapsed": {
+      "70": 1787.3761011261959
+    },
+    "rounds": 18,
+    "proposals": 18,
+    "full": [
+      {
+        "turn": 1,
+        "width": 70,
+        "macro": 70,
+        "fast": {
+          "machines": 1,
+          "leaves": 6,
+          "total": 48,
+          "regions": 0,
+          "cross": 110
+        },
+        "deep": {
+          "machines": 3,
+          "leaves": 6,
+          "total": 48,
+          "regions": 0,
+          "cross": 112
+        }
+      },
+      {
+        "turn": 2,
+        "width": 70,
+        "macro": 74,
+        "fast": {
+          "machines": 3,
+          "leaves": 2,
+          "total": 51,
+          "regions": 0,
+          "cross": 119
+        },
+        "deep": {
+          "machines": 9,
+          "leaves": 3,
+          "total": 51,
+          "regions": 0,
+          "cross": 115
+        }
+      },
+      {
+        "turn": 3,
+        "width": 70,
+        "macro": 72,
+        "fast": {
+          "machines": 0,
+          "leaves": 3,
+          "total": 53,
+          "regions": 0,
+          "cross": 124
+        },
+        "deep": {
+          "machines": 1,
+          "leaves": 4,
+          "total": 54,
+          "regions": 0,
+          "cross": 122
+        }
+      },
+      {
+        "turn": 4,
+        "width": 70,
+        "macro": 60,
+        "fast": {
+          "machines": 1,
+          "leaves": 5,
+          "total": 53,
+          "regions": 0,
+          "cross": 124
+        },
+        "deep": {
+          "machines": 2,
+          "leaves": 5,
+          "total": 53,
+          "regions": 0,
+          "cross": 123
+        }
+      },
+      {
+        "turn": 5,
+        "width": 70,
+        "macro": 69,
+        "fast": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 49,
+          "regions": 0,
+          "cross": 110
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 2,
+          "total": 50,
+          "regions": 0,
+          "cross": 110
+        }
+      },
+      {
+        "turn": 6,
+        "width": 70,
+        "macro": 73,
+        "fast": {
+          "machines": 0,
+          "leaves": 5,
+          "total": 52,
+          "regions": 0,
+          "cross": 116
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 5,
+          "total": 52,
+          "regions": 0,
+          "cross": 116
+        }
+      },
+      {
+        "turn": 7,
+        "width": 70,
+        "macro": 72,
+        "fast": {
+          "machines": 0,
+          "leaves": 3,
+          "total": 53,
+          "regions": 0,
+          "cross": 125
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 3,
+          "total": 53,
+          "regions": 0,
+          "cross": 125
+        }
+      },
+      {
+        "turn": 8,
+        "width": 70,
+        "macro": 73,
+        "fast": {
+          "machines": 4,
+          "leaves": 4,
+          "total": 50,
+          "regions": 0,
+          "cross": 96
+        },
+        "deep": {
+          "machines": 4,
+          "leaves": 4,
+          "total": 50,
+          "regions": 0,
+          "cross": 96
+        }
+      },
+      {
+        "turn": 9,
+        "width": 70,
+        "macro": 62,
+        "fast": {
+          "machines": 2,
+          "leaves": 4,
+          "total": 51,
+          "regions": 0,
+          "cross": 100
+        },
+        "deep": {
+          "machines": 2,
+          "leaves": 4,
+          "total": 51,
+          "regions": 0,
+          "cross": 99
+        }
+      },
+      {
+        "turn": 10,
+        "width": 70,
+        "macro": 69,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 49,
+          "regions": 0,
+          "cross": 113
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 50,
+          "regions": 0,
+          "cross": 114
+        }
+      },
+      {
+        "turn": 11,
+        "width": 70,
+        "macro": 74,
+        "fast": {
+          "machines": 1,
+          "leaves": 2,
+          "total": 49,
+          "regions": 0,
+          "cross": 148
+        },
+        "deep": {
+          "machines": 1,
+          "leaves": 3,
+          "total": 50,
+          "regions": 0,
+          "cross": 151
+        }
+      },
+      {
+        "turn": 12,
+        "width": 70,
+        "macro": 67,
+        "fast": {
+          "machines": 6,
+          "leaves": 3,
+          "total": 50,
+          "regions": 0,
+          "cross": 112
+        },
+        "deep": {
+          "machines": 12,
+          "leaves": 4,
+          "total": 50,
+          "regions": 0,
+          "cross": 115
+        }
+      },
+      {
+        "turn": 13,
+        "width": 70,
+        "macro": 92,
+        "fast": {
+          "machines": 2,
+          "leaves": 2,
+          "total": 54,
+          "regions": 0,
+          "cross": 124
+        },
+        "deep": {
+          "machines": 2,
+          "leaves": 2,
+          "total": 54,
+          "regions": 0,
+          "cross": 121
+        }
+      },
+      {
+        "turn": 14,
+        "width": 70,
+        "macro": 72,
+        "fast": {
+          "machines": 2,
+          "leaves": 2,
+          "total": 50,
+          "regions": 0,
+          "cross": 113
+        },
+        "deep": {
+          "machines": 2,
+          "leaves": 3,
+          "total": 51,
+          "regions": 0,
+          "cross": 114
+        }
+      },
+      {
+        "turn": 15,
+        "width": 70,
+        "macro": 67,
+        "fast": {
+          "machines": 0,
+          "leaves": 0,
+          "total": 53,
+          "regions": 0,
+          "cross": 141
+        },
+        "deep": {
+          "machines": 0,
+          "leaves": 1,
+          "total": 54,
+          "regions": 0,
+          "cross": 139
+        }
+      },
+      {
+        "turn": 16,
+        "width": 70,
+        "macro": 69,
+        "fast": {
+          "machines": 4,
+          "leaves": 4,
+          "total": 50,
+          "regions": 0,
+          "cross": 109
+        },
+        "deep": {
+          "machines": 4,
+          "leaves": 4,
+          "total": 50,
+          "regions": 0,
+          "cross": 109
+        }
+      },
+      {
+        "turn": 17,
+        "width": 70,
+        "macro": 75,
+        "fast": {
+          "machines": 1,
+          "leaves": 2,
+          "total": 55,
+          "regions": 0,
+          "cross": 127
+        },
+        "deep": {
+          "machines": 2,
+          "leaves": 3,
+          "total": 56,
+          "regions": 0,
+          "cross": 127
+        }
+      }
+    ],
+    "levels": {
+      "2": 181,
+      "4": 156,
+      "1": 18
+    },
+    "counts": {
+      "pre_rejected": 57,
+      "deep_rounds": 167,
+      "screens": 224,
+      "live_hit_leaves": 0,
+      "ready": 0
+    },
+    "modes": {
+      "摆块": {
+        "无正式正例": 219,
+        "验通": 46
+      },
+      "free": {
+        "INFEASIBLE": 148,
+        "OPTIMAL": 11,
+        "UNKNOWN": 32
+      },
+      "L1": {
+        "OPTIMAL": 169
+      },
+      "L2": {
+        "OPTIMAL": 143,
+        "SKIPPED": 26
+      },
+      "L4": {
+        "INFEASIBLE": 156,
+        "OPTIMAL": 5,
+        "UNKNOWN": 8
+      },
+      "self": {
+        "OPTIMAL": 20,
+        "零步": 19,
+        "INFEASIBLE": 31,
+        "UNKNOWN": 17
+      },
+      "power_poses": {
+        "INFEASIBLE": 8,
+        "OPTIMAL": 3,
+        "零步": 3
+      },
+      "outside": {
+        "OPTIMAL": 6,
+        "INFEASIBLE": 21,
+        "UNKNOWN": 3
+      },
+      "cache": {
+        "exact": 18
+      },
+      "空叶": {
+        "验通": 4
+      },
+      "fixed_poses": {
+        "INFEASIBLE": 4
+      }
+    },
+    "free_self": {
+      "queries": 40,
+      "long": 27,
+      "accepted": 2,
+      "full": 25
+    },
+    "tight_six": {
+      "70": {
+        "queries": 18,
+        "full": 12,
+        "UNKNOWN": 7,
+        "verified": 1,
+        "late": 1,
+        "INFEASIBLE": 10,
+        "OPTIMAL": 1
+      }
+    },
+    "result": {
+      "turns": 18,
+      "successes": [],
+      "minimum": null
+    },
+    "widths": {
+      "70": 18
+    },
+    "macros": 0
+  }
+}

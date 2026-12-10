@@ -1,0 +1,993 @@
+[
+  {
+    "id": "0780d962db9d762ca6acede20ab4cb4ec313342fdb7c6620d8e5d154a19f5855",
+    "level": 2,
+    "source": "本批抽样",
+    "guard": {
+      "level": 2,
+      "w": 6,
+      "h": 9,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "roles": [
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "double": false,
+      "loads": [
+        0,
+        1,
+        4,
+        0,
+        0,
+        0,
+        0,
+        3
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.003787250956520438
+      }
+    ]
+  },
+  {
+    "id": "c1a00baf0f498d6baed89540ede44b995331c0ec103c4580bb46e810bc64c973",
+    "level": 4,
+    "source": "本批抽样",
+    "guard": {
+      "level": 4,
+      "w": 24,
+      "h": 5,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "specs": {
+        "研致密蓝铁": 1,
+        "钢瓶满载": 1,
+        "砂叶整圈种植": 2
+      },
+      "face": [
+        [
+          "上",
+          "出",
+          "砂叶",
+          20,
+          3
+        ],
+        [
+          "上",
+          "出",
+          "精选荞愈胶囊",
+          3,
+          1
+        ],
+        [
+          "上",
+          "出",
+          "精选荞愈胶囊",
+          4,
+          1
+        ],
+        [
+          "上",
+          "进",
+          "砂叶粉末",
+          20,
+          1
+        ],
+        [
+          "上",
+          "进",
+          "蓝铁粉末",
+          20,
+          1
+        ],
+        [
+          "上",
+          "进",
+          "钢质瓶",
+          10,
+          1
+        ],
+        [
+          "下",
+          "出",
+          "致密蓝铁粉末",
+          20,
+          1
+        ],
+        [
+          "下",
+          "出",
+          "钢质瓶",
+          10,
+          1
+        ],
+        [
+          "下",
+          "进",
+          "砂叶",
+          20,
+          1
+        ],
+        [
+          "下",
+          "进",
+          "砂叶种子",
+          20,
+          1
+        ],
+        [
+          "下",
+          "进",
+          "精选荞愈胶囊",
+          3,
+          1
+        ],
+        [
+          "下",
+          "进",
+          "精选荞愈胶囊",
+          4,
+          1
+        ],
+        [
+          "下",
+          "进",
+          "钢块",
+          20,
+          1
+        ],
+        [
+          "右",
+          "进",
+          "蓝铁粉末",
+          20,
+          1
+        ],
+        [
+          "右",
+          "进",
+          "钢块",
+          20,
+          1
+        ],
+        [
+          "左",
+          "出",
+          "钢质瓶",
+          20,
+          1
+        ],
+        [
+          "左",
+          "进",
+          "砂叶种子",
+          20,
+          1
+        ]
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.50834456901066
+      }
+    ]
+  },
+  {
+    "id": "dccdc9064e75ab3e1bc90a43d1b7fa6627327c71a6868ce712d6da72750b7b38",
+    "level": 2,
+    "source": "本批抽样",
+    "guard": {
+      "level": 2,
+      "w": 11,
+      "h": 10,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "roles": [
+        0,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0,
+        1,
+        0,
+        0
+      ],
+      "double": false,
+      "loads": [
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.034347638953477144
+      }
+    ]
+  },
+  {
+    "id": "05790097b6c12a291d4631c55eb32bdc1b04aa76e615276c23478d9ab947cd32",
+    "level": 2,
+    "source": "本批抽样",
+    "guard": {
+      "level": 2,
+      "w": 25,
+      "h": 3,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "roles": [
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "double": false,
+      "loads": [
+        9,
+        3,
+        3,
+        0,
+        1,
+        9,
+        0,
+        1
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.002030676929280162
+      }
+    ]
+  },
+  {
+    "id": "375d362fad324295995d6da8c67bd4dac498e8a80e074849b1b2d70a6eee9eae",
+    "level": 4,
+    "source": "本批抽样",
+    "guard": {
+      "level": 4,
+      "w": 5,
+      "h": 12,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "specs": {
+        "炼钢块": 1,
+        "钢瓶满载": 1,
+        "砂叶整圈种植": 1
+      },
+      "face": [
+        [
+          "右",
+          "出",
+          "砂叶",
+          20,
+          1
+        ],
+        [
+          "右",
+          "进",
+          "致密蓝铁粉末",
+          20,
+          1
+        ],
+        [
+          "右",
+          "进",
+          "钢块",
+          20,
+          1
+        ],
+        [
+          "左",
+          "出",
+          "钢质瓶",
+          20,
+          1
+        ],
+        [
+          "左",
+          "进",
+          "砂叶种子",
+          20,
+          1
+        ]
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.2764200179371983
+      }
+    ]
+  },
+  {
+    "id": "4596be795770fdd5643daab08daa2987dd5447764ca36dd5ce0c0ec431be5aa5",
+    "level": 2,
+    "source": "本批抽样",
+    "guard": {
+      "level": 2,
+      "w": 12,
+      "h": 6,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "roles": [
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "double": false,
+      "loads": [
+        11,
+        1,
+        2,
+        4,
+        1,
+        9,
+        0,
+        0
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.0024470000062137842
+      }
+    ]
+  },
+  {
+    "id": "7df0be05297824fc02e53f382a8d5d4654b6c21a553d31649e12b41bf97425be",
+    "level": 2,
+    "source": "本批抽样",
+    "guard": {
+      "level": 2,
+      "w": 9,
+      "h": 7,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "roles": [
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "double": false,
+      "loads": [
+        2,
+        4,
+        2,
+        0,
+        2,
+        1,
+        0,
+        1
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.004794368054717779
+      }
+    ]
+  },
+  {
+    "id": "cb7c695cb592102b3b0a91031d13e1058b11d87fe06633450ef5b0f046e5f615",
+    "level": 4,
+    "source": "本批抽样",
+    "guard": {
+      "level": 4,
+      "w": 5,
+      "h": 13,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "specs": {
+        "研致密蓝铁": 1,
+        "胶囊满载灌装": 1
+      },
+      "face": [
+        [
+          "上",
+          "出",
+          "精选荞愈胶囊",
+          4,
+          1
+        ],
+        [
+          "上",
+          "出",
+          "致密蓝铁粉末",
+          20,
+          1
+        ],
+        [
+          "上",
+          "进",
+          "钢质瓶",
+          20,
+          2
+        ],
+        [
+          "右",
+          "进",
+          "细磨荞花粉末",
+          20,
+          1
+        ],
+        [
+          "右",
+          "进",
+          "蓝铁粉末",
+          20,
+          2
+        ],
+        [
+          "左",
+          "进",
+          "砂叶粉末",
+          20,
+          1
+        ],
+        [
+          "左",
+          "进",
+          "细磨荞花粉末",
+          20,
+          1
+        ]
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.006729391869157553
+      }
+    ]
+  },
+  {
+    "id": "b79272bfaaf19233c6537ffb609a66f22fbfcfb963559ece9a4970ff8abc44ef",
+    "level": 2,
+    "source": "本批抽样",
+    "guard": {
+      "level": 2,
+      "w": 9,
+      "h": 7,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "roles": [
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "double": false,
+      "loads": [
+        3,
+        4,
+        0,
+        0,
+        2,
+        1,
+        0,
+        0
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.02283555897884071
+      }
+    ]
+  },
+  {
+    "id": "4fdd264f824efaf403d7f5e5c5ed91255267bca404a369459acaaa2adf59e120",
+    "level": 2,
+    "source": "本批抽样",
+    "guard": {
+      "level": 2,
+      "w": 20,
+      "h": 5,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "roles": [
+        3,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0
+      ],
+      "double": false,
+      "loads": [
+        0,
+        0,
+        4,
+        1,
+        0,
+        1,
+        0,
+        1
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.0022576760966330767
+      }
+    ]
+  },
+  {
+    "id": "73ace881984f078884709ccc57a3bd45c66632b2c55bda18eddbd5d6508c51b4",
+    "level": 4,
+    "source": "本批抽样",
+    "guard": {
+      "level": 4,
+      "w": 6,
+      "h": 13,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "specs": {
+        "荞花半圈种植": 1,
+        "荞花半载采种": 1,
+        "荞花半载粉碎": 1
+      },
+      "face": [
+        [
+          "下",
+          "出",
+          "荞花粉末",
+          20,
+          1
+        ],
+        [
+          "下",
+          "进",
+          "砂叶粉末",
+          20,
+          1
+        ],
+        [
+          "右",
+          "出",
+          "砂叶粉末",
+          20,
+          1
+        ]
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.2510450289119035
+      }
+    ]
+  },
+  {
+    "id": "8a62f0332d68a20b7f3b65e008c8fdafcc0514f07084abfb4acefc26e547a785",
+    "level": 4,
+    "source": "本批抽样",
+    "guard": {
+      "level": 4,
+      "w": 3,
+      "h": 7,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "specs": {
+        "碎蓝铁块": 1
+      },
+      "face": [
+        [
+          "上",
+          "进",
+          "钢块",
+          20,
+          1
+        ],
+        [
+          "下",
+          "出",
+          "钢块",
+          20,
+          1
+        ],
+        [
+          "右",
+          "出",
+          "蓝铁粉末",
+          20,
+          1
+        ],
+        [
+          "右",
+          "进",
+          "蓝铁块",
+          20,
+          1
+        ]
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.02646486205048859
+      }
+    ]
+  },
+  {
+    "id": "f859b749313f7444f737636b51affe435f0ad83f956bd43e0d5b3a86b0a2e48d",
+    "level": 2,
+    "source": "本批抽样",
+    "guard": {
+      "level": 2,
+      "w": 20,
+      "h": 9,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "roles": [
+        1,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0,
+        2,
+        0,
+        0
+      ],
+      "double": false,
+      "loads": [
+        3,
+        4,
+        1,
+        1,
+        5,
+        0,
+        0,
+        1
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.03303869813680649
+      }
+    ]
+  },
+  {
+    "id": "62d1b8f0cf5bc293d54112788c8e773219022101f9a3f94f72c9559b54f0aace",
+    "level": 2,
+    "source": "本批抽样",
+    "guard": {
+      "level": 2,
+      "w": 3,
+      "h": 20,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "roles": [
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "double": false,
+      "loads": [
+        0,
+        0,
+        8,
+        1,
+        2,
+        1,
+        0,
+        8
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.0016355309635400772
+      }
+    ]
+  },
+  {
+    "id": "b63028ee1b1ebf77c4835156e0af5b0b0686688c57c1d156016e95d2b556d229",
+    "level": 4,
+    "source": "本批抽样",
+    "guard": {
+      "level": 4,
+      "w": 6,
+      "h": 10,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "specs": {
+        "砂叶整圈种植": 1,
+        "砂叶满载采种": 1
+      },
+      "face": [
+        [
+          "上",
+          "出",
+          "荞花粉末",
+          20,
+          1
+        ],
+        [
+          "下",
+          "进",
+          "荞花粉末",
+          20,
+          1
+        ],
+        [
+          "右",
+          "出",
+          "砂叶种子",
+          20,
+          1
+        ]
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.02742605097591877
+      }
+    ]
+  },
+  {
+    "id": "20d068a270bf2a4e4fe864dd8079f7cd5a9316f165b49da2e04a819333731631",
+    "level": 2,
+    "source": "本批抽样",
+    "guard": {
+      "level": 2,
+      "w": 12,
+      "h": 7,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "roles": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0
+      ],
+      "double": false,
+      "loads": [
+        6,
+        0,
+        3,
+        2,
+        0,
+        3,
+        0,
+        0
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.013290700037032366
+      }
+    ]
+  },
+  {
+    "id": "1347ab16a16d52ca79699b20ce06d725975700b454b9fdfa7c0355d0b60072f0",
+    "level": 4,
+    "source": "本批抽样",
+    "guard": {
+      "level": 4,
+      "w": 11,
+      "h": 6,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "specs": {
+        "碎蓝铁块": 1,
+        "砂叶整圈种植": 1,
+        "砂叶满载粉碎": 1
+      },
+      "face": [
+        [
+          "上",
+          "出",
+          "砂叶粉末",
+          20,
+          1
+        ],
+        [
+          "下",
+          "出",
+          "砂叶粉末",
+          20,
+          1
+        ],
+        [
+          "下",
+          "进",
+          "砂叶种子",
+          20,
+          1
+        ],
+        [
+          "右",
+          "出",
+          "砂叶粉末",
+          20,
+          1
+        ],
+        [
+          "右",
+          "出",
+          "蓝铁粉末",
+          20,
+          1
+        ],
+        [
+          "右",
+          "进",
+          "蓝铁块",
+          20,
+          1
+        ]
+      ]
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 0.3169226269237697
+      }
+    ]
+  },
+  {
+    "id": "014de45018c35ddc0a05fda11918f44fa27bdcab35cef2354293377664bb2682",
+    "level": 3,
+    "source": "额外历史",
+    "guard": {
+      "level": 3,
+      "w": 6,
+      "h": 23,
+      "fixture": {
+        "walls": [],
+        "core": null,
+        "reserve": null
+      },
+      "specs": {
+        "碎蓝铁块": 2,
+        "砂叶整圈种植": 2,
+        "砂叶满载采种": 2
+      }
+    },
+    "tests": [
+      {
+        "limit": 5,
+        "status": "INFEASIBLE",
+        "seconds": 1.1457972510252148
+      }
+    ]
+  }
+]

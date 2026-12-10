@@ -1,0 +1,211 @@
+{
+  "44-2": {
+    "最小整图": {
+      "path": "四档实测/44-2/轮0013/合拢/全厂/封口.json",
+      "machines": 44,
+      "donated": 0,
+      "poles": 14,
+      "signature": "22d301b455c2b6e2a7fa713a92a156cbc27a9d7e89f54564b7af2b3e7015eea6",
+      "bare": true,
+      "raw_zero": false,
+      "kind": "整图",
+      "core": false,
+      "reserve": false,
+      "folder": "真图/44-2/最小整图"
+    },
+    "完整大区": {
+      "path": "四档实测/44-2/轮0001/区0/内00/对口/大区/封口.json",
+      "machines": 22,
+      "donated": 0,
+      "poles": 7,
+      "signature": "01c19c3865c21d4ad28fcbe9d3c1eb7d3be0b6181b294d5881fd10afc70853eb",
+      "bare": true,
+      "raw_zero": false,
+      "kind": "大区",
+      "core": false,
+      "reserve": false,
+      "folder": "真图/44-2/完整大区"
+    },
+    "制造叶": {
+      "path": "四档实测/44-2/轮0001/区0/内00/叶0/sealed.json",
+      "machines": 6,
+      "donated": 0,
+      "poles": 2,
+      "signature": "82938b4e3e1b5cb526d3fc49bd521448d482608fe1259a9d2ed8e07dfd580d19",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": false,
+      "folder": "真图/44-2/制造叶"
+    },
+    "定机重连": {
+      "path": "四档实测/44-2/轮0005/区0/内05/叶0/sealed.json",
+      "machines": 6,
+      "donated": 1,
+      "poles": 1,
+      "signature": "91631d23abeb561b275e47bd53d6e8b44f4fa9e85e4d1d5105220092906f8ddb",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": false,
+      "folder": "真图/44-2/定机重连"
+    }
+  },
+  "219-8": {
+    "制造叶": {
+      "path": "四档实测/219-8/轮0007/区1/快扫/叶2/sealed.json",
+      "machines": 6,
+      "donated": 0,
+      "poles": 2,
+      "signature": "a0e873b7eb4d8386e9f504747c508251937e520b1dd4a9347602d9b31cd90e15",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": false,
+      "folder": "真图/219-8/制造叶"
+    },
+    "空地叶": {
+      "path": "四档实测/219-8/轮0007/区5/快扫/叶0/sealed.json",
+      "machines": 0,
+      "donated": 0,
+      "poles": 0,
+      "signature": "7693ff161bf2766fdb6d0725ee6aec70bec9c951bc45eaae58376bb37ffb6ce1",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": true,
+      "folder": "真图/219-8/空地叶"
+    },
+    "定机重连": {
+      "path": "四档实测/219-8/轮0009/区5/内14/叶4/sealed.json",
+      "machines": 2,
+      "donated": 0,
+      "poles": 1,
+      "signature": "9d2c923b53b1c27138250c97e2c9a19fe75a4acfdc44e2ef0ac00b109defba68",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": false,
+      "folder": "真图/219-8/定机重连"
+    }
+  },
+  "219-9": {
+    "制造叶": {
+      "path": "四档实测/219-9/轮0008/区1/快扫/叶2/sealed.json",
+      "machines": 6,
+      "donated": 0,
+      "poles": 2,
+      "signature": "7db18baa4c82b7364f18f6c032729cd6dde2cd312716c1ac7d2fc9a66287f9a8",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": false,
+      "folder": "真图/219-9/制造叶"
+    },
+    "空地叶": {
+      "path": "四档实测/219-9/轮0002/区0/快扫/叶1/sealed.json",
+      "machines": 0,
+      "donated": 0,
+      "poles": 0,
+      "signature": "b6c63a5609f5e370f654cbae8aec947bea93d97e8f27ea8e65f792eae1379ce8",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": true,
+      "folder": "真图/219-9/空地叶"
+    },
+    "定机重连": {
+      "path": "四档实测/219-9/轮0015/区3/内23/叶5/sealed.json",
+      "machines": 3,
+      "donated": 0,
+      "poles": 1,
+      "signature": "c5bf0fbc36a70aee897c7f18e53a4effad146bbdd61bb5aa505e04a71463f672",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": false,
+      "folder": "真图/219-9/定机重连"
+    }
+  },
+  "219-12": {
+    "制造叶": {
+      "path": "四档实测/219-12/轮0002/区10/内02/叶1/sealed.json",
+      "machines": 6,
+      "donated": 0,
+      "poles": 1,
+      "signature": "7619baacc85feca8d899e2922040b7aec18830901c0424f2520f7fd9ce4a3d5d",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": false,
+      "folder": "真图/219-12/制造叶"
+    },
+    "空地叶": {
+      "path": "四档实测/219-12/轮0016/区4/快扫/叶1/sealed.json",
+      "machines": 1,
+      "donated": 0,
+      "poles": 1,
+      "signature": "8332d589538d6ca71f3dc18f41b0df8171992642c2de6f52826d5796462bb67b",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": true,
+      "folder": "真图/219-12/空地叶"
+    },
+    "定机重连": {
+      "path": "四档实测/219-12/轮0002/区10/内02/叶1/sealed.json",
+      "machines": 6,
+      "donated": 0,
+      "poles": 1,
+      "signature": "7619baacc85feca8d899e2922040b7aec18830901c0424f2520f7fd9ce4a3d5d",
+      "bare": false,
+      "raw_zero": null,
+      "kind": "叶",
+      "core": false,
+      "reserve": false,
+      "folder": "真图/219-12/定机重连"
+    }
+  },
+  "单测": {
+    "借桩绕封": {
+      "path": "单测实物/借桩绕封/sealed.json",
+      "machines": 5,
+      "donated": 1,
+      "poles": 2,
+      "signature": "ab89776b3ecb9fb30bfd9d3a2d4b8c602298a6fa2226165d8a099141da9b14c5",
+      "bare": false,
+      "raw_zero": null,
+      "folder": "真图/借桩绕封"
+    },
+    "定机重连": {
+      "path": "单测实物/定机重连/sealed.json",
+      "machines": 1,
+      "donated": 0,
+      "poles": 1,
+      "signature": "f93be3858e9907690d2b8995780e9112e1f04dd35a3d2ddcaa46939ef4a6abce",
+      "bare": false,
+      "raw_zero": null,
+      "folder": "真图/定机重连"
+    },
+    "紧叶": {
+      "path": "单测实物/紧叶/sealed.json",
+      "machines": 2,
+      "donated": 1,
+      "poles": 0,
+      "signature": "3a1bb1772f364265e0664be5bb101dcc8c9aaf3cd48c2deca981572096a96c0a",
+      "bare": false,
+      "raw_zero": null,
+      "folder": "真图/紧叶"
+    }
+  }
+}

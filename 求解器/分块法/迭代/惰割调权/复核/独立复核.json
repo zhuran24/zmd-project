@@ -1,0 +1,166 @@
+{
+  "resources": {
+    "44-2": {
+      "cpus": [
+        3,
+        6,
+        11
+      ],
+      "memory": 6442450944,
+      "seconds": 900,
+      "sources": "c61a47f7d077c1dec351890b6e6b13df786114aed34e72ff21dce91cf16f35de",
+      "peak": 914853888
+    },
+    "219-8": {
+      "cpus": [
+        0,
+        1,
+        2
+      ],
+      "memory": 6442450944,
+      "seconds": 1800,
+      "sources": "c61a47f7d077c1dec351890b6e6b13df786114aed34e72ff21dce91cf16f35de",
+      "peak": 805392384
+    },
+    "219-9": {
+      "cpus": [
+        4,
+        7,
+        9
+      ],
+      "memory": 6442450944,
+      "seconds": 1800,
+      "sources": "c61a47f7d077c1dec351890b6e6b13df786114aed34e72ff21dce91cf16f35de",
+      "peak": 780500992
+    },
+    "219-12": {
+      "cpus": [
+        5,
+        8,
+        10
+      ],
+      "memory": 6442450944,
+      "seconds": 1800,
+      "sources": "c61a47f7d077c1dec351890b6e6b13df786114aed34e72ff21dce91cf16f35de",
+      "peak": 756776960
+    }
+  },
+  "rounds": {
+    "交付分法": 606,
+    "预算截止前未启动摆块": 0,
+    "全区交付轮": 121
+  },
+  "inner": {
+    "预筛退回": 501,
+    "总内轮": 1577,
+    "实解内轮": 1073,
+    "短期规避": 398,
+    "跨拓扑规避重用": 1339
+  },
+  "separation": {
+    "44-2": {
+      "leaves": 3939,
+      "plans": 810
+    },
+    "219-8": {
+      "leaves": 2795,
+      "plans": 494
+    },
+    "219-9": {
+      "leaves": 2234,
+      "plans": 448
+    },
+    "219-12": {
+      "leaves": 1725,
+      "plans": 428
+    }
+  },
+  "maps": {
+    "叶": 2399,
+    "大区": 25,
+    "整图": 2
+  },
+  "unit_maps": [
+    {
+      "path": "单测实物/借桩绕封/sealed.json",
+      "machines": 5,
+      "donated": 1,
+      "poles": 2,
+      "signature": "ab89776b3ecb9fb30bfd9d3a2d4b8c602298a6fa2226165d8a099141da9b14c5",
+      "bare": false,
+      "raw_zero": null
+    },
+    {
+      "path": "单测实物/定机重连/sealed.json",
+      "machines": 1,
+      "donated": 0,
+      "poles": 1,
+      "signature": "f93be3858e9907690d2b8995780e9112e1f04dd35a3d2ddcaa46939ef4a6abce",
+      "bare": false,
+      "raw_zero": null
+    },
+    {
+      "path": "单测实物/紧叶/sealed.json",
+      "machines": 2,
+      "donated": 1,
+      "poles": 0,
+      "signature": "3a1bb1772f364265e0664be5bb101dcc8c9aaf3cd48c2deca981572096a96c0a",
+      "bare": false,
+      "raw_zero": null
+    }
+  ],
+  "historical": 3672,
+  "batch": 1408,
+  "unique": 4990,
+  "new": 1318,
+  "unit_contracts": 3,
+  "levels": {
+    "4": 722,
+    "2": 1217,
+    "1": 79
+  },
+  "leaf_sources": 2018,
+  "heuristic_cuts": 0,
+  "workers": 1,
+  "diagonals": {
+    "total": 18,
+    "levels": {
+      "2": 10,
+      "4": 7,
+      "3": 1
+    },
+    "statuses": {
+      "INFEASIBLE": 18
+    }
+  },
+  "novel": 1791,
+  "sample": 25,
+  "cold": {
+    "INFEASIBLE": 75
+  },
+  "macro_sources": 0,
+  "macro_models": 0,
+  "wall_replay": {
+    "OPTIMAL": 4990
+  },
+  "gate": {
+    "n": 4990,
+    "guards": 8604,
+    "variants": 14467,
+    "statuses": {
+      "L1-OPTIMAL": 4990,
+      "L2-OPTIMAL": 4959,
+      "L2-SKIPPED": 4,
+      "L2-UNKNOWN": 27
+    },
+    "failures": [],
+    "retry": {
+      "L2-SKIPPED-OPTIMAL": 4,
+      "L2-UNKNOWN-OPTIMAL": 27
+    },
+    "walls": 1544,
+    "covered": 1544
+  },
+  "historical_points": 1249,
+  "point_hits": []
+}

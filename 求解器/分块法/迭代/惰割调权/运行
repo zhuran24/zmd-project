@@ -1,0 +1,28 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+root="$HOME/zmd-work/runs/分块迭代-惰割调权"
+export TMPDIR="$root/临时" MEM=6G PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
+export SQLITE_TMPDIR="$TMPDIR" MPLCONFIGDIR="$root/临时/matplotlib"
+export LOWER_BUILD_DIR="$root/构建/下层" LOWER_RUN_DIR="$root/临时/下层准备" ZMD_LIMIT="$PWD/同域执行"
+mkdir -p "$TMPDIR"
+if [[ ${1:-} == 四档 ]]; then
+    batch=${2:?缺批次}
+    case "$batch" in .|..|*/*) exit 2 ;; esac
+    mkdir "$root/$batch"
+    ./运行 prepare_seq.py
+    ./运行 gate.py > "$root/$batch/历史门禁.log" 2>&1
+    ./运行 -m unittest -v test_soft test_lazy > "$root/$batch/单测.log" 2>&1
+    cp "$root/对照建模.json" "$root/$batch/"
+    cp "$root"/{混装包络证明,裸机身包络,门槛正例}.json "$root/$batch/"
+    jobs=()
+    for task in 44-2 219-8 219-9 219-12; do
+        ./运行 experiment.py "$task" --batch "$batch" > "$root/$batch/$task.log" 2>&1 &
+        jobs+=("$!")
+    done
+    failed=0
+    for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+    (( failed == 0 )) || exit 1
+    exec ./运行 audit_soft.py "$batch"
+fi
+exec ./同域执行 python -B ../松绑两级/seats_u.py "$@"
