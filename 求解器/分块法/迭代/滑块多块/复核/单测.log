@@ -1,0 +1,27 @@
+test_child_guard_zero_repeat_and_facilities (test_slider.SliderMultiBlockTests.test_child_guard_zero_repeat_and_facilities)
+验证 kind='child' 在 FreeRectSplit 的所有子块槽位、横竖与对角转置上零重复撞框，且区分设施。 ... ok
+test_fast_district_disproof_feasible_counterexample (test_slider.SliderMultiBlockTests.test_fast_district_disproof_feasible_counterexample)
+验证满刀复证遇到仍存在可行多块切法的节点时安全返回 None（proof_mode 有解回归测试）。 ... ok
+test_large_direct_leaf_stop (test_slider.SliderMultiBlockTests.test_large_direct_leaf_stop)
+验证 > 6 台（8 台）直解成功时当场停机，绝不误入切块。 ... ok
+test_limit_district_proof_and_atomic_preservation (test_slider.SliderMultiBlockTests.test_limit_district_proof_and_atomic_preservation)
+验证满刀新增叶割触发 FreeRectSplit 单核无解复证，且单块直解不受 region_wide 误拦。 ... ok
+test_monotone_preconditions (test_slider.SliderMultiBlockTests.test_monotone_preconditions) ... ok
+test_no_pole_room (test_slider.SliderMultiBlockTests.test_no_pole_room) ... ok
+test_pinned_outer_free_rect (test_slider.SliderMultiBlockTests.test_pinned_outer_free_rect)
+验证已定邻区的真实格位经 pinned_outer 传入 FreeRectSplit 后精确分摊到各自由子块。 ... ok
+test_pinwheel_5block_contract_and_zero_step_seal (test_slider.SliderMultiBlockTests.test_pinwheel_5block_contract_and_zero_step_seal)
+验证 FreeRectSplit(m=5) 构造严格无贯通直刀的 5 块风车形，且 5 块拼合并通过 endfield-sim --走 0。 ... ok
+test_recut_and_translate (test_slider.SliderMultiBlockTests.test_recut_and_translate)
+验证子块严格无解出永久宽割后，留在当前滑块档重切拼通，且已合拢多块子树支持平移缓存命中。 ... ok
+test_seam_avoidance_net_flow (test_slider.SliderMultiBlockTests.test_seam_avoidance_net_flow)
+验证 kind='seam' 在 FreeRectSplit 中排除相同几何及净流量的分法。 ... ok
+test_slider_no_fake_cut_and_asymmetric_18_plus_4 (test_slider.SliderMultiBlockTests.test_slider_no_fake_cut_and_asymmetric_18_plus_4)
+验证滑块 C 严格杜绝 N+0 / (N-1)+1 假切，且零均分惩罚可无损切出 18 + 4 低跨带不对称分法。 ... ok
+test_top_level_time_slice_and_slider_dial_down (test_slider.SliderMultiBlockTests.test_top_level_time_slice_and_slider_dial_down)
+验证 depth==0 单次候选分法有独立子时限，不会独吞整区预算，且连续超时后自动下调滑块 C。 ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 5.838s
+
+OK
