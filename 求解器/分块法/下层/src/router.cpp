@@ -24,6 +24,7 @@ int desiredWidth=0;
 bool intensive=false;
 bool bendPins=false;
 int cutAxis=-1,cutAt=-1;
+int directMode=2; bool allowBoundaryBridge=true; bool ignorePower=false;
 bool softRoutes=false; double conflictWeight=25;
 int stride,xmax,low,high,rightEdge,gridSize,dx[4],xstep[4]={0,1,0,-1},ystep[4]={-1,0,1,0};
 int at(int x,int y){return (y-low+1)*stride+x+1;}
@@ -64,11 +65,18 @@ void save(const State&s,string path){
 }
 struct Grid{
     vector<int> mask; // -1 = solid; other values are used belt sides (N/E/S/W bits).
-    Grid(const State&s):mask(gridSize,-1){
+    vector<unsigned char> portUsed;
+    Grid(const State&s):mask(gridSize,-1),portUsed(gridSize*4,0){
         for(int y=low;y<high;y++)fill(mask.begin()+at(0,y),mask.begin()+at(rightEdge,y),0);
         for(auto&b:s.body)if(b.type!=3 && b.type<10)for(int y=b.y;y<=b.y2();y++)for(int x=b.x;x<=b.x2();x++)mask[at(x,y)]=-1;
     }
+    bool hasPort(int c,int d)const{return portUsed[c*4+d]!=0;}
     void add(const vector<int>&p){
+        if(p.size()>=2){
+            portUsed[p.front()*4+dir(p.front(),p[1])]=1;
+            int m=int(p.size());
+            portUsed[p[m-1]*4+dir(p[m-1],p[m-2])]=1;
+        }
         for(int i=1;i+1<(int)p.size();i++)
             mask[p[i]]|=1<<dir(p[i],p[i-1])|1<<dir(p[i],p[i+1]);
     }
@@ -100,8 +108,16 @@ double contactPenalty(const State& s){
             if(!degree[i][out])continue;
             int d=out?b.d:(b.d+2)%4,open=0;
             for(int c:ports(b,out)){
-                int j=occupant[c+dx[d]];
-                open+=j==-1||(j>=0 && s.body[j].type==4 && s.body[j].d==b.d);
+                int adj=c+dx[d], j=occupant[adj];
+                bool extPin=false;
+                if(j==-2 && ((out && directMode>=1) || (!out && directMode>=2))){
+                    int wantType=out?11:10;
+                    for(const auto& q:s.body)if(q.type==wantType && q.d==b.d){
+                        auto pp=ports(q,!out);
+                        if(find(pp.begin(),pp.end(),adj)!=pp.end()){extPin=true;break;}
+                    }
+                }
+                open+=j==-1||extPin||(j>=0 && s.body[j].type==4 && s.body[j].d==b.d);
             }
             deficit+=max(0,degree[i][out]-open);
         }
@@ -125,9 +141,11 @@ void evaluate(State&s){
         for(int y=u.y;y<=u.y2();y++)s.depths[y-low]=max(s.depths[y-low],u.x2()+1);
         if(u.type==2)++s.poles;
     }
-    for(int i=0;i<(int)s.body.size();i++)if(s.body[i].type==1){
-        bool ok=false;for(auto&p:s.body)if(p.type==2&&supplies(p,s.body[i])){ok=true;break;}
-        if(!ok)s.unpowered.push_back(i);
+    if(!ignorePower){
+        for(int i=0;i<(int)s.body.size();i++)if(s.body[i].type==1){
+            bool ok=false;for(auto&p:s.body)if(p.type==2&&supplies(p,s.body[i])){ok=true;break;}
+            if(!ok)s.unpowered.push_back(i);
+        }
     }
     vector<unsigned char> used(gridSize);
     double missDist=0;vector<pair<int,int>> external;
@@ -238,12 +256,23 @@ struct Router{
         int toDir=n.b<0?1:(s.body[n.b].d+destOffset)%4;
         if(a.type==8)sourceDir=(sourceDir+4+ri(3)-1)%4;
         int xmin=rightEdge-1,xhi=rightEdge-1,ymin=low,yhi=high-1;
-        // A boundary pin is itself a physical belt. A correctly oriented
-        // touching machine can feed it (or receive from it) in one step.
-        if(n.b>=0 && (a.type==4 || s.body[n.b].type==4) && a.type<8 && s.body[n.b].type<8 && sourceDir==toDir){
-            auto inputs=ports(s.body[n.b],false);
-            for(int c:ports(a,true)) if(find(inputs.begin(),inputs.end(),c+dx[sourceDir])!=inputs.end()){
-                n.path={c,c+dx[sourceDir]};return true;
+        // A boundary pin or exterior seam belt can connect directly in l==2 steps
+        // when directMode permits non-transport mouths at the block boundary.
+        if(n.b>=0 && sourceDir==toDir){
+            const auto& b=s.body[n.b];
+            bool legacyPin=(a.type==4 || b.type==4) && a.type<8 && b.type<8;
+            bool outDirect=(directMode>=1 && b.type==11 && (a.type==0 || a.type==1 || a.type==7));
+            bool inDirect=(directMode>=2 && a.type==10 && (b.type==1 || b.type==7));
+            if(legacyPin || outDirect || inDirect){
+                auto outs=ports(a,true);shuffle(outs.begin(),outs.end(),rng);
+                auto inputs=ports(b,false);
+                for(int c:outs){
+                    int e=c+dx[sourceDir];
+                    if(g.hasPort(c,sourceDir) || g.hasPort(e,(sourceDir+2)%4))continue;
+                    if(find(inputs.begin(),inputs.end(),e)!=inputs.end()){
+                        n.path={c,e};g.add(n.path);return true;
+                    }
+                }
             }
         }
         vector<int> targets;
@@ -253,6 +282,7 @@ struct Router{
             if(b.type==9)toDir=(toDir+4+ri(3)-1)%4;
             xmin=rightEdge;xhi=-1;ymin=high;yhi=low-1;
             for(int c:ports(b,false)){
+                if(g.hasPort(c,(toDir+2)%4))continue;
                 int e=c-dx[toDir];if(g.mask[e]<0)continue;
                 targets.push_back(e);xmin=min(xmin,xx(e));xhi=max(xhi,xx(e));ymin=min(ymin,yy(e));yhi=max(yhi,yy(e));
             }
@@ -266,7 +296,9 @@ struct Router{
         priority_queue<Node> queue;
         // Random permutations change tie breaking without changing legal port directions.
         auto starts=ports(a,true);shuffle(starts.begin(),starts.end(),rng);
-        for(int c:starts){int e=c+dx[sourceDir];if(g.mask[e]<0)continue;
+        for(int c:starts){
+            if(g.hasPort(c,sourceDir))continue;
+            int e=c+dx[sourceDir];if(g.mask[e]<0)continue;
             int v=e*4+sourceDir;stamp[v]=epoch;best[v]=0;prev[v]=-1;queue.push({h(e)+ri(4),0,v});}
         int collisionPenalty=softRoutes?24+ri(110):100000;
         int rot=ri(4),crossPenalty=2+ri(10),turnPenalty=1+ri(8),outPenalty=2+ri(11);
@@ -280,7 +312,7 @@ struct Router{
                 int sides=(1<<((in+2)%4)) | (1<<d);
                 bool collision=occ && (in!=d || (occ&sides) || (occ!=5 && occ!=10));
                 if(collision&&!softRoutes)continue;
-                if(occ && (xx(c)==0 || xx(c)==rightEdge-1 || yy(c)==low || yy(c)==high-1))continue;
+                if(!allowBoundaryBridge && occ && (xx(c)==0 || xx(c)==rightEdge-1 || yy(c)==low || yy(c)==high-1))continue;
                 int e=c+dx[d];
                 if(perimeter&&d==1){
                     bool clear=true;
@@ -579,10 +611,14 @@ struct Search{
         return true;
     }
     bool legalPath(const Grid&g,const vector<int>&p){
+        if(p.size()<2)return false;
+        if(g.hasPort(p.front(),dir(p.front(),p[1])))return false;
+        int m=int(p.size());
+        if(g.hasPort(p[m-1],dir(p[m-1],p[m-2])))return false;
         for(int k=1;k+1<(int)p.size();k++){
             int occ=g.mask[p[k]];
             if(!occ)continue;
-            if(xx(p[k])==0 || xx(p[k])==rightEdge-1 || yy(p[k])==low || yy(p[k])==high-1)return false;
+            if(!allowBoundaryBridge && (xx(p[k])==0 || xx(p[k])==rightEdge-1 || yy(p[k])==low || yy(p[k])==high-1))return false;
             if(occ<0||occ==15)return false;
             int sides=(1<<dir(p[k],p[k-1]))|(1<<dir(p[k],p[k+1]));
             if(!((sides==5&&occ==10)||(sides==10&&occ==5)))return false;
@@ -752,6 +788,14 @@ int main(int argc,char**argv){
     if(argc<5){cerr<<"joint STATE OUTPUT_PREFIX SEED SECONDS [temperature] [restart seconds] [right pad]\n";return 2;}
     intensive=getenv("REAL_REPAIR")!=nullptr;
     bendPins=getenv("REAL_PIN_TURNS")!=nullptr;
+    if(const char* dm=getenv("REAL_DIRECT_MODE")){
+        string dms(dm);
+        directMode=dms=="none"?0:(dms=="out_only"?1:2);
+    }
+    if(const char* bb=getenv("REAL_BOUNDARY_BRIDGE")){
+        allowBoundaryBridge=string(bb)!="0";
+    }
+    ignorePower=getenv("REAL_IGNORE_POWER")!=nullptr;
     if(getenv("REAL_ERASE_AXIS")){cutAxis=stoi(getenv("REAL_ERASE_AXIS"));cutAt=stoi(getenv("REAL_ERASE_AT"));}
     State s;read_state(argv[1],s);auto seed=stoul(argv[3]);rng.seed(seed);
     string target=argc>9?argv[9]:"skyline";

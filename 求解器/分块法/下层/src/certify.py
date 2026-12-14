@@ -2,9 +2,64 @@ from collections import Counter, defaultdict
 import json, subprocess
 from common import *
 from fixture import fixture
+from problem import reserved_rects, normalize_boxes
 
 
-def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture, allow_fixture_corners=False):
+def _direct_aware_fixture(p, pins, seed, direct_pins):
+    if not direct_pins:
+        return fixture(p, pins, seed)
+    x, y, w, h = p["框"]
+    pieces = []
+    tails = {}
+    for side in SIDES:
+        group = [r for r in pins if r["边"] == side]
+        if not group:
+            continue
+        sd = SIDES.index(side)
+        dx, dy = D[sd]
+        has_direct = any(r["线"] in direct_pins for r in group)
+        offset = 1 if has_direct else 0
+        sub_frame = [x + offset * dx, y + offset * dy, w, h]
+        caps, paths = fixture({**p, "框": sub_frame}, group, seed)
+        pieces.extend(caps)
+        for pin in group:
+            if not offset:
+                tails[pin["线"]] = paths[pin["线"]]
+                continue
+            start = tuple(pin["位置"])
+            forward = sd if pin["向"] == "出" else (sd + 2) % 4
+            nxt = step(start, sd)
+            pieces.append(
+                {
+                    "种类": ["传送带", SIDES[(forward + 2) % 4], SIDES[forward]],
+                    "名": f"试接带{side}{pin['格']}",
+                    "位置": list(nxt),
+                }
+            )
+            tail = paths[pin["线"]]
+            assert nxt == tail[0]
+            tails[pin["线"]] = [start, *tail]
+    return pieces, tails
+
+
+def certify(
+    p,
+    free,
+    bodies,
+    nets,
+    work,
+    timeout,
+    seed,
+    *,
+    make_fixture=fixture,
+    allow_fixture_corners=False,
+    allow_boundary_bridge=None,
+):
+    root_w, root_h = p.get("根框", [70, 70])
+    if allow_boundary_bridge is None:
+        allow_boundary_bridge = bool(
+            p.get("边界规则", {}).get("allow_boundary_bridge", True)
+        )
     prefix = f"块{p['框'][0]},{p['框'][1]}/"
     bodies = [{**u, "name": prefix + u["name"]} for u in bodies]
     core_name = prefix + "核心"
@@ -12,9 +67,11 @@ def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture,
     tracks = defaultdict(list)
     pins = {}
     through_belts = set()
+    direct_pins = set()
     specs = Counter()
     frame = rect_cells(p["框"])
-    reserved = rect_cells([*p["空地"], 6, 6]) if "空地" in p else set()
+    reserved = {pt for r in reserved_rects(p) for pt in rect_cells(r)}
+    norm_boxes = normalize_boxes(p)
     for u in bodies:
         if not u["active"]:
             continue
@@ -64,6 +121,11 @@ def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture,
     for a, b, item, q, path in nets:
         if len(path) == 3 and bodies[a].get("virtual") and bodies[b].get("virtual"):
             through_belts.add(frozenset((bodies[a]["pin"], bodies[b]["pin"])))
+        if len(path) == 2:
+            if bodies[a].get("virtual") and bodies[b]["kind"] not in ("分流器", "汇流器"):
+                direct_pins.add(bodies[a]["pin"])
+            elif bodies[b].get("virtual") and bodies[a]["kind"] not in ("分流器", "汇流器"):
+                direct_pins.add(bodies[b]["pin"])
         for z, end in ((a, 0), (b, 1)):
             flows[z, end][item, q] += 1
         for z, pi, pj, io in [(a, 0, 1, "进"), (b, -1, -2, "出")]:
@@ -81,7 +143,7 @@ def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture,
                 or path[pi] != step(pos, SIDES.index(side))
                 or pos not in frame
                 or (spec["货"], spec["速"], spec["向"]) != (item, q, io)
-                or (not free and "格" in spec and t != spec["格"])
+                or (not free and spec.get("格") is not None and t != spec["格"])
             ):
                 raise InvalidCandidate("过界带端点或方向不符")
             pins[lane] = {**spec, "格": t, "线": lane, "名": u["name"], "位置": list(pos)}
@@ -118,8 +180,14 @@ def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture,
                     and actual == Counter({(SPECS[u["spec"]]["配方"], 10): 2})
                 ):
                     continue
+                if (
+                    end == 0
+                    and u["spec"] == "砂叶半载粉碎"
+                    and actual == Counter({("砂叶粉末", 10): 3})
+                ):
+                    continue
                 raise InvalidCandidate(f"{u['name']} 逐口载荷不符")
-        if "box" in u and flows[i, 1] != Counter(demand_rows(p["成品箱"][u["box"]]["收货"])):
+        if "box" in u and flows[i, 1] != Counter(demand_rows(norm_boxes[u["box"]]["收货"])):
             raise InvalidCandidate("成品箱逐口载荷不符")
         if u["kind"] in ("分流器", "汇流器"):
             qin = sum(q * n for (item, q), n in flows[i, 1].items())
@@ -141,7 +209,10 @@ def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture,
             raise InvalidCandidate("线路冲突")
         doc["施工"].append({"种类": kind, "位置": list(pos)})
     pins = [pins[i] for i in range(len(pins))]
-    caps, tails = make_fixture(p, pins, seed)
+    if make_fixture is fixture and direct_pins:
+        caps, tails = _direct_aware_fixture(p, pins, seed, direct_pins)
+    else:
+        caps, tails = make_fixture(p, pins, seed)
     sealed = {**doc, "施工": doc["施工"] + caps}
     f = work / "sealed.json"
     write(f, sealed)
@@ -179,7 +250,10 @@ def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture,
             powered += u["有电"] is True
         else:
             if occ & frame:
-                raise FixtureFailure("封口侵入块内")
+                if k == "供电桩" and not (occ & (reserved | occupied)):
+                    occupied.update(occ & frame)
+                else:
+                    raise FixtureFailure("封口侵入块内")
             x, y, w, h = p["框"]
             if not allow_fixture_corners and any(not (x <= i < x + w or y <= j < y + h) for i, j in occ):
                 raise FixtureFailure("封口超出各边的外侧条带")
@@ -191,10 +265,16 @@ def certify(p, free, bodies, nets, work, timeout, seed, *, make_fixture=fixture,
                 peer = step(pos, SIDES.index(port["边"]))
                 if (
                     peer not in frame
-                    and 0 <= peer[0] < 70
-                    and 0 <= peer[1] < 70
+                    and 0 <= peer[0] < root_w
+                    and 0 <= peer[1] < root_h
                     and (pos, port["边"], port["出"]) not in interfaces
                 ):
+                    if (
+                        k == "桥接器"
+                        and allow_boundary_bridge
+                        and (pos, port["边"], not port["出"]) in interfaces
+                    ):
+                        continue
                     raise InvalidCandidate("运输件在公共边暴露了题目以外的端口")
         for pt in occ:
             physical[pt] = name

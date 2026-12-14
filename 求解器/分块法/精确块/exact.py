@@ -1,20 +1,70 @@
 #!/usr/bin/env python3
-import argparse
 from collections import defaultdict
 from time import monotonic
-from pathlib import Path
 import sys
 
 sys.dont_write_bytecode = True
-from config import external_work, output, read
+from config import output, read
 from irregular import validate, occupancy, FIELDS
 from model import Block, cp
-from common import step, direction
+from common import step, direction, cells
 from seal import certify_exact
 from hint import hint
 
 
-def decode(b, solver):
+def _prune_redundant_poles(b, active_poles, active_bodies):
+    """Prune redundant new poles not needed to power any active machine or box."""
+    if not active_poles:
+        return set()
+    need_rects = []
+    for u in active_bodies:
+        if "spec" in u or "box" in u:
+            cs = list(cells(u))
+            xs = [pt[0] for pt in cs]
+            ys = [pt[1] for pt in cs]
+            rx, ry = min(xs), min(ys)
+            rw, rh = max(xs) - rx + 1, max(ys) - ry + 1
+            if any(
+                rx - 6 <= px <= rx + rw + 4 and ry - 6 <= py <= ry + rh + 4
+                for px, py in b.existing
+            ):
+                continue
+            need_rects.append((rx, ry, rw, rh))
+    if not need_rects:
+        return set()
+    frame_cells = set(b.grid)
+
+    def covers(pole, rect):
+        px, py = pole
+        rx, ry, rw, rh = rect
+        return rx - 6 <= px <= rx + rw + 4 and ry - 6 <= py <= ry + rh + 4
+
+    uncovered = set(range(len(need_rects)))
+    chosen = set()
+    remaining = list(active_poles)
+    while uncovered and remaining:
+        # Prefer interior poles over straddling/exterior poles on ties, then max coverage.
+        best = max(
+            remaining,
+            key=lambda pt: (
+                sum(1 for idx in uncovered if covers(pt, need_rects[idx])),
+                sum(
+                    (pt[0] + dx, pt[1] + dy) in frame_cells
+                    for dx in (0, 1)
+                    for dy in (0, 1)
+                ),
+            ),
+        )
+        hit = {idx for idx in uncovered if covers(best, need_rects[idx])}
+        if not hit:
+            break
+        chosen.add(best)
+        uncovered -= hit
+        remaining.remove(best)
+    return chosen
+
+
+def decode(b, solver, *, prune_poles=True):
     val = solver.value
     bodies, nets, starts, ends = [], [], {}, {}
     labels = {v: k for k, v in b.tags.items()}
@@ -31,8 +81,14 @@ def decode(b, solver):
             for (c, d), z in group:
                 if val(z):
                     target[c, step(c, d)] = i
-    for (x, y), v in b.poles.items():
-        if val(v):
+    raw_poles = [(x, y) for (x, y), v in b.poles.items() if val(v)]
+    keep_poles = (
+        _prune_redundant_poles(b, raw_poles, bodies)
+        if prune_poles and b.power_mode in ("relaxed_shared_pool", "fixed_shared")
+        else set(raw_poles)
+    )
+    for x, y in raw_poles:
+        if (x, y) in keep_poles:
             body(dict(kind="供电桩", name=f"桩{x},{y}", x=x, y=y, d=0))
     counts = defaultdict(int)
     for ids, c, d, io, label, v in b.pins:
@@ -50,12 +106,23 @@ def decode(b, solver):
                 starts[n, c] = idx
             else:
                 ends[c, n] = idx
+
+    arc_colors = {}
+    for (a_key, tag), z in b.color.items():
+        if val(z):
+            arc_colors[a_key] = labels[tag]
+
     used = set()
     for (a, c), idx in starts.items():
         path = [a, c]
         d = direction(a, c)
         if (a, c) in ends:
-            item, q = labels[val(b.layers[a, d % 2])]
+            if (a, d) in arc_colors:
+                item, q = arc_colors[a, d]
+            elif (a, d % 2) in b.layers:
+                item, q = labels[val(b.layers[a, d % 2])]
+            else:
+                item, q = labels[val(b.layers[c, d % 2])]
             nets.append((idx, ends[a, c], item, q, path))
             continue
         item, q = labels[val(b.layers[c, d % 2])]
@@ -80,17 +147,31 @@ def solve(
     p,
     work,
     seconds,
-    order,
+    order=False,
     direct=False,
     outside=False,
     minimize=False,
     witness=None,
     pin=False,
     workers=8,
+    *,
+    direct_mode=None,
+    allow_boundary_bridge=None,
+    power_mode=None,
+    certify_mode="auto",
 ):
     validate(p)
     t = monotonic()
-    b = Block(p, order, direct, outside, minimize)
+    b = Block(
+        p,
+        order,
+        direct,
+        outside,
+        minimize,
+        direct_mode=direct_mode,
+        allow_boundary_bridge=allow_boundary_bridge,
+        power_mode=power_mode,
+    )
     if witness is not None:
         hint(b, read(witness))
     res = dict(
@@ -99,14 +180,18 @@ def solve(
         建模秒=round(monotonic() - t, 4),
         时限秒=seconds,
         线程=workers,
-        机器顶线=direct,
+        机器顶线=b.direct_out,
+        直连模式=b.direct_mode,
+        公共边桥=b.allow_boundary_bridge,
+        供电模式=b.power_mode,
         框外供电=b.outside,
         最少占格=minimize,
         处理圈="次序" if order else "删圈",
     )
     if pin:
         res["钉原摆法"] = True
-    output(work / "model.json", res)
+    if work is not None:
+        output(work / "model.json", res)
     s = cp.CpSolver()
     s.parameters.fix_variables_to_their_hinted_value = pin
     s.parameters.num_workers = workers
@@ -115,18 +200,54 @@ def solve(
     st = s.solve(b.m)
     res.update(求解秒=round(monotonic() - t, 4), CP=s.status_name(st))
     if st in (cp.OPTIMAL, cp.FEASIBLE):
-        bodies, nets, removed = decode(b, s)
-        output(work / "candidate.json", dict(bodies=bodies, nets=nets))
+        bodies, nets, removed = decode(b, s, prune_poles=not pin)
+        if work is not None:
+            output(work / "candidate.json", dict(bodies=bodies, nets=nets))
         res.update(删除运输轴数=removed)
-        if FIELDS.intersection(p):
-            res["静态检查"] = occupancy(p, bodies, nets)
+        use_memory = (
+            certify_mode == "memory"
+            or work is None
+            or FIELDS.intersection(p)
+            or b.power_mode in ("relaxed_ignore", "relaxed_shared_pool")
+        )
+        if use_memory and certify_mode != "sim":
+            res["静态检查"] = occupancy(
+                p,
+                bodies,
+                nets,
+                power_mode=b.power_mode,
+                direct_mode=b.direct_mode,
+                allow_boundary_bridge=b.allow_boundary_bridge,
+            )
         else:
-            res.update(certify_exact(p, bodies, nets, work, direct, outside))
+            res.update(
+                certify_exact(
+                    p,
+                    bodies,
+                    nets,
+                    work,
+                    b.direct_out,
+                    b.outside,
+                    direct_mode=b.direct_mode,
+                    power_mode=b.power_mode,
+                    allow_boundary_bridge=b.allow_boundary_bridge,
+                )
+            )
         if minimize:
             transport = {c for *_, path in nets for c in path[1:-1]}
-            cost = len(transport) + 4 * sum(
-                u["active"] and u["kind"] == "供电桩" and not b.outside for u in bodies
+            juncs = sum(
+                u["active"] and u["kind"] in ("分流器", "汇流器") for u in bodies
             )
+            pole_cost = (
+                4
+                * sum(
+                    u["active"] and u["kind"] == "供电桩"
+                    for u in bodies
+                )
+                if b.power_mode in ("self_contained", "fixed_shared")
+                else 0
+            )
+            cost = len(transport) + juncs + pole_cost
             res.update(附加占格上界=cost, 占格上界=res["静态检查"]["占用格"])
 
         res["状态"] = "摆出"
@@ -144,38 +265,12 @@ def solve(
         res["附加占格下界"] = max(res["CP下界"], b.cost_floor)
         if "附加占格上界" in res:
             assert res["附加占格下界"] <= res["附加占格上界"]
-    output(work / "exact.json", res)
+    if work is not None:
+        output(work / "exact.json", res)
     return res
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-    ap.add_argument("problem", type=Path)
-    ap.add_argument("work", type=Path)
-    ap.add_argument("--seconds", type=float, default=600)
-    ap.add_argument("--workers", type=int, default=8)
-    ap.add_argument("--order", action="store_true")
-    ap.add_argument("--direct", action="store_true")
-    ap.add_argument("--outside", action="store_true")
-    ap.add_argument("--minimize", action="store_true")
-    witness = ap.add_mutually_exclusive_group()
-    witness.add_argument("--hint", type=Path)
-    witness.add_argument("--pin", type=Path, help="将见证钉死做阳性自检")
-    a = ap.parse_args()
-    a.work = external_work(a.work)
-    if a.seconds <= 0 or a.workers < 1:
-        ap.error("求解时限与线程数必须为正数")
-    a.work.mkdir(parents=True, exist_ok=True)
-    r = solve(
-        read(a.problem),
-        a.work,
-        a.seconds,
-        a.order,
-        a.direct,
-        a.outside,
-        a.minimize,
-        a.pin or a.hint,
-        bool(a.pin),
-        a.workers,
-    )
-    print(*(r[k] for k in ("状态", "变量数", "约束数", "建模秒", "求解秒")))
+    from cli import main
+
+    main()

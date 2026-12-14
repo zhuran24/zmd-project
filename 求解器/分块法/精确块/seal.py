@@ -1,15 +1,16 @@
 """在块外各边的可用条带中摆放试箱、接带和外桩。"""
 
-from common import SIDES, D, step, edge, direction, FixtureFailure, InvalidCandidate
+from common import SIDES, D, step, edge, direction, FixtureFailure, InvalidCandidate, rect_cells
 from fixture import fixture
 from certify import certify
 
 
-def compact_fixture(frame, side, pins, poles, direct_pins):
+def compact_fixture(frame, side, pins, poles, direct_pins, root_size=(70, 70)):
     """Place boxes per lane in the full strip. A stem can turn along the edge."""
+    root_w, root_h = root_size
     x, y, w, h = frame
     d = SIDES.index(side)
-    depth = (y, 70 - x - w, 70 - y - h, x)[d]
+    depth = (y, root_w - x - w, root_h - y - h, x)[d]
     length = h if d % 2 else w
 
     def point(t, n):
@@ -19,7 +20,7 @@ def compact_fixture(frame, side, pins, poles, direct_pins):
 
     def choices(pin):
         t = pin["格"]
-        # A straight box may abut an ordinary pin. A machine needs a belt.
+        # A straight box may abut an ordinary pin. A non-transport port needs a belt.
         for n in range(1, depth + 1):
             stem = [point(t, z) for z in range(n + 1)]
             if n + 2 <= depth and (n > 1 or pin["线"] not in direct_pins):
@@ -80,6 +81,7 @@ def compact_fixture(frame, side, pins, poles, direct_pins):
 
 def pole_fixture(poles, direct_pins):
     def seal(p, pins, seed):
+        root_w, root_h = p.get("根框", [70, 70])
         pieces = [
             {"种类": ["供电桩"], "名": pole["name"], "位置": [pole["x"], pole["y"]]}
             for pole in poles
@@ -105,7 +107,8 @@ def pole_fixture(poles, direct_pins):
             face_frame = [x, y, w, h]
             if strip < 3:
                 axis = int(bool(dx))
-                face_frame[axis] = max(0, min(face_frame[axis] - 1, 67))
+                limit = (root_h if axis == 1 else root_w) - 3
+                face_frame[axis] = max(0, min(face_frame[axis] - 1, limit))
                 face_frame[axis + 2] = 3
                 group = [dict(r, 格=r["位置"][axis] - face_frame[axis]) for r in group]
             frame = list(face_frame)
@@ -113,8 +116,19 @@ def pole_fixture(poles, direct_pins):
             frame[1] += offset * dy
             try:
                 caps, paths = fixture({**p, "框": frame}, group, seed)
+                cap_cells = {
+                    pt
+                    for c in caps
+                    for pt in rect_cells(
+                        [*c["位置"], *( (3, 3) if c["种类"][0] == "协议储存箱" else (1, 1) )]
+                    )
+                }
+                if cap_cells & occupied:
+                    raise FixtureFailure("外桩与默认试箱碰撞")
             except FixtureFailure:
-                caps, paths = compact_fixture(face_frame, side, group, occupied, direct_pins)
+                caps, paths = compact_fixture(
+                    face_frame, side, group, occupied, direct_pins, (root_w, root_h)
+                )
                 pieces.extend(caps)
                 tails.update(paths)
                 continue
@@ -143,31 +157,85 @@ def pole_fixture(poles, direct_pins):
     return seal
 
 
-def certify_exact(p, bodies, nets, work, direct=False, outside=False):
-    options = {}
+def certify_exact(
+    p,
+    bodies,
+    nets,
+    work,
+    direct=False,
+    outside=False,
+    *,
+    direct_mode=None,
+    power_mode=None,
+    allow_boundary_bridge=None,
+):
+    br = p.get("边界规则", {})
+    pwr = p.get("供电", {})
+    if direct_mode is None:
+        direct_mode = br.get("direct_mode", "out_only" if direct else "none")
+    direct_out = direct_mode in ("out_only", "both")
+    direct_in = direct_mode == "both"
+    if power_mode is None:
+        power_mode = pwr.get("mode", "outside_strip" if outside else "self_contained")
+    if allow_boundary_bridge is None:
+        allow_boundary_bridge = bool(br.get("allow_boundary_bridge", False))
+
+    options = {"allow_boundary_bridge": allow_boundary_bridge}
     direct_pins = set()
     for a, b, _, _, path in nets:
         if len(path) == 2:
             start, end = bodies[a], bodies[b]
-            if not (direct and start.get("spec") and end.get("virtual")):
-                raise InvalidCandidate("零运输格线路必须从允许顶线的制造机出口出界")
-            direct_pins.add(end["pin"])
+            if not start.get("virtual") and end.get("virtual"):
+                if not direct_out:
+                    raise InvalidCandidate("零运输格出界线路未开启出向顶线")
+                if start["kind"] not in ("分流器", "汇流器"):
+                    direct_pins.add(end["pin"])
+            elif start.get("virtual") and not end.get("virtual"):
+                if not direct_in:
+                    raise InvalidCandidate("零运输格进界线路未开启进向顶线")
+                if end["kind"] not in ("分流器", "汇流器"):
+                    direct_pins.add(start["pin"])
+            elif start["kind"] in ("分流器", "汇流器") or end["kind"] in ("分流器", "汇流器"):
+                continue
+            else:
+                raise InvalidCandidate("非法零运输格内部直连")
+
+    frame_cells = rect_cells(p["框"])
+    ext_poles = []
+    new_bodies = []
+    seen_ext_poles = set()
+    for px, py in pwr.get("fixed_poles", []):
+        pcells = rect_cells([px, py, 2, 2])
+        if pcells <= frame_cells:
+            new_bodies.append(
+                dict(kind="供电桩", name=f"定桩{px},{py}", x=px, y=py, d=0, active=True)
+            )
+        else:
+            ext_poles.append(dict(kind="供电桩", name=f"共桩{px},{py}", x=px, y=py, d=0))
+            seen_ext_poles.add((px, py))
+
+    for u in bodies:
+        if u.get("active", True) and u["kind"] == "供电桩":
+            pt = (u["x"], u["y"])
+            pcells = rect_cells([pt[0], pt[1], 2, 2])
+            if outside or not (pcells <= frame_cells):
+                if outside:
+                    x, y, w, h = p["框"]
+                    i, j = pt
+                    if not (
+                        (i in (x - 2, x + w) and y <= j <= y + h - 2)
+                        or (j in (y - 2, y + h) and x <= i <= x + w - 2)
+                    ):
+                        raise InvalidCandidate("框外供电桩未紧贴本框")
+                if pt not in seen_ext_poles:
+                    ext_poles.append(u)
+                    seen_ext_poles.add(pt)
+                new_bodies.append({**u, "active": False})
+                continue
+        new_bodies.append(u)
+
     narrow_face = any(p["框"][3 if r["边"] in "左右" else 2] < 3 for r in p["过界带"])
-    if outside or direct or narrow_face:
-        poles = [u for u in bodies if outside and u["kind"] == "供电桩"]
-        if outside:
-            x, y, w, h = p["框"]
-            for u in poles:
-                i, j = u["x"], u["y"]
-                if not (
-                    (i in (x - 2, x + w) and y <= j <= y + h - 2)
-                    or (j in (y - 2, y + h) and x <= i <= x + w - 2)
-                ):
-                    raise InvalidCandidate("框外供电桩未紧贴本框")
-            # Keep endpoint indices stable when moving poles into the fixture.
-            bodies = [
-                {**u, "active": False} if u["kind"] == "供电桩" else u for u in bodies
-            ]
-        options["make_fixture"] = pole_fixture(poles, direct_pins)
-        options["allow_fixture_corners"] = narrow_face
-    return certify(p, False, bodies, nets, work, 60, 17, **options)
+    if ext_poles or direct_pins or narrow_face:
+        options["make_fixture"] = pole_fixture(ext_poles, direct_pins)
+        options["allow_fixture_corners"] = narrow_face or bool(ext_poles)
+    return certify(p, False, new_bodies, nets, work, 60, 17, **options)

@@ -1,12 +1,14 @@
 from collections import Counter, defaultdict
 from random import Random
 from common import *
-from problem import core_options, core_bound
+from problem import core_options, core_bound, reserved_rects, normalize_core, normalize_boxes
 
 
 def network(p, free, seed, variant):
     rng = Random(seed)
     x, y, w, h = p["框"]
+    direct_mode = p.get("边界规则", {}).get("direct_mode", "both")
+    half_three = bool(p.get("边界规则", {}).get("half_leaf_three_way", False))
     units = []
     supply = defaultdict(list)
     demand = defaultdict(list)
@@ -17,20 +19,27 @@ def network(p, free, seed, variant):
         return i
 
     for k, r in enumerate(p.get("墙口", [])):
-        for j in range(r["数"]):
+        for j in range(r.get("数", 1)):
             px, py = edge([0, 0, w, h], r["边"], r["起"] + 3 * j)
             i = add(
                 "仓库取货口", f"墙{k}.{j}", px, py, (SIDES.index(r["边"]) + 2) % 4, item=r["矿"]
             )
             supply[r["矿"]].append((i, 20))
-    if "空地" in p:
-        a, b = p["空地"]
-        add("禁放区", "保留", a - x, b - y)
-    if c := p.get("核心"):
+    for idx, (rx, ry, rw, rh) in enumerate(reserved_rects(p)):
+        add(
+            "禁放区",
+            f"保留{idx}" if idx else "保留",
+            rx - x,
+            ry - y,
+            dimensions=[rw, rh],
+        )
+    if c := normalize_core(p):
         a, b = c["位置"]
         a -= x
         b -= y
         opts = [o for o in core_options(p) if not core_bound(p, o)]
+        if not opts:
+            raise SearchMiss("核心几何无可用朝向")
         axis, feeds = rng.choice(opts)
         add("协议核心", "核心", a, b, axis=axis)
 
@@ -53,13 +62,24 @@ def network(p, free, seed, variant):
         for side, item in feeds:
             i = mouth(side, slots[side].pop(), True, item)
             supply[item].append((i, 20))
+        has_in_pin_side = {
+            r["边"] for r in p["过界带"] if r["向"] == "进"
+        }
         inputs = [
             (s, t)
             for s in SIDES
             if s not in axis
             for t in range(1, 8)
-            if 0 <= step(edge([a, b, 9, 9], s, t), SIDES.index(s))[0] < w
-            and 0 <= step(edge([a, b, 9, 9], s, t), SIDES.index(s))[1] < h
+            if (
+                0 <= step(edge([a, b, 9, 9], s, t), SIDES.index(s))[0] < w
+                and 0 <= step(edge([a, b, 9, 9], s, t), SIDES.index(s))[1] < h
+            )
+            or (
+                direct_mode == "both"
+                and s in has_in_pin_side
+                and edge([a, b, 9, 9], s, t)
+                in {edge([0, 0, w, h], s, z) for z in range(h if s in "左右" else w)}
+            )
         ]
         rng.shuffle(inputs)
         for item, q in demand_rows(c["收货"]):
@@ -71,9 +91,23 @@ def network(p, free, seed, variant):
         side = r["边"]
         sd = SIDES.index(side)
         incoming = r["向"] == "进"
-        fixed = not free and "格" in r
+        fixed_slot = not free and r.get("格") is not None
         length = h if sd % 2 else w
-        at = r["格"] if fixed else 0
+        if fixed_slot:
+            at = r["格"]
+            span = 1
+        elif "局段" in r and r["局段"] is not None:
+            lo_s, hi_s = r["局段"]
+            at = lo_s
+            span = hi_s - lo_s + 1
+        elif "段" in r and r["段"] is not None:
+            axis0 = y if sd % 2 else x
+            lo_s, hi_s = r["段"][0] - axis0, r["段"][1] - axis0
+            at = lo_s
+            span = hi_s - lo_s + 1
+        else:
+            at = 0
+            span = length
         px, py = edge([0, 0, w, h], side, at)
         i = add(
             "边口",
@@ -83,8 +117,8 @@ def network(p, free, seed, variant):
             (sd + 2) % 4 if incoming else sd,
             pin=j,
             virtual=True,
-            pinned=fixed,
-            dimensions=[1 if fixed else length, 1],
+            pinned=fixed_slot,
+            dimensions=[span, 1],
             incoming=incoming,
         )
         (supply if incoming else demand)[r["货"]].append((i, r["速"]))
@@ -96,11 +130,11 @@ def network(p, free, seed, variant):
             for key, pool in [("进货", demand), ("出货", supply)]:
                 for item, _, rates in r[key]:
                     pool[item].extend((i, q) for q in rates)
-    for j, b in enumerate(p.get("成品箱", [])):
+    for j, b in enumerate(normalize_boxes(p)):
         i = add("协议储存箱", f"箱{j}", box=j)
         for item, q in demand_rows(b["收货"]):
             demand[item].append((i, q))
-    half_plants = [i for i, u in enumerate(units) if "半圈种植" in u.get("spec", "")]
+    half_plants = [i for i, u in enumerate(units) if "半圈种植" in u.get("spec", "") or (half_three and u.get("spec") == "砂叶半载粉碎")]
     dual_ports = {
         i for n, i in enumerate(half_plants) if (variant if n == 0 else rng.randrange(2)) % 2 == 0
     }
@@ -211,7 +245,8 @@ def solution(path, p, units, mats):
     nets = []
     for _ in range(m):
         a, b, mat, l, *coords = map(int, next(rows).split())
-        if len(coords) != l * 2 or l < 3:
+        min_len = 2 if (bodies[a].get("virtual") or bodies[b].get("virtual")) else 3
+        if len(coords) != l * 2 or l < min_len:
             raise InvalidCandidate("走线长度不足")
         pts = [(x + p["框"][0], y + p["框"][1]) for x, y in zip(coords[::2], coords[1::2])]
         nets.append((a, b, *mats[mat], pts))
