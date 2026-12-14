@@ -72,7 +72,7 @@ def _make_valid_exact_cut_record(w: int, h: int, spec_count: int) -> dict[str, A
         "static_only": True,
         "w": int(w),
         "h": int(h),
-        "fixture": {"walls": [], "core": None, "reserves": []},
+        "fixture": {"walls": [], "wall_ore_quota": [0, 0], "core": None, "reserves": []},
         "shapes": [int(spec_count), 0, 0],
         "specs": {"炼蓝铁块": int(spec_count)},
         "boxes": [],
@@ -126,6 +126,10 @@ class FakeColabClusterHarness:
     hw_overrides: dict[str, tuple[int, int, bool]] = field(default_factory=dict)
     allow_orphan_adopt: bool = True
     first_boot_needs_build: bool = True
+    default_avx512: bool = False
+    avx512_sessions: set[str] = field(default_factory=set)
+    rsync_fail_sessions: set[str] = field(default_factory=set)
+    ssh_dead_sessions: set[str] = field(default_factory=set)
     commands_log: list[list[str]] = field(default_factory=list)
     stopped_targets: list[str] = field(default_factory=list)
     drive_mirror_hits: int = 0
@@ -365,10 +369,17 @@ class FakeColabClusterHarness:
 
     def _handle_ssh(self, argv: list[str]) -> CommandResult:
         sname = argv[argv.index("-s") + 1]
+        if sname in self.ssh_dead_sessions:
+            return CommandResult(255, "", f"[colab] ssh connection lost for '{sname}'.\n")
         if not any(s.name == sname for s in self.sessions.values()):
             return CommandResult(2, "", f"[colab] session '{sname}' not found.\n")
         script = argv[-1]
         vm_dir = self._remote_root(sname)
+        has_avx512 = self.default_avx512 or (sname in self.avx512_sessions)
+        remote_isa = "x86-64-v4" if has_avx512 else "x86-64"
+
+        if "echo ZMD_ALIVE" in script:
+            return CommandResult(0, "ZMD_ALIVE\n", "")
 
         if "ZMD_NPROC=" in script and "free -m" in script:
             nproc, mem_mib, drive = self.hw_overrides.get(sname, (48, 178176, False))
@@ -379,6 +390,7 @@ class FakeColabClusterHarness:
                 "              total        used        free      shared  buff/cache   available\n"
                 f"Mem:         {mem_mib}        2048      {avail_mib}          12        2000      {avail_mib}\n"
                 f"ZMD_DRIVE={'1' if drive else '0'}\n"
+                f"ZMD_AVX512={'1' if has_avx512 else '0'}\n"
             )
             return CommandResult(0, out, "")
 
@@ -386,33 +398,49 @@ class FakeColabClusterHarness:
             bins_root = vm_dir / "content" / "zmd_bins"
             (bins_root / "lower" / "bin").mkdir(parents=True, exist_ok=True)
             cached_marker = bins_root / "rewrite-joint-probe"
-            if self.first_boot_needs_build and not cached_marker.is_file():
-                (bins_root / "lower" / "bin" / "router").write_bytes(b"ELF_COLAB_ROUTER")
-                (bins_root / "endfield-sim").write_bytes(b"ELF_COLAB_SIM")
-                (bins_root / "ip-check").write_bytes(b"ELF_COLAB_IPCHECK")
+            isa_file = bins_root / "isa_tag.txt"
+            cached_isa = isa_file.read_text(encoding="utf-8").strip() if isa_file.is_file() else ""
+            isa_mismatch = (
+                (remote_isa == "x86-64-v4" and cached_isa != "x86-64-v4")
+                or (remote_isa != "x86-64-v4" and cached_isa == "x86-64-v4")
+            )
+            if (self.first_boot_needs_build and not cached_marker.is_file()) or isa_mismatch:
+                tag_bytes = remote_isa.encode("utf-8")
+                (bins_root / "lower" / "bin" / "router").write_bytes(b"ELF_ROUTER_" + tag_bytes)
+                (bins_root / "endfield-sim").write_bytes(b"ELF_SIM_" + tag_bytes)
+                (bins_root / "ip-check").write_bytes(b"ELF_IPCHECK_" + tag_bytes)
                 (bins_root / "rewrite-joint-probe").write_bytes(
-                    b"ELF_COLAB_JOINTPROBE"
+                    b"ELF_JOINTPROBE_" + tag_bytes
                 )
+                isa_file.write_text(f"{remote_isa}\n", encoding="utf-8")
                 self._boot_build_done = True
-                return CommandResult(0, "ZMD_BOOTSTRAP_STATUS=BUILT\n", "")
-            return CommandResult(0, "ZMD_BOOTSTRAP_STATUS=CACHED\n", "")
+                return CommandResult(
+                    0,
+                    f"ZMD_BOOTSTRAP_ISA={remote_isa}\nZMD_BOOTSTRAP_STATUS=BUILT\n",
+                    "",
+                )
+            isa_file.write_text(f"{remote_isa}\n", encoding="utf-8")
+            return CommandResult(
+                0,
+                f"ZMD_BOOTSTRAP_ISA={remote_isa}\nZMD_BOOTSTRAP_STATUS=CACHED\n",
+                "",
+            )
 
         if "/content/drive/MyDrive" in script and "rsync -a" in script:
             self.drive_mirror_hits += 1
             return CommandResult(0, "", "")
 
         if "run_solver.sh" in script:
-            for m_shard in range(4):
-                tag = f"/content/run/shard-{m_shard}"
-                if tag in script:
-                    s_dir = vm_dir / "content" / "run" / f"shard-{m_shard}"
-                    s_dir.mkdir(parents=True, exist_ok=True)
-                    (s_dir / "launched_script.txt").write_text(
-                        script, encoding="utf-8"
-                    )
-                    (s_dir / "solver.log").write_text(
-                        "solver started\n", encoding="utf-8"
-                    )
+            import re as _re
+            for m_shard_str in sorted(set(_re.findall(r"/content/run/shard-(\d+)", script))):
+                s_dir = vm_dir / "content" / "run" / f"shard-{m_shard_str}"
+                s_dir.mkdir(parents=True, exist_ok=True)
+                (s_dir / "launched_script.txt").write_text(
+                    script, encoding="utf-8"
+                )
+                (s_dir / "solver.log").write_text(
+                    "solver started\n", encoding="utf-8"
+                )
             return CommandResult(0, "", "")
 
         return CommandResult(0, "", "")
@@ -426,6 +454,10 @@ class FakeColabClusterHarness:
         p_tokens = shlex.split(proxy_cmd_str)
         sname = p_tokens[p_tokens.index("-s") + 1]
 
+        if sname in self.rsync_fail_sessions:
+            return CommandResult(
+                12, "", f"rsync: transient proxy data stream error ({sname})\n"
+            )
         if not any(s.name == sname for s in self.sessions.values()):
             return CommandResult(
                 255, "", f"rsync: connection unexpectedly closed ({sname} gone)\n"
@@ -480,7 +512,7 @@ class TestPoolSpecsAndParsers(unittest.TestCase):
         )
         self.assertEqual(v6.create_timeout_s, 260.0)
         self.assertEqual(v6.assign_retries, 2)
-        self.assertEqual(v6.build_assign_env({})["COLAB_CLI_REQUEST_TIMEOUT"], "100")
+        self.assertEqual(v6.build_assign_env({})["COLAB_CLI_REQUEST_TIMEOUT"], "260")
         self.assertEqual(v6.build_assign_env({})["COLAB_CLI_ASSIGN_RETRIES"], "2")
 
         for no_hm_gpu in ("G4", "H100"):
@@ -510,7 +542,7 @@ class TestPoolSpecsAndParsers(unittest.TestCase):
         )
         self.assertEqual(v5.create_timeout_s, 260.0)
         self.assertEqual(v5.assign_retries, 2)
-        self.assertEqual(v5.build_assign_env({})["COLAB_CLI_REQUEST_TIMEOUT"], "100")
+        self.assertEqual(v5.build_assign_env({})["COLAB_CLI_REQUEST_TIMEOUT"], "260")
         l4 = POOL_REGISTRY["L4"]
         self.assertEqual(
             l4.build_new_args("s-l4"),
@@ -772,7 +804,7 @@ class TestFleetAllocationOrphansCacheCrdtFailoverAndGuard(unittest.TestCase):
                 "rewrite-joint-probe",
                 "manifest.json",
             ):
-                self.assertTrue((bins_cache / bname).is_file())
+                self.assertTrue((bins_cache / "x86-64" / bname).is_file())
 
             harness3 = FakeColabClusterHarness(
                 root=base / "h412",
@@ -1205,11 +1237,15 @@ elif cmd == "ssh":
             fake_colab.chmod(fake_colab.stat().st_mode | stat.S_IXUSR)
 
             bins_dir = base / "bins"
-            bins_dir.mkdir(parents=True, exist_ok=True)
+            isa_dir = bins_dir / "x86-64"
+            isa_dir.mkdir(parents=True, exist_ok=True)
             fp = compute_binary_source_fingerprint()
             for bname in ("router", "endfield-sim", "ip-check", "rewrite-joint-probe"):
-                (bins_dir / bname).write_bytes(b"CACHED_BIN")
-            atomic_write_json(bins_dir / "manifest.json", {"binary_fingerprint": fp})
+                (isa_dir / bname).write_bytes(b"CACHED_BIN")
+            atomic_write_json(
+                isa_dir / "manifest.json",
+                {"binary_fingerprint": fp, "isa_tag": "x86-64"},
+            )
 
             ssh_key = base / "ssh" / "colab_ed25519"
             ssh_key.parent.mkdir(parents=True, exist_ok=True)
@@ -1244,7 +1280,8 @@ elif cmd == "ssh":
                 num_shards=1,
                 pools=parse_pool_specs("A100"),
                 sync_interval_s=0.05,
-                target_empty_area=36,
+                stop_on_certified=True,
+                exclusive_account_cleanup=True,
                 colab_bin=fake_colab,
                 ssh_key_path=ssh_key,
                 bins_cache_dir=bins_dir,
@@ -1559,6 +1596,387 @@ elif cmd == "ssh":
                 / "launched_script.txt"
             ).read_text(encoding="utf-8")
             self.assertIn("setsid nohup bash", launched_txt)
+
+
+
+
+class TestStageBZeroMagicFleetUpgrades(unittest.TestCase):
+    def test_219_default_6x6_no_schedule_no_modulo_shards_and_continuous_climbing(
+        self,
+    ) -> None:
+        import 重写.colab_fleet as cf_mod
+        from 重写.spec import FacilityPolicy
+
+        # 确认旧 5 档方框调度表与早停面积魔数已彻底删除
+        legacy_sched_attr = "_".join(("DEFAULT", "219", "EMPTY", "RECT", "SCHEDULE"))
+        legacy_area_attr = "_".join(("target", "empty", "area"))
+        self.assertFalse(hasattr(cf_mod, legacy_sched_attr))
+
+        cfg_def = FleetConfig(fleet_id="chk-219", num_shards=6)
+        self.assertFalse(hasattr(cfg_def, legacy_area_attr))
+        self.assertEqual(cfg_def.empty_rect, "6,6")
+        self.assertFalse(cfg_def.stop_on_certified)
+        self.assertFalse(cfg_def.exclusive_account_cleanup)
+        self.assertEqual(cfg_def.num_shards, 6)
+        self.assertEqual(
+            cfg_def.allow_product_merge, FacilityPolicy().allow_product_merge
+        )
+
+        # CLI 解析核验：默认 stop_on_certified=False，--stop-on-first-certified 显式置 True，--allow/--no-product-merge 透传
+        args_default = build_arg_parser().parse_args(["--num-shards", "6"])
+        self.assertEqual(args_default.num_shards, 6)
+        self.assertFalse(args_default.stop_on_first_certified)
+        self.assertFalse(args_default.exclusive_account_cleanup)
+        args_stop1 = build_arg_parser().parse_args(
+            ["--stop-on-first-certified", "--allow-product-merge"]
+        )
+        self.assertTrue(args_stop1.stop_on_first_certified)
+        self.assertTrue(args_stop1.allow_product_merge)
+
+        with TemporaryDirectory(dir=str(safe_tmpdir())) as td:
+            base = Path(td)
+            harness = FakeColabClusterHarness(
+                root=base / "h",
+                pool_behaviors={"v6e1": ["ok"] * 6},
+                first_boot_needs_build=False,
+            )
+            cfg = FleetConfig(
+                fleet_id="climb-fleet",
+                fleet_dir=base / "fleet",
+                num_shards=6,
+                pools=parse_pool_specs("v6e1"),
+                allow_product_merge=True,
+                max_cycles=2,
+                sync_interval_s=0.05,
+                colab_bin=base / "fake-colab",
+                ssh_key_path=base / "key" / "ed25519",
+                bins_cache_dir=base / "bins",
+                work_tmp_dir=base / "work",
+            )
+            orch = ColabFleetOrchestrator(
+                cfg,
+                runner=harness,
+                sleep_fn=lambda _: None,
+                local_certify_fn=lambda m, er, wd: AcceptanceReport(
+                    passed=True,
+                    static_zero_ok=True,
+                    powered_ok=True,
+                    empty_rect_ok=True,
+                    verified_empty_rect=[30, 30, 6, 6],
+                    max_empty_rect=[30, 30, 6, 6],
+                    score=(36, 6),
+                    joint_ok=True,
+                    battery_ok=True,
+                    capsule_ok=True,
+                ),
+                remote_certify_fn=lambda slot, m, er: (
+                    True,
+                    {"passed": True, "score": [36, 6]},
+                ),
+            )
+            # 校验远端命令绝不传静态模除 --num-shards，且包含 --empty-rect 6,6 与 --allow-product-merge
+            cmd_s5 = orch.build_remote_solver_command(orch.shards[5], resume=False)
+            self.assertNotIn("--num-shards", cmd_s5)
+            self.assertIn("--shard-id", cmd_s5)
+            self.assertEqual(cmd_s5[cmd_s5.index("--shard-id") + 1], "5")
+            self.assertIn("--empty-rect", cmd_s5)
+            self.assertEqual(cmd_s5[cmd_s5.index("--empty-rect") + 1], "6,6")
+            self.assertIn("--allow-product-merge", cmd_s5)
+            self.assertIn("--optimize-empty-rect", cmd_s5)
+            self.assertNotIn("--stop-on-first-certified", cmd_s5)
+            self.assertNotIn("--mem-gib", cmd_s5)
+            self.assertNotIn("--workers", cmd_s5)
+            from 重写.colab_fleet import HardwareProbe
+            orch.shards[5].hardware = HardwareProbe(
+                nproc=16,
+                mem_total_mib=int(round(62.8 * 1024)),
+                mem_avail_mib=int(round(58.4 * 1024)),
+                isa_tag="x86-64-v4",
+                avx512f=True,
+            )
+            cmd_s5_hw = orch.build_remote_solver_command(orch.shards[5], resume=False)
+            self.assertIn("--mem-gib", cmd_s5_hw)
+            self.assertEqual(cmd_s5_hw[cmd_s5_hw.index("--mem-gib") + 1], "58.4")
+            self.assertEqual(cmd_s5_hw[cmd_s5_hw.index("--workers") + 1], "16")
+            import ast as _ast
+            import 重写.colab_fleet as _cf_mod
+            _cf_floats = {
+                n.value
+                for n in _ast.walk(_ast.parse(Path(_cf_mod.__file__).read_text(encoding="utf-8")))
+                if isinstance(n, _ast.Constant) and isinstance(n.value, float)
+            }
+            self.assertNotIn(0.9, _cf_floats)
+            self.assertNotIn(64.0, _cf_floats)
+            cfg_stop1 = FleetConfig(
+                fleet_id="stop1-chk",
+                fleet_dir=base / "fleet_stop1",
+                num_shards=1,
+                stop_on_certified=True,
+                colab_bin=base / "fake-colab",
+                ssh_key_path=base / "key" / "ed25519",
+                bins_cache_dir=base / "bins",
+                work_tmp_dir=base / "work",
+            )
+            orch_stop1 = ColabFleetOrchestrator(cfg_stop1, runner=harness, sleep_fn=lambda _: None)
+            cmd_stop1 = orch_stop1.build_remote_solver_command(orch_stop1.shards[0], resume=False)
+            self.assertIn("--stop-on-first-certified", cmd_stop1)
+            self.assertNotIn("--optimize-empty-rect", cmd_stop1)
+
+            orch.ensure_ssh_key()
+            self.assertEqual(orch.ensure_shards_provisioned(), 6)
+
+            # 检验 hub/active_sessions.json 实时登记 6 台在线分片，可直接对接 WorkLeaseBook
+            active_doc = json.loads(
+                (orch.hub_dir / "active_sessions.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(active_doc["online_shards"], [0, 1, 2, 3, 4, 5])
+
+            # 模拟第 1 轮拿到 (36, 6) 首张认证图：默认 stop_on_certified=False 绝不早停，继续跑到 MAX_CYCLES_REACHED(2)
+            s0 = orch.shards[0].session_name
+            assert s0 is not None
+            harness.write_remote_shard_file(
+                s0,
+                0,
+                "best/清单.json",
+                json.dumps({"施工": [{"种类": "协议核心", "矩形": [20, 0, 9, 9]}]}),
+            )
+            orch.sync_all_shards_once()
+            self.assertEqual(orch.hub.current_incumbent_L(), (36, 6))
+            self.assertIsNone(orch.check_stop_conditions())
+            orch.sync_all_shards_once()
+            self.assertEqual(orch.check_stop_conditions(), "MAX_CYCLES_REACHED(2)")
+            orch.shutdown_all_and_verify_zero(reason="DONE")
+
+    def test_exact_fleet_id_orphan_sweep_never_kills_foreign_zmd_other_sessions(
+        self,
+    ) -> None:
+        with TemporaryDirectory(dir=str(safe_tmpdir())) as td:
+            base = Path(td)
+            harness = FakeColabClusterHarness(
+                root=base / "h",
+                pool_behaviors={"G4": ["ok"]},
+                first_boot_needs_build=False,
+            )
+            # 启动前已有异集群会话 zmd-other-pre，且运行中途又新增异集群会话 zmd-other-live 及本集群残留会话
+            harness.sessions["ep-other-pre"] = ServerSession(
+                name="zmd-other-s0-v6e1-0",
+                endpoint="ep-other-pre",
+                hardware="V6E1",
+                shape="Standard",
+                variant="TPU",
+            )
+            cfg = FleetConfig(
+                fleet_id="zmd-alpha",
+                fleet_dir=base / "fleet_alpha",
+                num_shards=1,
+                pools=parse_pool_specs("G4"),
+                colab_bin=base / "fake-colab",
+                ssh_key_path=base / "key" / "ed25519",
+                bins_cache_dir=base / "bins",
+                work_tmp_dir=base / "work",
+            )
+            orch = ColabFleetOrchestrator(cfg, runner=harness, sleep_fn=lambda _: None)
+            orch.preexisting_foreign_endpoints = {"ep-other-pre"}
+            orch.ensure_ssh_key()
+            self.assertEqual(orch.ensure_shards_provisioned(), 1)
+            self.assertTrue(
+                str(orch.shards[0].session_name).startswith("zmd-alpha-s0-")
+            )
+
+            # 运行中途：另一个并行集群新建了 zmd-other-s1-h100-0，同时本集群留下旧残留 zmd-alpha-stale 与 [?] 新孤儿
+            harness.sessions["ep-other-live"] = ServerSession(
+                name="zmd-other-s1-h100-0",
+                endpoint="ep-other-live",
+                hardware="H100",
+                shape="Standard",
+                variant="GPU",
+            )
+            harness.sessions["ep-alpha-stale"] = ServerSession(
+                name="zmd-alpha-stale-0",
+                endpoint="ep-alpha-stale",
+                hardware="G4",
+                shape="Standard",
+                variant="GPU",
+            )
+            orphan_ep = harness.add_orphan("G4")
+
+            swept = orch.sweep_unmanaged_orphans()
+            self.assertIn("ep-alpha-stale", swept)
+            self.assertIn(orphan_ep, swept)
+            self.assertNotIn("ep-other-pre", swept)
+            self.assertNotIn("ep-other-live", swept)
+            self.assertIn("ep-other-pre", harness.sessions)
+            self.assertIn("ep-other-live", harness.sessions)
+
+            # 本集群停机时同样绝不误杀两个异集群 zmd-other-* 会话
+            orch.shutdown_all_and_verify_zero(reason="ALPHA_DONE")
+            self.assertIn("ep-other-pre", harness.sessions)
+            self.assertIn("ep-other-live", harness.sessions)
+            self.assertEqual(len(harness.sessions), 2)
+
+    def test_consecutive_rsync_failures_probe_ssh_zmd_alive_before_killing_instance(
+        self,
+    ) -> None:
+        with TemporaryDirectory(dir=str(safe_tmpdir())) as td:
+            base = Path(td)
+            harness = FakeColabClusterHarness(
+                root=base / "h",
+                pool_behaviors={"G4": ["ok"]},
+                first_boot_needs_build=False,
+            )
+            cfg = FleetConfig(
+                fleet_id="probe-alive",
+                fleet_dir=base / "fleet",
+                num_shards=1,
+                pools=parse_pool_specs("G4"),
+                colab_bin=base / "fake-colab",
+                ssh_key_path=base / "key" / "ed25519",
+                bins_cache_dir=base / "bins",
+                work_tmp_dir=base / "work",
+            )
+            orch = ColabFleetOrchestrator(cfg, runner=harness, sleep_fn=lambda _: None)
+            orch.ensure_ssh_key()
+            self.assertEqual(orch.ensure_shards_provisioned(), 1)
+            sname = orch.shards[0].session_name
+            assert sname is not None
+
+            # 连续 2 轮 rsync 失败，但 SSH ZMD_ALIVE 仍存活 -> 严禁误杀机器！
+            harness.rsync_fail_sessions.add(sname)
+            orch.sync_all_shards_once()
+            self.assertEqual(orch.shards[0].consecutive_sync_failures, 1)
+            self.assertTrue(orch.shards[0].online)
+
+            sync2 = orch.sync_all_shards_once()
+            self.assertEqual(orch.shards[0].consecutive_sync_failures, 2)
+            self.assertTrue(orch.shards[0].online)
+            self.assertEqual(orch.shards[0].failover_count, 0)
+            self.assertEqual(sync2["preempted_shards"], [])
+            self.assertNotIn(sname, harness.stopped_targets)
+
+            # 当 SSH 探活亦失败时 -> 立即标记丢失并销毁旧实例触发故障转移
+            harness.ssh_dead_sessions.add(sname)
+            sync3 = orch.sync_all_shards_once()
+            self.assertFalse(orch.shards[0].online)
+            self.assertEqual(orch.shards[0].failover_count, 1)
+            self.assertEqual(sync3["preempted_shards"], [0])
+            self.assertIn(sname, harness.stopped_targets)
+
+    def test_avx512_x86_64_v4_bootstrap_flags_cache_isolation_and_tombstone_legacy_cut_sync(
+        self,
+    ) -> None:
+        boot_sh = build_remote_bootstrap_script()
+        self.assertIn("avx512f", boot_sh)
+        self.assertIn("-march=x86-64-v4", boot_sh)
+        self.assertIn("-C target-cpu=x86-64-v4", boot_sh)
+        self.assertIn("isa_tag.txt", boot_sh)
+
+        hw_v4 = parse_hardware_probe(
+            "ZMD_NPROC=48\nZMD_ARCH=x86_64\n"
+            "Mem: 180224 2000 175000 0 2000 176000\nZMD_DRIVE=0\nZMD_AVX512=1\n"
+        )
+        self.assertTrue(hw_v4.avx512f)
+        self.assertEqual(hw_v4.isa_tag, "x86-64-v4")
+        hw_base = parse_hardware_probe(
+            "ZMD_NPROC=16\nZMD_ARCH=x86_64\n"
+            "Mem: 65536 2000 60000 0 2000 61000\nZMD_DRIVE=0\nZMD_AVX512=0\n"
+        )
+        self.assertFalse(hw_base.avx512f)
+        self.assertEqual(hw_base.isa_tag, "x86-64")
+
+        with TemporaryDirectory(dir=str(safe_tmpdir())) as td:
+            base = Path(td)
+            # Shard 0 分配到 AVX-512 v6e1，Shard 1 分配到无 AVX-512 cpu-hm -> 必须分别编译并隔离缓存在 x86-64-v4/ 与 x86-64/
+            harness = FakeColabClusterHarness(
+                root=base / "h",
+                pool_behaviors={"v6e1": ["ok"], "cpu-hm": ["ok"]},
+                first_boot_needs_build=True,
+                avx512_sessions={"isa-fleet-s0-v6e1-0"},
+            )
+            bins_cache = base / "bins_iso"
+            cfg = FleetConfig(
+                fleet_id="isa-fleet",
+                fleet_dir=base / "fleet",
+                num_shards=2,
+                pools=parse_pool_specs("v6e1,cpu-hm"),
+                colab_bin=base / "fake-colab",
+                ssh_key_path=base / "key" / "ed25519",
+                bins_cache_dir=bins_cache,
+                work_tmp_dir=base / "work",
+            )
+            orch = ColabFleetOrchestrator(cfg, runner=harness, sleep_fn=lambda _: None)
+            orch.ensure_ssh_key()
+            self.assertEqual(orch.ensure_shards_provisioned(), 2)
+            self.assertEqual(orch.shards[0].hardware.isa_tag, "x86-64-v4")
+            self.assertEqual(orch.shards[1].hardware.isa_tag, "x86-64")
+            self.assertEqual(orch.shards[0].bootstrap_mode, "BUILT")
+            self.assertEqual(orch.shards[1].bootstrap_mode, "BUILT")
+
+            m_v4 = json.loads(
+                (bins_cache / "x86-64-v4" / "manifest.json").read_text(encoding="utf-8")
+            )
+            m_v1 = json.loads(
+                (bins_cache / "x86-64" / "manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(m_v4["isa_tag"], "x86-64-v4")
+            self.assertEqual(m_v1["isa_tag"], "x86-64")
+            self.assertIn(
+                b"x86-64-v4",
+                (bins_cache / "x86-64-v4" / "router").read_bytes(),
+            )
+            self.assertNotIn(
+                b"x86-64-v4",
+                (bins_cache / "x86-64" / "router").read_bytes(),
+            )
+
+            # 验证 CrdtHub 同时接纳历史 4 元组旧割与 WitnessHub tombstone 墓碑记录
+            from 重写.parallel import WitnessHub
+
+            s0 = orch.shards[0].session_name
+            s1 = orch.shards[1].session_name
+            assert s0 is not None and s1 is not None
+            legacy_4tuple_rule = {
+                "kind": "L1",
+                "static_only": True,
+                "w": 5,
+                "h": 6,
+                "fixture": {"walls": [["下", 1, "", 5]], "core": None, "reserves": []},
+                "shapes": [0, 1, 0],
+            }
+            legacy_rec = {
+                "id": canonical_digest(legacy_4tuple_rule),
+                "kind": "L1",
+                "rule": legacy_4tuple_rule,
+                "evidence": {"engine": "CP-SAT", "status": "INFEASIBLE", "mode": "old"},
+            }
+            w_bad = _make_witness_record("bad_jam")
+            tomb_rec = {
+                "kind": "tombstone",
+                "target_id": w_bad["id"],
+                "reason": "joint_probe_jammed",
+                "coords": [[15, 15, 3, 3]],
+                "id": canonical_digest({"kind": "tombstone", "target_id": w_bad["id"]}),
+            }
+            harness.write_remote_shard_file(
+                s0, 0, "cuts.jsonl", json.dumps(legacy_rec, ensure_ascii=False) + "\n"
+            )
+            harness.write_remote_shard_file(
+                s0, 0, "witnesses.jsonl", json.dumps(w_bad, ensure_ascii=False) + "\n"
+            )
+            orch.sync_all_shards_once()
+            self.assertEqual(len(orch.hub.seen_cut_ids), 1)
+
+            # Shard 1 发出针对 w_bad 的 tombstone 墓碑记录 -> Hub 合并并推送后，新 WitnessHub 导入后 0 残留该坏见证！
+            harness.write_remote_shard_file(
+                s1, 1, "witnesses.jsonl", json.dumps(tomb_rec, ensure_ascii=False) + "\n"
+            )
+            sync_tomb = orch.sync_all_shards_once()
+            self.assertEqual(sync_tomb["witnesses_added"], 1)
+            self.assertIn(w_bad["id"], orch.hub.tombstoned_witness_ids)
+
+            whub = WitnessHub(shared_jsonl_path=orch.hub.shared_witnesses_path)
+            self.assertIn(w_bad["id"], whub.tombstoned_ids)
+            self.assertNotIn(w_bad["id"], whub.records_by_id)
+            orch.shutdown_all_and_verify_zero(reason="ISA_TEST_DONE")
 
 
 if __name__ == "__main__":

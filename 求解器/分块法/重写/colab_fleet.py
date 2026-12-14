@@ -2,29 +2,25 @@
 
 核心工程能力：
 1. 统一大核大内存三池并发抢机与真机验货（默认主力 v6e1,G4 + 备用 H100；支持 --pools 手动显式指定 A100/L4/v5e1/cpu-hm）：
-   - v6e1: `colab new -s <name> --tpu v6e1`（建机超时 240s；若客户端超时，立即核查服务端 `colab sessions`
+   - v6e1: `colab new -s <name> --tpu v6e1`（建机超时 260s；若客户端超时，立即核查服务端 `colab sessions`
      接管异步建成的实例或以 `colab stop -s <endpoint>` 清理 `[?]` 孤儿，绝不漏管）；
    - G4 / H100: 裸传 `--gpu G4` / `--gpu H100`（严禁传 `--high-mem` 规避 colab-cli 0.8.1 `shape=hm` 导致的 HTTP 400）；
    - A100: `--gpu A100 --high-mem`（可选支持 `v5e1` / `L4` / `cpu-hm` 备用池）；
-   - 开机第一秒通过 SSH 查验远端真实 `nproc` 与 `free -m`，内存低于门槛（170G 四池默认 >= 75 GiB）
-     立即 `colab stop` 销毁重抢，遇 503 / 400 / 412 TooManyAssignments 自动退避轮询其他可用池。
-2. 极速远端环境自举与 glibc 跨发行版二进制兼容缓存（Remote Bootstrap）：
+   - 开机第一秒通过 SSH 查验远端真实 `nproc`、`free -m` 与 `/proc/cpuinfo` AVX-512 (`avx512f`) 支持，
+     内存低于门槛立即 `colab stop` 销毁重抢，遇 503 / 400 / 412 TooManyAssignments 自动退避轮询其他可用池。
+2. 极速远端环境自举、AVX-512 (`x86-64-v4`) 自动加速编译与按 `isa_tag` 隔离的二进制兼容缓存：
    - 仅打包干净最小求解源码与规格数据（零 `.git` 历史、零仓库根草稿 `.txt`、零字节码与构建垃圾）；
-   - 自动检测/安装远端 `ortools`，校验 `router` / `endfield-sim` / `ip-check` / `rewrite-joint-probe`
-     在远端 Ubuntu 容器上的动态链接与零参运行兼容性；若本机新 glibc 二进制在远端报 `GLIBC_... not found`，
-     自动在远端多核机器就地编译 C++20 与 Rust release 二进制，并原子缓存回本机
-     `$HOME/zmd-work/colab-tmp/colab-bins/`，后续新实例 3 秒直传免重编。
-3. 每 30~45 秒 CRDT 中央集线器双向热同步与本机+远端双重权威认证：
-   - 本机 `$HOME/zmd-work/runs/colab-fleet/<fleet_id>/` 维护 `hub/shared_cuts.jsonl`、
-     `hub/shared_witnesses.jsonl`、`hub/global_best.json` 与各分片 `shards/shard-<i>/` 完整增量镜像；
-   - 基于 `rsync` over `colab ssh --proxy-mode` 执行 Pull -> CRDT 去重合并 -> 双重 `certify_full_factory`
-     整厂静态+动态权威认证 -> Push 回各在线实例 `--shared-hub-dir`（可选 `/content/drive` 双写镜像）。
-4. 掉线/抢占自动换机 `--resume` 无缝续跑（0 永久割丢失）。
-5. 硬核 CU 额度熔断器与零孤儿退出保证：
-   - 实时轮询 `colab usage` 监控余额变化与 `CU/hr` 费率，支持 `--max-cu-spend`、`--max-hours`
-     及认证出合格 `70x70` 整厂图后立即优雅拉回产物并全集群停机；
-   - 注册 `SIGINT / SIGTERM / atexit` 退出钩子，核查服务端全量 `colab sessions` 列表逐一清理，
-     确保退出后 `Active assignments == 0` 且 `Usage rate == 0.00/hr`。
+   - 远端 `/proc/cpuinfo` 含 `avx512f` 时自动为 `g++` 开启 `-march=x86-64-v4`、为 `cargo build` 开启
+     `RUSTFLAGS="-C target-cpu=x86-64-v4"`，并在 `$REMOTE_BINS_DIR/isa_tag.txt` 写入 `x86-64-v4`
+     （若上传的是非 `v4` 二进制则自动重编升级为 `v4`）；
+   - 本机二进制缓存按 `bins_cache_dir / isa_tag`（`x86-64-v4/` 与 `x86-64/`）严格隔离存储并在
+     `manifest.json` 记录 `"isa_tag"`，严防本机非 AVX-512 CPU 与远端 AVX-512 实例混用二进制。
+3. 无模除分片黑洞的共享 `hub/` 动态竞争与每 30~45 秒 CRDT 中央集线器双向热同步：
+   - `219` 默认 `--empty-rect 6,6` 自由位置保底优先；拿到首张认证图广播 `global_best.json` 后默认继续抬升
+     严格词典序下界 `L=(A, b)` 直至预算或时长耗尽（可选 `--stop-on-first-certified` 首图即停）；
+   - 不传静态模除 `--num-shards`，由 `hub/active_sessions.json` 维护实时在线分片供 `WorkLeaseBook` 秒级回收；
+   - `CrdtHub` 对接 `cuts.validate_external_cut_record` 零拒收兼容新旧签名割合并，并同步 `tombstone` 墓碑驱逐记录。
+4. 精确 `fleet_id` 会话隔离、rsync 连续失败杀机前 SSH `ZMD_ALIVE` 探活防误杀、硬核 CU 额度熔断与退出清零保证。
 """
 
 from __future__ import annotations
@@ -67,8 +63,15 @@ from 重写.cuts import (
     atomic_write_json,
     canonical_digest,
     load_jsonl_resilient,
+    validate_external_cut_record,
 )
-from 重写.spec import InterfacePolicy, PowerPolicy, StoragePolicy, WallPolicy
+from 重写.spec import (
+    FacilityPolicy,
+    InterfacePolicy,
+    PowerPolicy,
+    StoragePolicy,
+    WallPolicy,
+)
 
 
 REWRITE_DIR = Path(__file__).resolve().parent
@@ -83,10 +86,6 @@ REMOTE_WORK_DIR = "/content/zmd_work"
 REMOTE_RUN_ROOT = "/content/run"
 REMOTE_HUB_DIR = "/content/hub"
 REMOTE_DRIVE_ROOT = "/content/drive/MyDrive/zmd-colab-fleet"
-
-DEFAULT_219_EMPTY_RECT_SCHEDULE = (
-    "64,0,6,6;62,0,8,8;60,0,10,10;58,0,12,12;56,0,14,14"
-)
 
 
 def default_colab_work_root() -> Path:
@@ -148,6 +147,19 @@ def default_bins_cache_dir() -> Path:
     return default_colab_work_root() / "colab-bins"
 
 
+def _local_host_isa_tag() -> str:
+    """探测本机 `/proc/cpuinfo` 是否支持 `avx512f`，返回对应 ISA 标签。"""
+    cpuinfo = Path("/proc/cpuinfo")
+    try:
+        if cpuinfo.is_file():
+            txt = cpuinfo.read_text(encoding="utf-8", errors="ignore").lower()
+            if re.search(r"\bavx512f\b", txt):
+                return "x86-64-v4"
+    except OSError:
+        pass
+    return "x86-64"
+
+
 def sanitize_display_path(path: Path | str) -> str:
     """脱敏显示路径：仓库内转相对路径，用户主目录下转 $HOME/...，绝不暴露本机用户名。"""
     p = Path(path)
@@ -207,7 +219,7 @@ class PoolSpec:
 
     def build_assign_env(self, base_env: dict[str, str] | None = None) -> dict[str, str]:
         env = dict(base_env if base_env is not None else os.environ)
-        req_timeout = int(min(100.0, max(30.0, round(self.create_timeout_s))))
+        req_timeout = int(max(1, round(self.create_timeout_s)))
         env["COLAB_CLI_REQUEST_TIMEOUT"] = str(req_timeout)
         env["COLAB_CLI_ASSIGN_RETRIES"] = str(max(0, int(self.assign_retries)))
         env["COLAB_CLI_RETRY_BACKOFF"] = str(max(1.0, float(self.retry_backoff_s)))
@@ -495,13 +507,15 @@ def parse_colab_usage(output: str) -> UsageSnapshot:
 
 @dataclass(frozen=True)
 class HardwareProbe:
-    """开机第一秒 SSH 硬件验货结果。"""
+    """开机第一秒 SSH 硬件验货结果（含 AVX-512 `x86-64-v4` ISA 标签）。"""
 
     nproc: int
     mem_total_mib: int
     mem_avail_mib: int
     arch: str = "x86_64"
     drive_mounted: bool = False
+    avx512f: bool = False
+    isa_tag: str = "x86-64"
 
     @property
     def mem_total_gib(self) -> float:
@@ -513,12 +527,14 @@ class HardwareProbe:
 
 
 def parse_hardware_probe(output: str) -> HardwareProbe:
-    """解析远端探测输出（支持结构化键值与原始 `nproc && free -m` 输出）。"""
+    """解析远端探测输出（支持结构化键值、`/proc/cpuinfo` `avx512f` 标志与原始 `nproc && free -m` 输出）。"""
     nproc_val: int | None = None
     mem_total: int | None = None
     mem_avail: int | None = None
     arch = "x86_64"
     drive_mounted = False
+    avx512f = False
+    explicit_isa: str | None = None
 
     for raw in output.splitlines():
         line = raw.strip()
@@ -530,6 +546,14 @@ def parse_hardware_probe(output: str) -> HardwareProbe:
             arch = line.split("=", 1)[1].strip()
         elif line.startswith("ZMD_DRIVE="):
             drive_mounted = line.split("=", 1)[1].strip() == "1"
+        elif line.startswith("ZMD_AVX512="):
+            avx512f = line.split("=", 1)[1].strip() in ("1", "true", "True", "yes")
+        elif line.startswith("ZMD_ISA="):
+            explicit_isa = line.split("=", 1)[1].strip()
+        elif line.lower().startswith("flags") and ":" in line:
+            flags_txt = line.split(":", 1)[1].lower()
+            if re.search(r"\bavx512f\b", flags_txt):
+                avx512f = True
         elif line.lower().startswith("mem:"):
             parts = line.split()
             if len(parts) >= 2 and parts[1].isdigit():
@@ -543,12 +567,17 @@ def parse_hardware_probe(output: str) -> HardwareProbe:
 
     if nproc_val is None or nproc_val <= 0 or mem_total is None or mem_total <= 0:
         raise ValueError(f"无法解析远端硬件规格输出: {output.strip()!r}")
+    if explicit_isa == "x86-64-v4":
+        avx512f = True
+    isa_tag = explicit_isa if explicit_isa else ("x86-64-v4" if avx512f else "x86-64")
     return HardwareProbe(
         nproc=nproc_val,
         mem_total_mib=mem_total,
         mem_avail_mib=mem_avail if mem_avail is not None else mem_total,
         arch=arch,
         drive_mounted=drive_mounted,
+        avx512f=avx512f,
+        isa_tag=isa_tag,
     )
 
 
@@ -755,7 +784,7 @@ def build_rsync_ssh_transport(
     *,
     force: bool = False,
 ) -> str:
-    """构建 #25 真机实测验证的 `rsync -e` over `colab ssh --proxy-mode` 传输命令串。"""
+    """构建真机验证的 `rsync -e` over `colab ssh --proxy-mode` 传输命令串。"""
     force_opt = "--force " if force else ""
     proxy_cmd = (
         f"{shlex.quote(str(colab_bin))} ssh --proxy-mode {force_opt}"
@@ -781,7 +810,7 @@ def build_remote_bootstrap_script(
     remote_tmp_dir: str = REMOTE_TMP_DIR,
     remote_work_dir: str = REMOTE_WORK_DIR,
 ) -> str:
-    """生成远端 Colab Ubuntu x86_64 实例自举脚本：ortools 检测安装 + glibc 动态链接核验 + 按需多核原生重编。"""
+    """生成远端实例自举脚本：ortools 检测 + AVX-512 (`x86-64-v4`) 探测与升级重编 + glibc 链接核验。"""
     jp_cargo_toml, jp_sig = compute_remote_joint_probe_signature(remote_repo_dir)
     return f"""set -euo pipefail
 export TMPDIR={shlex.quote(remote_tmp_dir)}
@@ -808,7 +837,7 @@ check_one_bin() {{
   fi
   local probe_out
   probe_out="$("$bin_path" 2>&1 || true)"
-  if echo "$probe_out" | grep -qiE "GLIBC_|GLIBCXX_|version .* not found|cannot execute|Exec format error"; then
+  if echo "$probe_out" | grep -qiE "GLIBC_|GLIBCXX_|version .* not found|cannot execute|Exec format error|Illegal instruction"; then
     return 1
   fi
   if [ -n "$expect_marker" ] && ! echo "$probe_out" | grep -qF "$expect_marker"; then
@@ -817,6 +846,21 @@ check_one_bin() {{
   return 0
 }}
 
+REMOTE_ISA="x86-64"
+CXX_ISA_FLAGS=""
+RUST_ISA_FLAGS=""
+if grep -qwi avx512f /proc/cpuinfo 2>/dev/null; then
+  REMOTE_ISA="x86-64-v4"
+  CXX_ISA_FLAGS="-march=x86-64-v4"
+  RUST_ISA_FLAGS="-C target-cpu=x86-64-v4"
+fi
+
+ISA_TAG_FILE={shlex.quote(remote_bins_dir)}/isa_tag.txt
+CACHED_ISA=""
+if [ -f "$ISA_TAG_FILE" ]; then
+  CACHED_ISA="$(tr -d '[:space:]' < "$ISA_TAG_FILE")"
+fi
+
 ROUTER_BIN={shlex.quote(remote_bins_dir)}/lower/bin/router
 SIM_BIN={shlex.quote(remote_bins_dir)}/endfield-sim
 IP_BIN={shlex.quote(remote_bins_dir)}/ip-check
@@ -824,6 +868,13 @@ JP_BIN={shlex.quote(remote_bins_dir)}/rewrite-joint-probe
 
 need_cpp=0
 need_rust=0
+if [ "$REMOTE_ISA" = "x86-64-v4" ] && [ "$CACHED_ISA" != "x86-64-v4" ]; then
+  need_cpp=1
+  need_rust=1
+elif [ "$REMOTE_ISA" != "x86-64-v4" ] && [ "$CACHED_ISA" = "x86-64-v4" ]; then
+  need_cpp=1
+  need_rust=1
+fi
 if ! check_one_bin "$ROUTER_BIN" "joint STATE"; then
   need_cpp=1
 fi
@@ -838,7 +889,7 @@ if [ "$need_cpp" -eq 1 ]; then
   if ! command -v g++ >/dev/null 2>&1; then
     apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq g++
   fi
-  g++ -std=c++20 -O3 -DNDEBUG {shlex.quote(remote_repo_dir)}/求解器/分块法/下层/src/router.cpp -o "$ROUTER_BIN.part"
+  g++ -std=c++20 -O3 -DNDEBUG $CXX_ISA_FLAGS {shlex.quote(remote_repo_dir)}/求解器/分块法/下层/src/router.cpp -o "$ROUTER_BIN.part"
   chmod 755 "$ROUTER_BIN.part"
   mv "$ROUTER_BIN.part" "$ROUTER_BIN"
   built_any=1
@@ -865,6 +916,9 @@ if [ "$need_rust" -eq 1 ]; then
   fi
 
   export CARGO_TARGET_DIR="$TMPDIR/cargo_target"
+  if [ -n "$RUST_ISA_FLAGS" ]; then
+    export RUSTFLAGS="$RUST_ISA_FLAGS"
+  fi
   cargo build --release -j "$JOBS" --manifest-path {shlex.quote(remote_repo_dir)}/规则模拟器/Cargo.toml --bin endfield-sim
   cp -f "$CARGO_TARGET_DIR/release/endfield-sim" "$SIM_BIN.part"
   chmod 755 "$SIM_BIN.part"
@@ -894,10 +948,12 @@ check_one_bin "$SIM_BIN" "endfield-sim"
 check_one_bin "$IP_BIN" "ip-check"
 check_one_bin "$JP_BIN" "joint-probe"
 
+printf '%s\n' "$REMOTE_ISA" > "$ISA_TAG_FILE"
 cp -f "$JP_BIN" {shlex.quote(remote_work_dir)}/build/joint-probe/target/release/rewrite-joint-probe
 chmod 755 {shlex.quote(remote_work_dir)}/build/joint-probe/target/release/rewrite-joint-probe
 printf '%s\n' {shlex.quote(jp_sig)} > {shlex.quote(remote_work_dir)}/build/joint-probe/source.sha256
 
+echo "ZMD_BOOTSTRAP_ISA=$REMOTE_ISA"
 if [ "$built_any" -eq 1 ]; then
   echo "ZMD_BOOTSTRAP_STATUS=BUILT"
 else
@@ -907,7 +963,7 @@ fi
 
 
 class CrdtHub:
-    """本机 CRDT 真相集线器：维护去重永久割 `shared_cuts.jsonl`、正例见证 `shared_witnesses.jsonl` 与单调最优 `global_best.json`。"""
+    """本机 CRDT 真相集线器：维护去重永久割 `shared_cuts.jsonl`、含墓碑见证 `shared_witnesses.jsonl`、在线表 `active_sessions.json` 与 `global_best.json`。"""
 
     def __init__(self, hub_dir: Path) -> None:
         self.hub_dir = Path(hub_dir)
@@ -915,9 +971,12 @@ class CrdtHub:
         self.shared_cuts_path = self.hub_dir / "shared_cuts.jsonl"
         self.shared_witnesses_path = self.hub_dir / "shared_witnesses.jsonl"
         self.global_best_path = self.hub_dir / "global_best.json"
+        self.active_sessions_path = self.hub_dir / "active_sessions.json"
 
         self.seen_cut_ids: set[str] = set()
+        self._known_raw_and_norm_cut_ids: set[str] = set()
         self.seen_witness_ids: set[str] = set()
+        self.tombstoned_witness_ids: set[str] = set()
         self._shard_cut_counts: dict[int, int] = {}
         self._shard_witness_counts: dict[int, int] = {}
         self._certified_manifest_digests: dict[
@@ -930,16 +989,28 @@ class CrdtHub:
             atomic_write_bytes(self.shared_witnesses_path, b"")
 
         for rec in load_jsonl_resilient(self.shared_cuts_path, repair_torn_tail=True):
-            cid = self._validate_and_extract_cut_id(rec)
-            if cid is not None:
-                self.seen_cut_ids.add(cid)
+            parsed = self._validate_and_normalize_cut(rec)
+            if parsed is not None:
+                raw_cid, norm_cid, _, _, _ = parsed
+                self.seen_cut_ids.add(norm_cid)
+                self._known_raw_and_norm_cut_ids.update({raw_cid, norm_cid})
 
         for rec in load_jsonl_resilient(
             self.shared_witnesses_path, repair_torn_tail=True
         ):
-            wid = self._extract_witness_id(rec)
-            if wid is not None:
-                self.seen_witness_ids.add(wid)
+            if rec.get("kind") == "tombstone":
+                tid = str(rec.get("target_id") or "").strip()
+                if tid:
+                    self.tombstoned_witness_ids.add(tid)
+                    tomb_id = str(
+                        rec.get("id")
+                        or canonical_digest({"kind": "tombstone", "target_id": tid})
+                    )
+                    self.seen_witness_ids.add(tomb_id)
+            else:
+                wid = self._extract_witness_id(rec)
+                if wid is not None:
+                    self.seen_witness_ids.add(wid)
 
         self.global_best: dict[str, Any] = self._load_or_init_global_best()
 
@@ -964,39 +1035,54 @@ class CrdtHub:
         atomic_write_json(self.global_best_path, default_doc)
         return default_doc
 
+    def update_active_sessions(
+        self, fleet_id: str, shards: Sequence["ShardSlot"]
+    ) -> dict[str, Any]:
+        """原子更新 `hub/active_sessions.json`，供 `WorkLeaseBook` 秒级回收掉线分片租约。"""
+        online_shards: list[int] = []
+        online_sessions: list[str] = []
+        sessions_map: dict[str, dict[str, Any]] = {}
+        for slot in shards:
+            if slot.online and slot.session_name:
+                online_shards.append(int(slot.shard_id))
+                online_sessions.append(str(slot.session_name))
+                sessions_map[str(slot.shard_id)] = {
+                    "shard_id": int(slot.shard_id),
+                    "session_name": slot.session_name,
+                    "endpoint": slot.endpoint,
+                    "pool_id": slot.pool_id,
+                }
+        doc: dict[str, Any] = {
+            "version": 1,
+            "fleet_id": str(fleet_id),
+            "updated_at": round(time(), 3),
+            "online_shards": online_shards,
+            "online_sessions": online_sessions,
+            "sessions": sessions_map,
+        }
+        atomic_write_json(self.active_sessions_path, doc)
+        return doc
+
     @staticmethod
-    def _validate_and_extract_cut_id(rec: dict[str, Any]) -> str | None:
-        """严守完备性红线：仅接纳 CP-SAT INFEASIBLE、static_only=True 且摘要吻合的合法永久割。"""
+    def _validate_and_normalize_cut(
+        rec: dict[str, Any],
+    ) -> tuple[str, str, dict, dict, dict] | None:
+        """对接 cuts.validate_external_cut_record 强校验并自动归一化新旧签名割。"""
         if not isinstance(rec, dict):
             return None
-        rule = rec.get("rule")
-        ev = rec.get("evidence")
-        if not isinstance(rule, dict) or not isinstance(ev, dict):
-            return None
-        if ev.get("engine") != "CP-SAT" or ev.get("status") != "INFEASIBLE":
-            return None
-        if not rule.get("static_only", True):
-            return None
-        kind = rule.get("kind")
-        if kind not in ("L1", "exact_relaxed"):
-            return None
-        if kind == "exact_relaxed":
-            required_keys = (
-                "boxes",
-                "direct_mode",
-                "allow_boundary_bridge",
-                "allow_product_merge",
-                "half_leaf_three_way",
-                "power_scope",
-            )
-            if any(k not in rule for k in required_keys):
-                return None
-        clean_rule = {k: v for k, v in rule.items() if k != "id"}
-        expected_id = canonical_digest(clean_rule)
         raw_id = rec.get("id")
-        if raw_id is not None and str(raw_id) != expected_id:
+        if not isinstance(raw_id, str):
             return None
-        return expected_id
+        try:
+            norm_cid, norm_rule, ev, src_dict = validate_external_cut_record(rec)
+        except ValueError:
+            return None
+        return raw_id, norm_cid, norm_rule, ev, src_dict
+
+    @classmethod
+    def _validate_and_extract_cut_id(cls, rec: dict[str, Any]) -> str | None:
+        parsed = cls._validate_and_normalize_cut(rec)
+        return parsed[1] if parsed is not None else None
 
     @staticmethod
     def _extract_witness_id(rec: dict[str, Any]) -> str | None:
@@ -1010,7 +1096,7 @@ class CrdtHub:
     def merge_shard_cuts(
         self, shard_id: int, cuts_jsonl_path: Path
     ) -> tuple[int, int]:
-        """增量去重合并单分片 `cuts.jsonl` -> `hub/shared_cuts.jsonl`，返回 `(新增条数, 拒绝非法条数)`。"""
+        """增量去重合并单分片 `cuts.jsonl` -> `hub/shared_cuts.jsonl`（兼容新旧签名割自动升级）。"""
         rows = load_jsonl_resilient(cuts_jsonl_path, repair_torn_tail=True)
         start_idx = self._shard_cut_counts.get(shard_id, 0)
         if len(rows) < start_idx:
@@ -1018,22 +1104,27 @@ class CrdtHub:
         added = 0
         rejected = 0
         for rec in rows[start_idx:]:
-            cid = self._validate_and_extract_cut_id(rec)
-            if cid is None:
+            parsed = self._validate_and_normalize_cut(rec)
+            if parsed is None:
                 rejected += 1
                 continue
-            if cid in self.seen_cut_ids:
+            raw_cid, norm_cid, norm_rule, ev, src_dict = parsed
+            if (
+                norm_cid in self.seen_cut_ids
+                or raw_cid in self._known_raw_and_norm_cut_ids
+            ):
+                self._known_raw_and_norm_cut_ids.update({raw_cid, norm_cid})
                 continue
-            clean_rule = {k: v for k, v in rec["rule"].items() if k != "id"}
             normalized_rec = {
-                "id": cid,
-                "kind": clean_rule["kind"],
-                "rule": clean_rule,
-                "evidence": rec["evidence"],
-                "source": dict(rec.get("source") or {}, merged_from_shard=shard_id),
+                "id": norm_cid,
+                "kind": norm_rule["kind"],
+                "rule": norm_rule,
+                "evidence": ev,
+                "source": dict(src_dict, merged_from_shard=shard_id),
             }
             append_jsonl_durable(self.shared_cuts_path, normalized_rec)
-            self.seen_cut_ids.add(cid)
+            self.seen_cut_ids.add(norm_cid)
+            self._known_raw_and_norm_cut_ids.update({raw_cid, norm_cid})
             added += 1
         self._shard_cut_counts[shard_id] = len(rows)
         return added, rejected
@@ -1041,15 +1132,47 @@ class CrdtHub:
     def merge_shard_witnesses(
         self, shard_id: int, witnesses_jsonl_path: Path
     ) -> int:
-        """增量去重合并单分片 `witnesses.jsonl` -> `hub/shared_witnesses.jsonl`，返回新增条数。"""
+        """增量去重合并单分片 `witnesses.jsonl`（含 `tombstone` 墓碑驱逐记录）-> `hub/shared_witnesses.jsonl`。"""
         rows = load_jsonl_resilient(witnesses_jsonl_path, repair_torn_tail=True)
         start_idx = self._shard_witness_counts.get(shard_id, 0)
         if len(rows) < start_idx:
             start_idx = 0
         added = 0
         for rec in rows[start_idx:]:
+            if not isinstance(rec, dict) or not rec:
+                continue
+            if rec.get("kind") == "tombstone":
+                tid = str(rec.get("target_id") or "").strip()
+                if not tid:
+                    continue
+                tomb_id = str(
+                    rec.get("id")
+                    or canonical_digest({"kind": "tombstone", "target_id": tid})
+                )
+                if (
+                    tid in self.tombstoned_witness_ids
+                    or tomb_id in self.seen_witness_ids
+                ):
+                    self.tombstoned_witness_ids.add(tid)
+                    self.seen_witness_ids.add(tomb_id)
+                    continue
+                out_tomb = dict(rec)
+                out_tomb["kind"] = "tombstone"
+                out_tomb["target_id"] = tid
+                out_tomb["id"] = tomb_id
+                out_tomb.setdefault("shard_id", int(shard_id))
+                append_jsonl_durable(self.shared_witnesses_path, out_tomb)
+                self.tombstoned_witness_ids.add(tid)
+                self.seen_witness_ids.add(tomb_id)
+                added += 1
+                continue
+
             wid = self._extract_witness_id(rec)
-            if wid is None or wid in self.seen_witness_ids:
+            if (
+                wid is None
+                or wid in self.seen_witness_ids
+                or wid in self.tombstoned_witness_ids
+            ):
                 continue
             out_rec = dict(rec)
             out_rec.setdefault("id", wid)
@@ -1148,15 +1271,17 @@ class FleetConfig:
     wall_policy: str = WallPolicy.FREE_47_GAP_FREE_ORE.value
     direct_mode: str = "both"
     allow_boundary_bridge: bool = True
+    allow_product_merge: bool = field(
+        default_factory=lambda: FacilityPolicy().allow_product_merge
+    )
 
     sync_interval_s: float = 35.0
     max_cu_spend: float = 300.0
     max_hours: float = 6.0
-    stop_on_certified: bool = True
-    target_empty_area: int = 36
+    stop_on_certified: bool = False
     auto_relaunch_on_unknown: bool = True
     mirror_drive: bool = True
-    exclusive_account_cleanup: bool = True
+    exclusive_account_cleanup: bool = False
     max_cycles: int | None = None
     bootstrap_only: bool = False
 
@@ -1172,7 +1297,7 @@ class FleetConfig:
     account_backoff_412_s: float = 60.0
 
     def __post_init__(self) -> None:
-        self.num_shards = max(1, min(4, int(self.num_shards)))
+        self.num_shards = max(1, int(self.num_shards))
         if self.fleet_dir is None:
             self.fleet_dir = default_fleet_runs_root() / self.fleet_id
         else:
@@ -1181,8 +1306,11 @@ class FleetConfig:
         self.ssh_key_path = Path(self.ssh_key_path)
         self.bins_cache_dir = Path(self.bins_cache_dir)
         self.work_tmp_dir = Path(self.work_tmp_dir)
+        self.allow_product_merge = bool(self.allow_product_merge)
+        self.stop_on_certified = bool(self.stop_on_certified)
+        self.exclusive_account_cleanup = bool(self.exclusive_account_cleanup)
         if self.case == "219" and not self.empty_rect and not self.scan_widths:
-            self.empty_rect = DEFAULT_219_EMPTY_RECT_SCHEDULE
+            self.empty_rect = "6,6"
 
 
 @dataclass
@@ -1205,7 +1333,7 @@ class ShardSlot:
 
 
 class ColabFleetOrchestrator:
-    """Colab 四池多机抢机、远程自举、30~45s CRDT 热同步、掉线重抢续跑与 CU 熔断守护器。"""
+    """Colab 多机抢机、AVX-512 远程自举、30~45s CRDT 热同步、掉线重抢续跑与 CU 熔断守护器。"""
 
     def __init__(
         self,
@@ -1254,6 +1382,7 @@ class ColabFleetOrchestrator:
             sdir = self.shards_root / f"shard-{idx}"
             sdir.mkdir(parents=True, exist_ok=True)
             self.shards.append(ShardSlot(shard_id=idx, local_dir=sdir))
+        self.hub.update_active_sessions(self.cfg.fleet_id, self.shards)
 
         self.pool_cooldown_until: dict[str, float] = {
             p.pool_id: 0.0 for p in self.cfg.pools
@@ -1297,6 +1426,17 @@ class ColabFleetOrchestrator:
     def log_event(self, kind: str, **fields: Any) -> None:
         payload = {"ts": round(time(), 3), "event": kind, **fields}
         append_jsonl_durable(self.events_path, payload)
+
+    def _refresh_active_sessions(self) -> None:
+        self.hub.update_active_sessions(self.cfg.fleet_id, self.shards)
+
+    def _build_session_name(self, shard_id: int, pool_id: str, seq_tag: int) -> str:
+        return f"{self.cfg.fleet_id}-s{shard_id}-{pool_id.lower()}-{seq_tag}"
+
+    def _is_owned_or_cleanable_session(self, srv: ServerSession) -> bool:
+        if srv.endpoint in self.preexisting_foreign_endpoints:
+            return False
+        return srv.is_orphan or srv.name.startswith(f"{self.cfg.fleet_id}-")
 
     def install_signal_handlers(self) -> None:
         if self._signals_installed:
@@ -1462,7 +1602,7 @@ class ColabFleetOrchestrator:
     def sweep_unmanaged_orphans(
         self, sessions: list[ServerSession] | None = None
     ) -> list[str]:
-        """清理所有不属于本集群在线分片（且非启动前外部固有）的 `[?]` 孤儿端点。"""
+        """清理所有非启动前外部固有的 `[?]` 孤儿及精确匹配 `f"{self.cfg.fleet_id}-"` 的本集群残留会话（绝不误杀异集群会话）。"""
         live = sessions if sessions is not None else self.list_server_sessions()
         managed_endpoints = {
             s.endpoint for s in self.shards if s.online and s.endpoint
@@ -1476,11 +1616,7 @@ class ColabFleetOrchestrator:
                 continue
             if srv.endpoint in managed_endpoints or srv.name in managed_names:
                 continue
-            if (
-                srv.is_orphan
-                or srv.name.startswith(f"{self.cfg.fleet_id}-")
-                or srv.name.startswith("zmd-")
-            ):
+            if srv.is_orphan or srv.name.startswith(f"{self.cfg.fleet_id}-"):
                 self.stop_target(srv.endpoint)
                 cleaned.append(srv.endpoint)
         if cleaned:
@@ -1488,10 +1624,11 @@ class ColabFleetOrchestrator:
         return cleaned
 
     def shutdown_all_and_verify_zero(
-        self, *, reason: str = "SHUTDOWN"
+        self, *, reason: str = "SHUTDOWN", force_exclusive: bool = False
     ) -> dict[str, Any]:
-        """停止全部实例并核查服务端 `colab sessions` 与 `colab usage`，确保 0 活跃分配、0.00 CU/hr。"""
+        """停止本集群全部实例并核查服务端会话与用量（开启独占清理或 `--stop-all` 时销毁账户全部会话）。"""
         self.stop_reason = self.stop_reason or reason
+        eff_exclusive = bool(self.cfg.exclusive_account_cleanup or force_exclusive)
         stopped_targets: list[str] = []
 
         for slot in self.shards:
@@ -1504,8 +1641,9 @@ class ColabFleetOrchestrator:
             slot.online = False
             slot.session_name = None
             slot.endpoint = None
+        self._refresh_active_sessions()
 
-        if self.cfg.exclusive_account_cleanup:
+        if eff_exclusive:
             self.runner([str(self.cfg.colab_bin), "stop", "--all"], timeout_s=45.0)
 
         remaining_sessions: list[ServerSession] = []
@@ -1518,8 +1656,7 @@ class ColabFleetOrchestrator:
             targets_to_kill = [
                 s
                 for s in srv_list
-                if self.cfg.exclusive_account_cleanup
-                or s.endpoint not in self.preexisting_foreign_endpoints
+                if eff_exclusive or self._is_owned_or_cleanable_session(s)
             ]
             for s in targets_to_kill:
                 self.stop_target(s.endpoint)
@@ -1536,17 +1673,14 @@ class ColabFleetOrchestrator:
             relevant_remaining = [
                 s
                 for s in remaining_sessions
-                if self.cfg.exclusive_account_cleanup
-                or s.endpoint not in self.preexisting_foreign_endpoints
+                if eff_exclusive or self._is_owned_or_cleanable_session(s)
             ]
             usage_zero_ok = (
                 final_usage is not None
                 and final_usage.active_assignments == 0
                 and final_usage.usage_rate_hr == 0.0
             )
-            if not relevant_remaining and (
-                usage_zero_ok or not self.cfg.exclusive_account_cleanup
-            ):
+            if not relevant_remaining and (usage_zero_ok or not eff_exclusive):
                 break
             if attempt < 2:
                 self.sleep_fn(1.0)
@@ -1666,7 +1800,8 @@ class ColabFleetOrchestrator:
             'echo "ZMD_NPROC=$(nproc)" && '
             'echo "ZMD_ARCH=$(uname -m)" && '
             "free -m && "
-            'if [ -d /content/drive/MyDrive ]; then echo "ZMD_DRIVE=1"; else echo "ZMD_DRIVE=0"; fi'
+            'if [ -d /content/drive/MyDrive ]; then echo "ZMD_DRIVE=1"; else echo "ZMD_DRIVE=0"; fi && '
+            'if grep -qwi avx512f /proc/cpuinfo 2>/dev/null; then echo "ZMD_AVX512=1"; else echo "ZMD_AVX512=0"; fi'
         )
         last_res: CommandResult | None = None
         for attempt in range(3):
@@ -1715,6 +1850,7 @@ class ColabFleetOrchestrator:
         slot.hardware = hw
         slot.consecutive_sync_failures = 0
         slot.online = True
+        self._refresh_active_sessions()
         self.log_event(
             "instance_ready",
             shard_id=slot.shard_id,
@@ -1723,6 +1859,7 @@ class ColabFleetOrchestrator:
             endpoint=endpoint,
             nproc=hw.nproc,
             mem_gib=hw.mem_total_gib,
+            isa_tag=hw.isa_tag,
             drive_mounted=hw.drive_mounted,
         )
 
@@ -1770,8 +1907,8 @@ class ColabFleetOrchestrator:
                     self.stop_target(target_orphan.endpoint)
                 continue
 
-            session_name = (
-                f"zmd-s{slot.shard_id}-{orphan_pool.pool_id.lower()}-{slot.failover_count}"
+            session_name = self._build_session_name(
+                slot.shard_id, orphan_pool.pool_id, slot.failover_count
             )
             if not self._try_adopt_orphan_endpoint(session_name, target_orphan):
                 self.stop_target(target_orphan.endpoint)
@@ -1813,11 +1950,10 @@ class ColabFleetOrchestrator:
         return claimed
 
     def allocate_verified_instance_for_shard(self, slot: ShardSlot) -> bool:
-        """从四池轮询为指定分片抢占并验明一台大内存实例；优先接管已异步建成的允许池 [?] 实例。"""
+        """从候选池轮询为指定分片抢占并验明一台大内存实例；优先接管已异步建成的允许池 [?] 实例。"""
         if self._shutdown_requested:
             return False
 
-        # 入口优先检查服务端是否已有刚异步建成的允许池 [?] 实例（如上一轮超时后建成的 v6e1），不受池冷却阻挡！
         before_sessions = self.list_server_sessions()
         if self._try_claim_existing_allowed_orphan(slot, sessions=before_sessions):
             return True
@@ -1834,7 +1970,9 @@ class ColabFleetOrchestrator:
                 return False
             self._pool_cursor = (self._pool_cursor + 1) % len(self.cfg.pools)
             seq_tag = slot.failover_count
-            session_name = f"zmd-s{slot.shard_id}-{pool.pool_id.lower()}-{seq_tag}"
+            session_name = self._build_session_name(
+                slot.shard_id, pool.pool_id, seq_tag
+            )
 
             if idx > 0:
                 before_sessions = self.list_server_sessions()
@@ -1870,7 +2008,6 @@ class ColabFleetOrchestrator:
             ]
 
             if res.returncode != 0 and matched_srv is None:
-                # 无论是本池慢启动还是此前 v6e1 跨池延迟异步建成，凡属允许硬件池一律优先接管，严禁跨池误杀！
                 if self._try_claim_existing_allowed_orphan(
                     slot, sessions=after_sessions
                 ):
@@ -1946,8 +2083,15 @@ class ColabFleetOrchestrator:
 
         return False
 
-    def _has_valid_cached_bins(self, fingerprint: str) -> bool:
-        meta_path = self.cfg.bins_cache_dir / "manifest.json"
+    def _isa_cache_dir(self, isa_tag: str = "x86-64") -> Path:
+        tag = str(isa_tag or "x86-64").strip() or "x86-64"
+        return self.cfg.bins_cache_dir / tag
+
+    def _has_valid_cached_bins(
+        self, fingerprint: str, isa_tag: str = "x86-64"
+    ) -> bool:
+        cdir = self._isa_cache_dir(isa_tag)
+        meta_path = cdir / "manifest.json"
         if not meta_path.is_file():
             return False
         try:
@@ -1956,23 +2100,32 @@ class ColabFleetOrchestrator:
             return False
         if meta.get("binary_fingerprint") != fingerprint:
             return False
+        if meta.get("isa_tag", isa_tag) != isa_tag:
+            return False
         required = ("router", "endfield-sim", "ip-check", "rewrite-joint-probe")
-        return all((self.cfg.bins_cache_dir / name).is_file() for name in required)
+        return all((cdir / name).is_file() for name in required)
 
-    def _stage_bins_upload_tree(self, fingerprint: str) -> tuple[Path, str]:
-        """准备推送到远端 `/content/zmd_bins/` 的预编译二进制暂存目录（优先用已验证 Colab 缓存）。"""
-        stage = self.cfg.work_tmp_dir / f".stage_bins_{self.cfg.fleet_id}"
+    def _stage_bins_upload_tree(
+        self, fingerprint: str, isa_tag: str = "x86-64"
+    ) -> tuple[Path, str]:
+        """准备推送到远端 `/content/zmd_bins/` 的预编译二进制暂存目录（严格按 `isa_tag` 子目录隔离防混用）。"""
+        stage = self.cfg.work_tmp_dir / f".stage_bins_{self.cfg.fleet_id}_{isa_tag}"
         if stage.exists():
             shutil.rmtree(stage)
         (stage / "lower" / "bin").mkdir(parents=True, exist_ok=True)
 
-        if self._has_valid_cached_bins(fingerprint):
-            shutil.copy2(
-                self.cfg.bins_cache_dir / "router", stage / "lower" / "bin" / "router"
-            )
+        if self._has_valid_cached_bins(fingerprint, isa_tag):
+            cdir = self._isa_cache_dir(isa_tag)
+            shutil.copy2(cdir / "router", stage / "lower" / "bin" / "router")
             for bname in ("endfield-sim", "ip-check", "rewrite-joint-probe"):
-                shutil.copy2(self.cfg.bins_cache_dir / bname, stage / bname)
+                shutil.copy2(cdir / bname, stage / bname)
+            (stage / "isa_tag.txt").write_text(f"{isa_tag}\n", encoding="utf-8")
             return stage, "colab_cache"
+
+        # 严防本机非 AVX-512 CPU 与远端 AVX-512 实例混用二进制
+        host_isa = _local_host_isa_tag()
+        if host_isa != isa_tag:
+            return stage, "empty"
 
         local_candidates = [
             (
@@ -2002,12 +2155,14 @@ class ColabFleetOrchestrator:
             if src_p.is_file():
                 shutil.copy2(src_p, dst_p)
                 copied_any = True
+        if copied_any:
+            (stage / "isa_tag.txt").write_text(f"{host_isa}\n", encoding="utf-8")
         return stage, ("host_probe" if copied_any else "empty")
 
     def _cache_remote_built_binaries(
-        self, session_name: str, fingerprint: str
+        self, session_name: str, fingerprint: str, isa_tag: str = "x86-64"
     ) -> None:
-        """从远端拉回刚在 Colab Ubuntu 上原生编译通过的 4 个二进制，原子写入 `$HOME/zmd-work/colab-tmp/colab-bins/`。"""
+        """从远端拉回原生编译通过的 4 个二进制，按 `bins_cache_dir / isa_tag` 原子隔离写入缓存。"""
         pull_stage = (
             self.cfg.work_tmp_dir / f".pull_bins_{session_name}_{os.getpid()}"
         )
@@ -2026,17 +2181,20 @@ class ColabFleetOrchestrator:
                     f"回拉远端编译二进制失败: {res.stderr.strip()}"
                 )
 
+            eff_isa = isa_tag
+            isa_file = pull_stage / "isa_tag.txt"
+            if isa_file.is_file():
+                raw_tag = isa_file.read_text(encoding="utf-8", errors="ignore").strip()
+                if raw_tag:
+                    eff_isa = raw_tag
+
+            cdir = self._isa_cache_dir(eff_isa)
+            cdir.mkdir(parents=True, exist_ok=True)
             mapping = {
-                pull_stage
-                / "lower"
-                / "bin"
-                / "router": self.cfg.bins_cache_dir / "router",
-                pull_stage
-                / "endfield-sim": self.cfg.bins_cache_dir / "endfield-sim",
-                pull_stage / "ip-check": self.cfg.bins_cache_dir / "ip-check",
-                pull_stage
-                / "rewrite-joint-probe": self.cfg.bins_cache_dir
-                / "rewrite-joint-probe",
+                pull_stage / "lower" / "bin" / "router": cdir / "router",
+                pull_stage / "endfield-sim": cdir / "endfield-sim",
+                pull_stage / "ip-check": cdir / "ip-check",
+                pull_stage / "rewrite-joint-probe": cdir / "rewrite-joint-probe",
             }
             for src_b, dst_b in mapping.items():
                 if not src_b.is_file():
@@ -2044,11 +2202,13 @@ class ColabFleetOrchestrator:
                 atomic_write_bytes(dst_b, src_b.read_bytes())
                 os.chmod(dst_b, 0o755)
 
+            atomic_write_bytes(cdir / "isa_tag.txt", f"{eff_isa}\n".encode("utf-8"))
             _, jp_sig = compute_remote_joint_probe_signature()
             atomic_write_json(
-                self.cfg.bins_cache_dir / "manifest.json",
+                cdir / "manifest.json",
                 {
                     "binary_fingerprint": fingerprint,
+                    "isa_tag": eff_isa,
                     "joint_probe_sha256": jp_sig,
                     "cached_from_session": session_name,
                     "updated_at": round(time(), 3),
@@ -2058,15 +2218,17 @@ class ColabFleetOrchestrator:
                 "colab_bins_cached",
                 session_name=session_name,
                 fingerprint=fingerprint,
-                cache_dir=sanitize_display_path(self.cfg.bins_cache_dir),
+                isa_tag=eff_isa,
+                cache_dir=sanitize_display_path(cdir),
             )
         finally:
             shutil.rmtree(pull_stage, ignore_errors=True)
 
     def bootstrap_remote_instance(self, slot: ShardSlot) -> None:
-        """在已验货实例上完成最小源码同步、二进制缓存直传/原生重编与环境自举。"""
+        """在已验货实例上完成最小源码同步、按 `isa_tag` 二进制缓存直传/原生重编与环境自举。"""
         assert slot.session_name is not None
         sname = slot.session_name
+        isa_tag = slot.hardware.isa_tag if slot.hardware is not None else "x86-64"
         if not self.bundle_meta or not self.bundle_path.is_file():
             self.bundle_meta = build_clean_source_bundle(
                 self.bundle_path, repo_root=self.cfg.repo_root
@@ -2096,7 +2258,9 @@ class ColabFleetOrchestrator:
         if up_tar.returncode != 0:
             raise RuntimeError(f"上传最小源码包失败: {up_tar.stderr.strip()}")
 
-        stage_dir, bin_source = self._stage_bins_upload_tree(fingerprint)
+        stage_dir, bin_source = self._stage_bins_upload_tree(
+            fingerprint, isa_tag=isa_tag
+        )
         try:
             if bin_source != "empty":
                 up_bins = self.run_rsync(
@@ -2126,12 +2290,13 @@ class ColabFleetOrchestrator:
         built_remotely = "ZMD_BOOTSTRAP_STATUS=BUILT" in boot_res.stdout
         slot.bootstrap_mode = "BUILT" if built_remotely else "CACHED"
         if built_remotely:
-            self._cache_remote_built_binaries(sname, fingerprint)
+            self._cache_remote_built_binaries(sname, fingerprint, isa_tag=isa_tag)
 
         self.log_event(
             "remote_bootstrapped",
             shard_id=slot.shard_id,
             session_name=sname,
+            isa_tag=isa_tag,
             mode=slot.bootstrap_mode,
             bin_source=bin_source,
         )
@@ -2150,11 +2315,8 @@ class ColabFleetOrchestrator:
     def build_remote_solver_command(
         self, slot: ShardSlot, *, resume: bool
     ) -> list[str]:
+        """构造远端求解器命令：废除静态模除 `--num-shards`，以 `--shard-id` + `--shared-hub-dir` 动态竞争任务。"""
         hw = slot.hardware
-        cores = hw.nproc if hw is not None else 8
-        usable_gib = round(
-            max(4.0, (hw.mem_avail_gib if hw is not None else 64.0) * 0.9), 1
-        )
         round_seed = (
             int(self.cfg.seed) + slot.shard_id * 97 + slot.solver_round * 997
         )
@@ -2169,16 +2331,22 @@ class ColabFleetOrchestrator:
             str(self.cfg.case),
             "--budget",
             str(self.cfg.per_stage_budget_s),
-            "--workers",
-            str(cores),
-            "--total-workers",
-            str(cores),
-            "--mem-gib",
-            str(usable_gib),
-            "--shard-id",
+        ]
+        if hw is not None:
+            argv.extend(
+                [
+                    "--workers",
+                    str(hw.nproc),
+                    "--total-workers",
+                    str(hw.nproc),
+                    "--mem-gib",
+                    str(round(hw.mem_avail_gib, 1)),
+                ]
+            )
+        argv.extend(
+            [
+                "--shard-id",
             str(slot.shard_id),
-            "--num-shards",
-            str(self.cfg.num_shards),
             "--seed",
             str(round_seed),
             "--power-policy",
@@ -2193,17 +2361,28 @@ class ColabFleetOrchestrator:
             str(self.cfg.direct_mode),
             "--run-dir",
             remote_shard_dir,
-            "--shared-hub-dir",
-            REMOTE_HUB_DIR,
-            "--json",
-        ]
+                "--shared-hub-dir",
+                REMOTE_HUB_DIR,
+                "--json",
+            ]
+        )
+        if self.cfg.allow_product_merge:
+            argv.append("--allow-product-merge")
+        else:
+            argv.append("--no-product-merge")
         if not self.cfg.allow_boundary_bridge:
             argv.append("--no-boundary-bridge")
         if self.cfg.scan_widths:
             argv.extend(["--scan-widths", str(self.cfg.scan_widths)])
         elif self.cfg.empty_rect:
             argv.extend(["--empty-rect", str(self.cfg.empty_rect)])
-        if self.cfg.optimize_empty_rect:
+        if self.cfg.stop_on_certified:
+            argv.append("--stop-on-first-certified")
+        if self.cfg.optimize_empty_rect or (
+            self.cfg.case == "219"
+            and not self.cfg.stop_on_certified
+            and not self.cfg.scan_widths
+        ):
             argv.append("--optimize-empty-rect")
         if self.cfg.root_k is not None:
             argv.extend(["--root-k", str(int(self.cfg.root_k))])
@@ -2212,7 +2391,7 @@ class ColabFleetOrchestrator:
         return argv
 
     def launch_or_resume_remote_solver(self, slot: ShardSlot) -> None:
-        """推送本地最新检查点 + `hub/` 至远端并以后台守护方式启动 `重写.solver`。"""
+        """推送本地最新检查点 + `hub/`（含 `active_sessions.json`）至远端并以后台守护方式启动 `重写.solver`。"""
         assert slot.session_name is not None
         sname = slot.session_name
         remote_shard_dir = f"{REMOTE_RUN_ROOT}/shard-{slot.shard_id}"
@@ -2231,22 +2410,24 @@ class ColabFleetOrchestrator:
                     f"推送分片断点目录失败: {up_ckpt.stderr.strip()}"
                 )
 
+        self._refresh_active_sessions()
         self.push_hub_to_shard(slot)
 
         full_argv = self.build_remote_solver_command(slot, resume=has_ckpt)
         full_cmd_str = shlex.join(full_argv)
+        no_merge_flag_argv = [t for t in full_argv if t != "--allow-product-merge"]
+        no_merge_flag_cmd_str = shlex.join(no_merge_flag_argv)
         new_opt_flags = {
             "--total-workers",
             "--mem-gib",
             "--shard-id",
-            "--num-shards",
             "--shared-hub-dir",
         }
         fallback_argv = [
             tok
-            for i, tok in enumerate(full_argv)
+            for i, tok in enumerate(no_merge_flag_argv)
             if tok not in new_opt_flags
-            and (i == 0 or full_argv[i - 1] not in new_opt_flags)
+            and (i == 0 or no_merge_flag_argv[i - 1] not in new_opt_flags)
         ]
         fallback_cmd_str = shlex.join(fallback_argv)
 
@@ -2262,8 +2443,13 @@ export LOWER_BUILD_DIR={shlex.quote(REMOTE_BINS_DIR)}/lower
 export ENDFIELD_SIM={shlex.quote(REMOTE_BINS_DIR)}/endfield-sim
 export IP_CHECK={shlex.quote(REMOTE_BINS_DIR)}/ip-check
 
-if python3 -B -m 重写.solver --help 2>&1 | grep -q -- "--shared-hub-dir"; then
-  SOLVER_CMD={shlex.quote(full_cmd_str)}
+HELP_TXT="$(python3 -B -m 重写.solver --help 2>&1 || true)"
+if echo "$HELP_TXT" | grep -q -- "--shared-hub-dir"; then
+  if echo "$HELP_TXT" | grep -q -- "--allow-product-merge"; then
+    SOLVER_CMD={shlex.quote(full_cmd_str)}
+  else
+    SOLVER_CMD={shlex.quote(no_merge_flag_cmd_str)}
+  fi
 else
   SOLVER_CMD={shlex.quote(fallback_cmd_str)}
 fi
@@ -2360,7 +2546,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
         return True
 
     def push_hub_to_shard(self, slot: ShardSlot) -> bool:
-        """将去重合并后的 `hub/shared_*.jsonl` 与 `global_best.json` 推回远端 `--shared-hub-dir`（及可选 Drive 双写）。"""
+        """将去重合并后的 `hub/shared_*.jsonl`、`active_sessions.json` 与 `global_best.json` 推回远端 `--shared-hub-dir`。"""
         if not slot.online or not slot.session_name:
             return False
         sname = slot.session_name
@@ -2418,7 +2604,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
             "from pathlib import Path\n"
             "from 重写.accept import certify_full_factory\n"
             f"m = json.loads(Path({remote_manifest!r}).read_text(encoding='utf-8'))\n"
-            f"rep = certify_full_factory(m, target_empty_rect={er_json}, out_dir=Path({remote_out!r}), workers=2)\n"
+            f"rep = certify_full_factory(m, target_empty_rect={er_json}, out_dir=Path({remote_out!r}), workers=0)\n"
             "print('ZMD_CERT_JSON=' + json.dumps({"
             "'passed': rep.passed, 'score': list(rep.score), "
             "'verified_empty_rect': rep.verified_empty_rect, "
@@ -2464,7 +2650,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
             manifest,
             target_empty_rect=target_empty_rect,
             out_dir=work_dir,
-            workers=2,
+            workers=0,
         )
 
     def _inspect_and_certify_shard_best(self, slot: ShardSlot) -> bool:
@@ -2620,8 +2806,22 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
             if self.pull_shard_incremental(slot):
                 pulled_shards.append(slot.shard_id)
             elif slot.consecutive_sync_failures >= 2:
-                self._mark_shard_lost(slot, reason="consecutive_rsync_failures")
-                preempted_shards.append(slot.shard_id)
+                # 杀机前先通过 SSH 探活：若 SSH 仍返回 ZMD_ALIVE 则仅记日志绝不误杀机器
+                probe_res = self.run_remote_ssh(
+                    slot.session_name, "echo ZMD_ALIVE", timeout_s=20.0
+                )
+                if probe_res.returncode == 0 and "ZMD_ALIVE" in probe_res.stdout:
+                    self.log_event(
+                        "rsync_failed_but_ssh_alive",
+                        shard_id=slot.shard_id,
+                        session_name=slot.session_name,
+                        consecutive_sync_failures=slot.consecutive_sync_failures,
+                    )
+                else:
+                    self._mark_shard_lost(slot, reason="consecutive_rsync_failures")
+                    preempted_shards.append(slot.shard_id)
+
+        self._refresh_active_sessions()
 
         for slot in self.shards:
             c_add, c_rej = self.hub.merge_shard_cuts(
@@ -2673,6 +2873,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
         slot.endpoint = None
         slot.pool_id = None
         slot.failover_count += 1
+        self._refresh_active_sessions()
         if old_session:
             self.stop_target(old_session)
         if old_endpoint:
@@ -2698,9 +2899,17 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
         except (ValueError, IndexError):
             rc = 1
 
-        if rc == 0 and self.hub.current_incumbent_L()[0] >= self.cfg.target_empty_area:
-            slot.completed = True
-            return
+        if self.cfg.stop_on_certified and rc == 0:
+            if self.cfg.case == "219":
+                if (
+                    self.hub.global_best.get("certified") is True
+                    and self.hub.current_incumbent_L()[0] > 0
+                ):
+                    slot.completed = True
+                    return
+            elif self.hub.global_best.get("best_width_44") is not None:
+                slot.completed = True
+                return
 
         if (
             self.cfg.auto_relaunch_on_unknown
@@ -2763,10 +2972,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
         if self.cfg.stop_on_certified:
             inc_L = self.hub.current_incumbent_L()
             if self.cfg.case == "219":
-                if (
-                    inc_L[0] >= int(self.cfg.target_empty_area)
-                    and self.hub.global_best.get("certified") is True
-                ):
+                if self.hub.global_best.get("certified") is True and inc_L[0] > 0:
                     return f"CERTIFIED_70X70_TARGET_REACHED(L={list(inc_L)})"
             elif self.hub.global_best.get("best_width_44") is not None and all(
                 s.completed for s in self.shards
@@ -2826,6 +3032,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
                     "pool_id": s.pool_id,
                     "nproc": s.hardware.nproc if s.hardware else None,
                     "mem_gib": s.hardware.mem_total_gib if s.hardware else None,
+                    "isa_tag": s.hardware.isa_tag if s.hardware else None,
                     "bootstrap_mode": s.bootstrap_mode,
                     "solver_round": s.solver_round,
                     "failover_count": s.failover_count,
@@ -2869,7 +3076,6 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
             )
             self.save_fleet_state(status="STARTING")
 
-            # 先尝试接管可用的允许池异步 [?] 实例并抢机，再清扫剩余未纳管孤儿
             self.ensure_shards_provisioned()
             self.sweep_unmanaged_orphans()
             self.query_usage()
@@ -2905,7 +3111,6 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
                         self.stop_reason = reason
                         break
 
-                    # 严守顺序：先 ensure_shards_provisioned 接管异步建成的允许池 [?] 实例，再 sweep 清理多余孤儿
                     self.ensure_shards_provisioned()
                     self.sweep_unmanaged_orphans()
                     self.save_fleet_state(status="RUNNING")
@@ -2951,7 +3156,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--num-shards",
         type=int,
         default=2,
-        help="同时在线并发分片机器数 1..4（默认: 2）",
+        help="同时在线并发节点机器数 >=1（默认: 2，通过共享 hub 动态竞争工作单元）",
     )
     p.add_argument(
         "--pools",
@@ -2969,7 +3174,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--empty-rect",
         type=str,
         default=None,
-        help="目标空矩形 X,Y,W,H 或分号分隔候选表（219 默认从保底 6x6 起冲逐级寻优）",
+        help="目标空矩形 W,H（自由位置）或 X,Y,W,H（219 默认 6,6 自由位置保底优先，认证后持续抬升）",
     )
     p.add_argument(
         "--optimize-empty-rect", action="store_true", help="开启根层空矩形联合优化"
@@ -2982,7 +3187,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--budget",
         type=float,
         default=1800.0,
-        help="单候选/单阶段求解预算秒数（默认: 1800）",
+        help="单阶段求解预算秒数（默认: 1800）",
     )
     p.add_argument("--seed", type=int, default=317, help="基础随机种子（默认: 317）")
 
@@ -3011,6 +3216,22 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--no-boundary-bridge", action="store_true")
 
+    merge_group = p.add_mutually_exclusive_group()
+    merge_group.add_argument(
+        "--allow-product-merge",
+        dest="allow_product_merge",
+        action="store_true",
+        default=None,
+        help="允许成品慢带合流进协议储存箱/核心",
+    )
+    merge_group.add_argument(
+        "--no-product-merge",
+        dest="allow_product_merge",
+        action="store_false",
+        default=None,
+        help="禁止成品慢带合流进协议储存箱/核心",
+    )
+
     p.add_argument(
         "--sync-interval",
         type=float,
@@ -3030,15 +3251,19 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="集群最长墙钟运行小时数上限（默认: 6.0）",
     )
     p.add_argument(
-        "--target-empty-area",
-        type=int,
-        default=36,
-        help="219 整厂触发自动停机省额度的目标认证空地面积门槛（默认: 36 即保底 6x6）",
+        "--stop-on-first-certified",
+        action="store_true",
+        help="认证出首张合格 70x70 图后立即优雅停机（默认不早停，持续抬升 L=(A,b) 直至预算耗尽）",
     )
     p.add_argument(
         "--keep-improving",
         action="store_true",
-        help="认证出首张合格 70x70 图后不立即停机，继续冲刺更大空地直至预算或时长上限",
+        help="兼容开关：保持默认持续冲刺更大空地行为",
+    )
+    p.add_argument(
+        "--exclusive-account-cleanup",
+        action="store_true",
+        help="独占账户清理模式：退出时销毁账户内一切活跃会话（默认 False，仅管理本 fleet_id 会话与新孤儿）",
     )
     p.add_argument(
         "--no-auto-relaunch",
@@ -3078,7 +3303,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--bins-cache-dir",
         type=Path,
         default=default_bins_cache_dir(),
-        help="Colab Ubuntu 兼容二进制本机缓存目录（默认: $HOME/zmd-work/colab-tmp/colab-bins）",
+        help="Colab 二进制本机按 ISA 标签隔离缓存根目录（默认: $HOME/zmd-work/colab-tmp/colab-bins）",
     )
 
     p.add_argument(
@@ -3105,6 +3330,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         else strftime("fleet-%Y%m%d-%H%M%S")
     )
     pools = parse_pool_specs(args.pools, min_ram_override_gib=args.min_ram_gib)
+    eff_merge = (
+        FacilityPolicy().allow_product_merge
+        if args.allow_product_merge is None
+        else bool(args.allow_product_merge)
+    )
+    eff_stop_on_cert = bool(args.stop_on_first_certified) and (
+        not bool(args.keep_improving)
+    )
     cfg = FleetConfig(
         fleet_id=fleet_id,
         fleet_dir=args.fleet_dir,
@@ -3123,11 +3356,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         wall_policy=args.wall_policy,
         direct_mode=args.direct_mode,
         allow_boundary_bridge=(not args.no_boundary_bridge),
+        allow_product_merge=eff_merge,
         sync_interval_s=args.sync_interval,
         max_cu_spend=args.max_cu_spend,
         max_hours=args.max_hours,
-        stop_on_certified=(not args.keep_improving),
-        target_empty_area=args.target_empty_area,
+        stop_on_certified=eff_stop_on_cert,
+        exclusive_account_cleanup=bool(args.exclusive_account_cleanup),
         auto_relaunch_on_unknown=(not args.no_auto_relaunch),
         mirror_drive=(not args.no_drive_mirror),
         max_cycles=args.max_cycles,
@@ -3139,7 +3373,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     orch = ColabFleetOrchestrator(cfg)
 
     if args.stop_all:
-        rep = orch.shutdown_all_and_verify_zero(reason="MANUAL_STOP_ALL")
+        rep = orch.shutdown_all_and_verify_zero(
+            reason="MANUAL_STOP_ALL", force_exclusive=True
+        )
         print(json.dumps(rep, ensure_ascii=False, indent=2))
         return (
             0

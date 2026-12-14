@@ -13,6 +13,17 @@ def loads(rows):
     return [(item, rate) for item, _, rates in rows for rate in rates]
 
 
+def _wall_ore_quota(p):
+    raw = p.get("墙口配额")
+    if raw is None:
+        br = p.get("边界规则")
+        if isinstance(br, dict):
+            raw = br.get("墙口配额")
+    if raw is None:
+        return None
+    return {str(k): int(v) for k, v in raw.items() if int(v) > 0}
+
+
 def _synthesize_junctions(balance):
     """Deterministically synthesize minimal 1x1 分流器 / 汇流器 roles for residual tags."""
     by_item = defaultdict(list)
@@ -119,8 +130,14 @@ def roles(p):
     for r in interfaces(p):
         balance[r["货"], r["速"]] += 1 if r["向"] == "进" else -1
     core = normalize_core(p)
-    for r in p.get("墙口", []):
-        balance[r["矿"], 20] += r.get("数", 1)
+    wall_quota = _wall_ore_quota(p)
+    if wall_quota is not None:
+        for ore_name, cnt in wall_quota.items():
+            balance[ore_name, 20] += cnt
+    else:
+        for r in p.get("墙口", []):
+            if r.get("矿") is not None:
+                balance[r["矿"], 20] += r.get("数", 1)
     for r in (core or {}).get("出矿", []):
         balance[r["矿"], 20] += r["数"]
     for i, box in enumerate(normalize_boxes(p)):
@@ -190,8 +207,14 @@ def _flexible_role_groups(p):
     for r in interfaces(p):
         balance[r["货"], r["速"]] += 1 if r["向"] == "进" else -1
     core = normalize_core(p)
-    for r in p.get("墙口", []):
-        balance[r["矿"], 20] += r.get("数", 1)
+    wall_quota = _wall_ore_quota(p)
+    if wall_quota is not None:
+        for ore_name, cnt in wall_quota.items():
+            balance[ore_name, 20] += cnt
+    else:
+        for r in p.get("墙口", []):
+            if r.get("矿") is not None:
+                balance[r["矿"], 20] += r.get("数", 1)
     for r in (core or {}).get("出矿", []):
         balance[r["矿"], 20] += r["数"]
     for i, box in enumerate(normalize_boxes(p)):
@@ -603,30 +626,68 @@ class Block:
 
     def facilities(self):
         m, p = self.m, self.p
-        for k, r in enumerate(p.get("墙口", [])):
-            d = (SIDES.index(r["边"]) + 2) % 4
-            for j in range(r.get("数", 1)):
-                c = edge(p["框"], r["边"], r["起"] + 3 * j)
-                mouth = edge(p["框"], r["边"], r["起"] + 3 * j + 1)
-                v = m.new_constant(1)
-                body = dict(
-                    kind="仓库取货口",
-                    name=f"墙{k}.{j}",
-                    x=c[0],
-                    y=c[1],
-                    d=d,
-                    item=r["矿"],
-                )
-                self.places.append(
-                    (
-                        v,
-                        body,
-                        self.register(
-                            [(mouth, d)], True, [(r["矿"], 20)], v, self.direct_out
-                        ),
-                        [],
+        wall_quota = _wall_ore_quota(p)
+        if wall_quota is None:
+            for k, r in enumerate(p.get("墙口", [])):
+                d = (SIDES.index(r["边"]) + 2) % 4
+                for j in range(r.get("数", 1)):
+                    c = edge(p["框"], r["边"], r["起"] + 3 * j)
+                    mouth = edge(p["框"], r["边"], r["起"] + 3 * j + 1)
+                    v = m.new_constant(1)
+                    body = dict(
+                        kind="仓库取货口",
+                        name=f"墙{k}.{j}",
+                        x=c[0],
+                        y=c[1],
+                        d=d,
+                        item=r["矿"],
                     )
-                )
+                    self.places.append(
+                        (
+                            v,
+                            body,
+                            self.register(
+                                [(mouth, d)], True, [(r["矿"], 20)], v, self.direct_out
+                            ),
+                            [],
+                        )
+                    )
+        else:
+            wall_slots = defaultdict(list)
+            active_ores = sorted(wall_quota)
+            for k, r in enumerate(p.get("墙口", [])):
+                d = (SIDES.index(r["边"]) + 2) % 4
+                for j in range(r.get("数", 1)):
+                    c = edge(p["框"], r["边"], r["起"] + 3 * j)
+                    mouth = edge(p["框"], r["边"], r["起"] + 3 * j + 1)
+                    assignments = []
+                    for ore_name in active_ores:
+                        z = m.new_bool_var("")
+                        wall_slots[ore_name].append(z)
+                        assignments.append(z)
+                        body = dict(
+                            kind="仓库取货口",
+                            name=f"墙{k}.{j}",
+                            x=c[0],
+                            y=c[1],
+                            d=d,
+                            item=ore_name,
+                        )
+                        self.places.append(
+                            (
+                                z,
+                                body,
+                                self.register(
+                                    [(mouth, d)], True, [(ore_name, 20)], z, self.direct_out
+                                ),
+                                [],
+                            )
+                        )
+                    idle = m.new_bool_var("")
+                    m.add(sum(assignments) + idle == 1)
+                    self.register([(mouth, d)], True, [], idle, self.direct_out)
+            for ore_name, cnt in wall_quota.items():
+                m.add(sum(wall_slots[ore_name]) == cnt)
         core = normalize_core(p)
         if not core:
             return

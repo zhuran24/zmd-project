@@ -8,13 +8,23 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Sequence
 from functools import lru_cache
 from itertools import product
 import json
 from pathlib import Path
+from typing import Any
 
 from ortools.sat.python import cp_model
+from ortools.sat.python import cp_model as cp
+
+from .spec import (
+    CORE_OUTLET_OFFSETS,
+    compute_exact_t_min,
+    min_machine_io_channels,
+    wall_port_rect,
+)
 
 SIZES3: tuple[tuple[int, int], tuple[int, int], tuple[int, int]] = (
     (3, 3),
@@ -254,33 +264,48 @@ def bare_impossible_bounds(
 
 
 def _centerline_impossible(shape: tuple[int, int, int], w: int, h: int) -> bool:
-    """一维中心线鸽笼投影必要条件（对任意台数规模均 100% 严密有效）。"""
+    """一维中心线、区间图完美着色与对偶列权必要条件（对任意台数规模均 100% 严密零误杀）。"""
     n0, n1, n2 = shape
     for span, depth in ((w, h), (h, w)):
         if span < 6 and 3 * n0 + 5 * n1 + 6 * n2 > depth:
             return True
-        if 6 <= span < 8 and 5 * n1 + 4 * n2 > depth:
+        if span == 6 and 5 * n1 + 4 * n2 + 3 * ((n0 + 1) // 2) > depth:
             return True
+        if span == 7:
+            if 5 * n1 + 4 * n2 > depth:
+                return True
+            if 3 * n0 + 10 * n1 + 12 * n2 > 3 * depth:
+                return True
+            if n2 == 0 and 5 * n1 + 3 * ((n0 + 1) // 2) > depth:
+                return True
         if 8 <= span < 10 and 5 * n1 > depth:
             return True
     return False
 
 
 def _reserve_cells_in_box(q: dict) -> int:
-    """统计空地在子块框内的真实不重叠占格数（兼容新多矩形列表与旧 [rx, ry] 格式）。"""
+    """统计空地在子块框内的真实不重叠占格数（兼容多矩形、根层 [rw, rh] 与旧 [rx, ry] 格式）。"""
     reserves = q.get("空地")
     if not reserves:
         return 0
     bx, by, bw, bh = q["框"]
     if isinstance(reserves[0], int):
         rects = [(int(reserves[0]), int(reserves[1]), 6, 6)]
+        unplaced_area = 0
     else:
-        rects = [(int(r[0]), int(r[1]), int(r[2]), int(r[3])) for r in reserves]
+        unplaced_area = sum(int(r[0]) * int(r[1]) for r in reserves if len(r) == 2)
+        rects = [
+            (int(r[0]), int(r[1]), int(r[2]), int(r[3]))
+            for r in reserves
+            if len(r) == 4
+        ]
+    if not rects:
+        return unplaced_area
     if len(rects) == 1:
         rx, ry, rw, rh = rects[0]
         ix0, iy0 = max(bx, rx), max(by, ry)
         ix1, iy1 = min(bx + bw, rx + rw), min(by + bh, ry + rh)
-        return max(0, ix1 - ix0) * max(0, iy1 - iy0)
+        return unplaced_area + max(0, ix1 - ix0) * max(0, iy1 - iy0)
     cells: set[tuple[int, int]] = set()
     for rx, ry, rw, rh in rects:
         ix0, iy0 = max(bx, rx), max(by, ry)
@@ -288,7 +313,7 @@ def _reserve_cells_in_box(q: dict) -> int:
         for x in range(ix0, ix1):
             for y in range(iy0, iy1):
                 cells.add((x, y))
-    return len(cells)
+    return unplaced_area + len(cells)
 
 
 def is_bare_impossible(
@@ -489,3 +514,352 @@ def frontier_clauses_for_totals(
                 clauses.append((inv, W, H))
     clauses.sort()
     return clauses
+
+
+def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
+    """0ms 严密零假割算术、贴墙净宽/净高、面积+T_min 与四边 Hall 区间容量筛（任意供电模式均成立）。
+
+    返回 `(is_infeasible, reason)`；`is_infeasible=True` 表示几何/端口下界已 100% 严格无解。
+    """
+    x0, y0, w, h = map(int, q["框"])
+    w_root, h_root = map(int, q.get("根框", [70, 70]))
+    if w <= 0 or h <= 0:
+        return True, "nonpositive_box"
+
+    n0, n1, n2 = rigid_counts(q)
+    walls = q.get("墙口") or []
+    has_left_wall = any(wp["边"] == "左" for wp in walls)
+    has_bot_wall = any(wp["边"] == "下" for wp in walls)
+
+    left_occupied: set[int] = set()
+    bot_occupied: set[int] = set()
+    fixed_cells: set[tuple[int, int]] = set()
+    unplaced_fixed_area = 0
+
+    for wp in walls:
+        wx, wy, ww, wh = wall_port_rect(wp, (w_root, h_root))
+        for dx in range(ww):
+            for dy in range(wh):
+                gx, gy = wx + dx, wy + dy
+                if x0 <= gx < x0 + w and y0 <= gy < y0 + h:
+                    fixed_cells.add((gx, gy))
+                    if gx == x0:
+                        left_occupied.add(gy)
+                    if gy == y0 + h - 1:
+                        bot_occupied.add(gx)
+
+    wall_res_cells: set[tuple[int, int]] = set(fixed_cells)
+    for er in q.get("空地") or []:
+        if len(er) == 2:
+            unplaced_fixed_area += int(er[0]) * int(er[1])
+            continue
+        rx, ry, rw, rh = map(int, er)
+        for gx in range(max(x0, rx), min(x0 + w, rx + rw)):
+            for gy in range(max(y0, ry), min(y0 + h, ry + rh)):
+                fixed_cells.add((gx, gy))
+                wall_res_cells.add((gx, gy))
+                if gx == x0:
+                    left_occupied.add(gy)
+                if gy == y0 + h - 1:
+                    bot_occupied.add(gx)
+
+    if (core := q.get("核心")) is not None:
+        if w < 9 or h < 9:
+            return True, "core_exceeds_box"
+        if core.get("左上") is None:
+            unplaced_fixed_area += 81
+        else:
+            cx, cy = map(int, core["左上"])
+            for gx in range(max(x0, cx), min(x0 + w, cx + 9)):
+                for gy in range(max(y0, cy), min(y0 + h, cy + 9)):
+                    fixed_cells.add((gx, gy))
+
+    def max_contig_free(lo: int, hi: int, blocked: set[int]) -> int:
+        best = cur = 0
+        for pos in range(lo, hi + 1):
+            if pos in blocked:
+                cur = 0
+            else:
+                cur += 1
+                if cur > best:
+                    best = cur
+        return best
+
+    strip_left = (
+        1
+        if (has_left_wall and max_contig_free(y0, y0 + h - 1, left_occupied) < 3)
+        else 0
+    )
+    strip_bot = (
+        1
+        if (has_bot_wall and max_contig_free(x0, x0 + w - 1, bot_occupied) < 3)
+        else 0
+    )
+    w_eff = w - strip_left
+    h_eff = h - strip_bot
+
+    if (n0 + n1 + n2) > 0:
+        if w_eff < 3 or h_eff < 3:
+            return True, "eff_span_lt_3"
+        if n1 > 0 and (w_eff < 5 or h_eff < 5):
+            return True, "eff_span_lt_5_for_5x5"
+        if n2 > 0 and (min(w_eff, h_eff) < 4 or max(w_eff, h_eff) < 6):
+            return True, "eff_span_for_6x4"
+        if is_bare_impossible((n0, n1, n2), w_eff, h_eff):
+            return True, "bare_table_on_eff_dims"
+
+    rigid_area = 9 * n0 + 25 * n1 + 24 * n2
+    t_min = compute_exact_t_min(q)
+    if rigid_area + len(fixed_cells) + unplaced_fixed_area + t_min > w * h:
+        return True, "area_plus_tmin_overflow"
+
+    direct_mode = str((q.get("边界规则") or {}).get("direct_mode", "both"))
+    direct_out_ok = direct_mode in ("out_only", "both")
+    # w==1 左墙取货口中格朝右直出、h==1 下墙取货口中格朝上直出（仅限 direct_out_ok 且该侧有出矿过界带）
+    wall_direct_mouths: dict[str, set[tuple[int, int]]] = {
+        "上": set(),
+        "右": set(),
+        "下": set(),
+        "左": set(),
+    }
+    if direct_out_ok:
+        for wp in walls:
+            if wp["边"] == "左" and x0 == 0 and w == 1:
+                wall_direct_mouths["右"].add((0, int(wp["起"]) + 1))
+            elif wp["边"] == "下" and y0 + h == h_root and h == 1:
+                wall_direct_mouths["上"].add((int(wp["起"]) + 1, h_root - 1))
+
+    pins_by_side: dict[str, list[tuple[int, int]]] = defaultdict(list)
+    has_ore_out_on_side: dict[str, bool] = defaultdict(bool)
+    for p in q.get("过界带") or []:
+        sd_p = str(p["边"])
+        lo, hi = map(int, p["段"])
+        if p.get("格") is not None:
+            g = int(p["格"])
+            lo = hi = g
+        pins_by_side[sd_p].append((lo, hi))
+        if p.get("向") == "出" and p.get("货") in ("蓝铁矿", "源矿"):
+            has_ore_out_on_side[sd_p] = True
+
+    for sd, segs in pins_by_side.items():
+        allowed_mouths = (
+            wall_direct_mouths[sd] if has_ore_out_on_side[sd] else set()
+        )
+        if sd in ("左", "右"):
+            bx = x0 if sd == "左" else x0 + w - 1
+            free_coords = [
+                yy
+                for yy in range(y0, y0 + h)
+                if (bx, yy) not in wall_res_cells or (bx, yy) in allowed_mouths
+            ]
+        else:
+            by = y0 if sd == "上" else y0 + h - 1
+            free_coords = [
+                xx
+                for xx in range(x0, x0 + w)
+                if (xx, by) not in wall_res_cells or (xx, by) in allowed_mouths
+            ]
+        if len(segs) > len(free_coords):
+            return True, f"side_{sd}_pin_capacity"
+        pts = sorted({a for a, _ in segs} | {b for _, b in segs})
+        for i_a, a in enumerate(pts):
+            for b in pts[i_a:]:
+                need = sum(1 for lo, hi in segs if a <= lo and hi <= b)
+                if need > 0:
+                    avail = sum(1 for c in free_coords if a <= c <= b)
+                    if need > avail:
+                        return True, f"side_{sd}_hall_interval"
+
+    return False, ""
+
+
+def solve_l1_plus_cpsat(
+    q: dict[str, Any], budget_s: float = 0.5, workers: int = 1
+) -> tuple[str, str]:
+    """精确 L1+ 几何+定点有流矿石格/核心出矿邻格二维装箱验证（任意供电模式均成立）。
+
+    先执行 0ms `check_arith_l1_plus_infeasible`；未命中时运行含固定障碍、定点矿石格与对称破缺的
+    二维 `no_overlap_2d` CP-SAT，返回 `("INFEASIBLE" | "FEASIBLE" | "UNKNOWN", reason)`。
+    """
+    inf, reason = check_arith_l1_plus_infeasible(q)
+    if inf:
+        return "INFEASIBLE", f"arith:{reason}"
+
+    x0, y0, w, h = map(int, q["框"])
+    w_root, h_root = map(int, q.get("根框", [70, 70]))
+    shapes = rigid_counts(q)
+
+    m = cp.CpModel()
+    xs_iv: list[Any] = []
+    ys_iv: list[Any] = []
+
+    walls = q.get("墙口") or []
+    for wp in walls:
+        wx, wy, ww, wh = wall_port_rect(wp, (w_root, h_root))
+        ix0, iy0 = max(x0, wx), max(y0, wy)
+        ix1, iy1 = min(x0 + w, wx + ww), min(y0 + h, wy + wh)
+        if ix0 < ix1 and iy0 < iy1:
+            xs_iv.append(m.new_fixed_size_interval_var(ix0 - x0, ix1 - ix0, ""))
+            ys_iv.append(m.new_fixed_size_interval_var(iy0 - y0, iy1 - iy0, ""))
+
+    for er in q.get("空地") or []:
+        if len(er) == 2:
+            ew, eh = int(er[0]), int(er[1])
+            if ew == eh:
+                ex = m.new_int_var(0, w - ew, "")
+                ey = m.new_int_var(0, h - eh, "")
+                xs_iv.append(m.new_fixed_size_interval_var(ex, ew, ""))
+                ys_iv.append(m.new_fixed_size_interval_var(ey, eh, ""))
+            continue
+        rx, ry, rw, rh = map(int, er)
+        ix0, iy0 = max(x0, rx), max(y0, ry)
+        ix1, iy1 = min(x0 + w, rx + rw), min(y0 + h, ry + rh)
+        if ix0 < ix1 and iy0 < iy1:
+            xs_iv.append(m.new_fixed_size_interval_var(ix0 - x0, ix1 - ix0, ""))
+            ys_iv.append(m.new_fixed_size_interval_var(iy0 - y0, iy1 - iy0, ""))
+
+    core = q.get("核心")
+    if core is not None:
+        if core.get("左上") is None:
+            cx_v = m.new_int_var(0, w - 9, "")
+            cy_v = m.new_int_var(0, h - 9, "")
+            xs_iv.append(m.new_fixed_size_interval_var(cx_v, 9, ""))
+            ys_iv.append(m.new_fixed_size_interval_var(cy_v, 9, ""))
+        else:
+            cx, cy = map(int, core["左上"])
+            xs_iv.append(m.new_fixed_size_interval_var(cx - x0, 9, ""))
+            ys_iv.append(m.new_fixed_size_interval_var(cy - y0, 9, ""))
+
+    _, _, active_wall_lb, core_ore_ch = min_machine_io_channels(q)
+    cand_wall_pts: set[tuple[int, int]] = set()
+    outside_wall_cnt = 0
+    for wp in walls:
+        if wp["边"] == "左":
+            if w >= 2:
+                cand_wall_pts.add((1, int(wp["起"]) - y0 + 1))
+            else:
+                outside_wall_cnt += 1
+        elif wp["边"] == "下":
+            if h >= 2:
+                cand_wall_pts.add((int(wp["起"]) - x0 + 1, h - 2))
+            else:
+                outside_wall_cnt += 1
+
+    internal_req = max(0, active_wall_lb - outside_wall_cnt)
+    has_lc = any(
+        wp["边"] == "左" and w >= 2 and int(wp["起"]) == h_root - 3 for wp in walls
+    )
+    has_bc = any(
+        wp["边"] == "下" and h >= 2 and int(wp["起"]) == 0 for wp in walls
+    )
+    distinct_wall_lb = min(
+        len(cand_wall_pts),
+        max(0, internal_req - (1 if (has_lc and has_bc) else 0)),
+    )
+    if distinct_wall_lb > 0:
+        if distinct_wall_lb == len(cand_wall_pts):
+            for mx, my in sorted(cand_wall_pts):
+                xs_iv.append(m.new_fixed_size_interval_var(mx, 1, ""))
+                ys_iv.append(m.new_fixed_size_interval_var(my, 1, ""))
+        else:
+            w_lits = []
+            for mx, my in sorted(cand_wall_pts):
+                lit = m.new_bool_var("")
+                w_lits.append(lit)
+                xs_iv.append(m.new_optional_fixed_size_interval_var(mx, 1, lit, ""))
+                ys_iv.append(m.new_optional_fixed_size_interval_var(my, 1, lit, ""))
+            m.add(sum(w_lits) >= distinct_wall_lb)
+
+    if (
+        core is not None
+        and core.get("左上") is not None
+        and core.get("取货轴") in ("上下", "左右")
+        and core_ore_ch > 0
+    ):
+        cx_rel = int(core["左上"][0]) - x0
+        cy_rel = int(core["左上"][1]) - y0
+        ax = str(core["取货轴"])
+        cand_core_pts: list[tuple[int, int]] = []
+        outside_core_ports = 0
+        for off in CORE_OUTLET_OFFSETS:
+            pts = (
+                [(cx_rel + off, cy_rel - 1), (cx_rel + off, cy_rel + 9)]
+                if ax == "上下"
+                else [(cx_rel - 1, cy_rel + off), (cx_rel + 9, cy_rel + off)]
+            )
+            for px, py in pts:
+                if 0 <= px < w and 0 <= py < h:
+                    cand_core_pts.append((px, py))
+                else:
+                    outside_core_ports += 1
+        req_core_cells = max(
+            0, min(len(cand_core_pts), core_ore_ch - outside_core_ports)
+        )
+        if req_core_cells > 0:
+            if req_core_cells == len(cand_core_pts):
+                for px, py in cand_core_pts:
+                    xs_iv.append(m.new_fixed_size_interval_var(px, 1, ""))
+                    ys_iv.append(m.new_fixed_size_interval_var(py, 1, ""))
+            else:
+                c_lits = []
+                for px, py in cand_core_pts:
+                    lit = m.new_bool_var("")
+                    c_lits.append(lit)
+                    xs_iv.append(m.new_optional_fixed_size_interval_var(px, 1, lit, ""))
+                    ys_iv.append(m.new_optional_fixed_size_interval_var(py, 1, lit, ""))
+                m.add(sum(c_lits) >= req_core_cells)
+
+    for s_idx, cnt in enumerate(shapes):
+        cnt = int(cnt)
+        if cnt <= 0:
+            continue
+        bw, bh = SIZES3[s_idx]
+        prev_key = None
+        for _ in range(cnt):
+            if bw == bh:
+                if w < bw or h < bh:
+                    return "INFEASIBLE", "rigid_exceeds_box"
+                xv = m.new_int_var(0, w - bw, "")
+                yv = m.new_int_var(0, h - bh, "")
+                xs_iv.append(m.new_fixed_size_interval_var(xv, bw, ""))
+                ys_iv.append(m.new_fixed_size_interval_var(yv, bh, ""))
+                key: Any = xv * h + yv
+            else:
+                can_0 = w >= bw and h >= bh
+                can_1 = w >= bh and h >= bw
+                if not can_0 and not can_1:
+                    return "INFEASIBLE", "rigid_exceeds_box"
+                r0 = m.new_bool_var("")
+                r1 = ~r0
+                xv = m.new_int_var(0, w - min(bw, bh), "")
+                yv = m.new_int_var(0, h - min(bw, bh), "")
+                if can_0:
+                    m.add(xv <= w - bw).only_enforce_if(r0)
+                    m.add(yv <= h - bh).only_enforce_if(r0)
+                    xs_iv.append(m.new_optional_fixed_size_interval_var(xv, bw, r0, ""))
+                    ys_iv.append(m.new_optional_fixed_size_interval_var(yv, bh, r0, ""))
+                else:
+                    m.add(r0 == 0)
+                if can_1:
+                    m.add(xv <= w - bh).only_enforce_if(r1)
+                    m.add(yv <= h - bw).only_enforce_if(r1)
+                    xs_iv.append(m.new_optional_fixed_size_interval_var(xv, bh, r1, ""))
+                    ys_iv.append(m.new_optional_fixed_size_interval_var(yv, bw, r1, ""))
+                else:
+                    m.add(r0 == 1)
+                key = (xv * h + yv) * 2 + r0
+            if prev_key is not None:
+                m.add(prev_key <= key)
+            prev_key = key
+
+    m.add_no_overlap_2d(xs_iv, ys_iv)
+    solver = cp.CpSolver()
+    solver.parameters.max_time_in_seconds = max(0.01, float(budget_s))
+    solver.parameters.num_workers = max(1, int(workers))
+    status = solver.solve(m)
+    if status == cp.INFEASIBLE:
+        return "INFEASIBLE", "cpsat_l1_plus"
+    if status in (cp.OPTIMAL, cp.FEASIBLE):
+        return "FEASIBLE", "cpsat_l1_plus"
+    return "UNKNOWN", "timeout"
+

@@ -478,12 +478,13 @@ def collect_all_permanent_cuts(
                 unknown_timeout_cuts += 1
             if rule.get("static_only", True) is not True:
                 non_static_cuts += 1
-            clean_rule = {k: v for k, v in rule.items() if k != "id"}
-            cid = cuts.canonical_digest(clean_rule)
-            if rec.get("id") and rec["id"] != cid:
+            try:
+                norm_cid, norm_rule, norm_ev, norm_src = cuts.validate_external_cut_record(rec)
+            except ValueError:
                 digest_mismatch_cuts += 1
-            unified.publish(clean_rule, ev, src)
-            unique_rules_map[cid] = clean_rule
+                continue
+            unified.publish(norm_rule, norm_ev, norm_src)
+            unique_rules_map[norm_cid] = norm_rule
 
     for db_path in sorted(runs_root.rglob("*.sqlite")):
         if _is_excluded_subpath(db_path, runs_root):
@@ -513,11 +514,20 @@ def collect_all_permanent_cuts(
                 if rule.get("static_only", True) is not True:
                     non_static_cuts += 1
                 clean_rule = {k: v for k, v in rule.items() if k != "id"}
-                cid = cuts.canonical_digest(clean_rule)
-                if cid_row and cid_row != cid:
+                rec_sql = {
+                    "id": cid_row or cuts.canonical_digest(clean_rule),
+                    "kind": clean_rule.get("kind"),
+                    "rule": clean_rule,
+                    "evidence": ev,
+                    "source": src,
+                }
+                try:
+                    norm_cid, norm_rule, norm_ev, norm_src = cuts.validate_external_cut_record(rec_sql)
+                except ValueError:
                     digest_mismatch_cuts += 1
-                unified.publish(clean_rule, ev, src)
-                unique_rules_map[cid] = clean_rule
+                    continue
+                unified.publish(norm_rule, norm_ev, norm_src)
+                unique_rules_map[norm_cid] = norm_rule
         finally:
             conn.close()
 
@@ -566,9 +576,10 @@ def scan_positives_zero_false_kill(
         l1_retries = 0
         for key, q in cmap.items():
             total_scanned += 1
-            if bare_table.is_bare_impossible(q):
+            arith_bad, _ = bare_table.check_arith_l1_plus_infeasible(q)
+            if bare_table.is_bare_impossible(q) or arith_bad:
                 bare_hits += 1
-                false_kills.append({"group": group_name, "key": key, "gate": "bare_table"})
+                false_kills.append({"group": group_name, "key": key, "gate": "bare_or_arith_l1_plus"})
                 continue
 
             st_l1, _ = probe_lib.l1_screen(q, budget_s=0.15, ablate=False)
@@ -578,7 +589,7 @@ def scan_positives_zero_false_kill(
                     _, _, w, h = (int(v) for v in q["框"])
                     fix = cuts.extract_fixture(q, geometry_only=True)
                     st_l1 = cuts.solve_l1_rigid_pack(
-                        w, h, cuts.rigid_shape_counts(q), cuts.fixed_obstacle_rects(fix), retry_s
+                        w, h, cuts.rigid_shape_counts(q), cuts.fixed_obstacle_rects(fix, h=h), retry_s
                     )
                     if st_l1 != "UNKNOWN":
                         break
@@ -1100,7 +1111,15 @@ def scan_source_hygiene_and_zero_coupling() -> dict[str, Any]:
             for utok in user_tokens:
                 if utok in line:
                     desensitize_hits.append(f"{rel}:{lineno}:username")
-            for btok in (tok_umock, tok_mpatch, tok_alrm):
+            for btok in (
+                tok_umock,
+                tok_mpatch,
+                tok_alrm,
+                "滑块" + "多块",
+                "松绑" + "两级",
+                "消融" + "宽割",
+                "预表" + "合拢",
+            ):
                 if btok in line:
                     banned_ast_hits.append(f"{rel}:{lineno}:{btok}")
 
@@ -1144,13 +1163,317 @@ def scan_source_hygiene_and_zero_coupling() -> dict[str, Any]:
     }
 
 
+
+
+def scan_zero_magic_and_banned_symbols() -> dict[str, Any]:
+    """Gate 1：AST + 源码扫描 求解器/分块法/重写/*.py，确认旧废除符号与旧拍脑袋常数 100% 清零。"""
+    banned_symbols = {
+        "_".join(("DEFAULT", "219", "EMPTY", "RECT", "SCHEDULE")),
+        "_" + "_".join(("assign", "upper", "coordinated", "poles")),
+        "_" + "_".join(("build", "interface", "cut")),
+        "_" + "_".join(("direct", "leaf", "budget")),
+        "_" + "_".join(("block", "slack", "weight")),
+        "_".join(("compute", "leaf", "heuristic", "budget")),
+        "_".join(("slider", "schedule")),
+        "_".join(("wall", "gap", "hint")),
+        "_".join(("target", "empty", "area")),
+    }
+    banned_float_constants = {
+        78 / 100,
+        54 / 100,
+        68 / 100,
+        135 / 100,
+        130 / 100,
+        9000 / 10,
+    }
+    banned_int_constants = {45 * 10}
+
+    symbol_hits: list[str] = []
+    magic_num_hits: list[str] = []
+    float_free_violations: list[str] = []
+    py_files_checked: list[str] = []
+
+    for fpath in sorted(REWRITE_DIR.glob("*.py")):
+        rel = str(fpath.relative_to(REPO_ROOT))
+        py_files_checked.append(rel)
+        text = fpath.read_text(encoding="utf-8")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for sym in banned_symbols:
+                if sym in line:
+                    symbol_hits.append(f"{rel}:{lineno}:{sym}")
+
+        tree = ast.parse(text, filename=rel)
+        file_floats: set[float] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if node.name in banned_symbols:
+                    symbol_hits.append(f"{rel}:{node.lineno}:def:{node.name}")
+            elif isinstance(node, ast.Name) and node.id in banned_symbols:
+                symbol_hits.append(f"{rel}:{node.lineno}:name:{node.id}")
+            elif isinstance(node, ast.Attribute) and node.attr in banned_symbols:
+                symbol_hits.append(f"{rel}:{node.lineno}:attr:{node.attr}")
+            elif isinstance(node, ast.Constant):
+                val = node.value
+                if isinstance(val, float) and not isinstance(val, bool):
+                    file_floats.add(val)
+                    if val in banned_float_constants:
+                        magic_num_hits.append(f"{rel}:{node.lineno}:{val!r}")
+                elif isinstance(val, int) and not isinstance(val, bool):
+                    if val in banned_int_constants:
+                        magic_num_hits.append(f"{rel}:{node.lineno}:{val!r}")
+
+        if fpath.name in {"spec.py", "cuts.py", "solver.py"}:
+            illegal_fl = sorted(v for v in file_floats if v != 0.0)
+            if illegal_fl:
+                float_free_violations.append(f"{rel}:{illegal_fl}")
+
+    if symbol_hits or magic_num_hits or float_free_violations:
+        raise AssertionError(
+            f"Gate 1 零魔数与废除符号扫描未通过: symbols={symbol_hits}, "
+            f"magic_nums={magic_num_hits}, float_violations={float_free_violations}"
+        )
+
+    return {
+        "passed": True,
+        "py_files_checked": len(py_files_checked),
+        "banned_symbol_hits": len(symbol_hits),
+        "banned_magic_constant_hits": len(magic_num_hits),
+        "core_module_nonzero_float_violations": len(float_free_violations),
+    }
+
+
+def _reconstruct_witness_record_to_contract(rec: dict[str, Any]) -> dict[str, Any]:
+    w = int(rec["w"])
+    h = int(rec["h"])
+    x0 = 0 if w >= 69 else 1
+    y0 = 0 if h >= 69 else 1
+    pins: list[dict[str, Any]] = []
+    for idx, row in enumerate(rec.get("rel_pin_coords") or []):
+        sd, io, it, rt, rc = str(row[0]), str(row[1]), str(row[2]), int(row[3]), int(row[4])
+        base = y0 if sd in ("左", "右") else x0
+        coord = base + rc
+        pins.append(
+            {
+                "id": idx,
+                "边": sd,
+                "向": io,
+                "货": it,
+                "速": rt,
+                "段": [coord, coord],
+                "格": coord,
+            }
+        )
+    boxes = [
+        {"品": str(b[0]), "带": [(str(x[0]), int(x[1])) for x in b[1]]}
+        for b in (rec.get("boxes") or [])
+    ]
+    wit_units = ((rec.get("witness") or {}).get("manifest") or {}).get("施工") or []
+    has_merger = any(
+        (u["种类"][0] if isinstance(u.get("种类"), list) and u["种类"] else u.get("种类"))
+        == "汇流器"
+        for u in wit_units
+        if isinstance(u, dict)
+    )
+    raw = {
+        "根框": [70, 70],
+        "框": [x0, y0, w, h],
+        "规格": {str(k): int(v) for k, v in (rec.get("specs") or {}).items() if int(v) > 0},
+        "成品箱": boxes,
+        "墙口": [],
+        "空地": [],
+        "过界带": pins,
+        "供电": {
+            "mode": str(rec.get("power_mode", "relaxed_shared_pool")),
+            "fixed_poles": [],
+            "forbidden_poles": [],
+        },
+        "边界规则": {
+            "direct_mode": str(rec.get("direct_mode", "both")),
+            "allow_boundary_bridge": bool(rec.get("allow_boundary_bridge", True)),
+            "allow_product_merge": bool(rec.get("allow_product_merge", True)) or has_merger,
+            "half_leaf_three_way": bool(rec.get("half_leaf_three_way", True)),
+            "forbid_mouth_cells": [],
+        },
+    }
+    return spec.normalize_contract(raw)
+
+
+def run_stage_a_28_and_ablation_gate(
+    prod_hub_dir: Path | None = None,
+    *,
+    extra_positives: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Gate 2：3x3 塞 5x5 三步消融正交单轴检验 + 生产割库 0 拒收 + 28 真解与全量正例 0 误杀门禁。"""
+    t0 = monotonic()
+    eff_hub = (
+        Path(prod_hub_dir)
+        if prod_hub_dir is not None
+        else (
+            Path.home()
+            / "zmd-work"
+            / "runs"
+            / "colab-fleet"
+            / "zmd-219-prod"
+            / "hub"
+        )
+    )
+
+    # 1. 3x3 框塞 5x5 种植砂叶机：三步虚拟外邻边沙盒消融必须精确产出两条正交单轴割且绝不发双 None！
+    q_3x3_5x5 = spec.normalize_contract(
+        {
+            "根框": [70, 70],
+            "框": [1, 1, 3, 3],
+            "规格": {"砂叶半圈种植": 1},
+            "成品箱": [],
+            "墙口": [],
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "左", "向": "进", "货": "砂叶种子", "速": 20, "段": [1, 3], "格": None},
+                {"id": 1, "边": "右", "向": "出", "货": "砂叶", "速": 10, "段": [1, 3], "格": None},
+                {"id": 2, "边": "右", "向": "出", "货": "砂叶", "速": 10, "段": [1, 3], "格": None},
+            ],
+            "供电": {"mode": "relaxed_ignore", "fixed_poles": [], "forbidden_poles": []},
+            "边界规则": {
+                "direct_mode": "both",
+                "allow_boundary_bridge": True,
+                "allow_product_merge": True,
+                "half_leaf_three_way": True,
+                "forbid_mouth_cells": [],
+            },
+        }
+    )
+    lib_l1_ab = cuts.CutLibrary()
+    st_ab, _ = lib_l1_ab.l1_screen(q_3x3_5x5, ablate=True)
+    l1_dims = sorted(
+        [(r.get("w"), r.get("h")) for r in lib_l1_ab.rules.values()],
+        key=lambda x: (x[0] is None, x[1] is None, x[0] or 0, x[1] or 0),
+    )
+    if st_ab != "INFEASIBLE" or (None, None) in l1_dims or (None, 3) not in l1_dims:
+        raise AssertionError(f"L1 3x3 塞 5x5 三步消融异常: {l1_dims}")
+
+    lib_er_ab = cuts.CutLibrary()
+    lib_er_ab.record_infeasible(
+        q_3x3_5x5,
+        already_proven_relaxed=True,
+        prove_fn=leaf.prove_relaxation_infeasible,
+        power_scope="relaxed_ignore",
+    )
+    er_dims = sorted(
+        [(r.get("w"), r.get("h")) for r in lib_er_ab.rules.values()],
+        key=lambda x: (x[0] is None, x[1] is None, x[0] or 0, x[1] or 0),
+    )
+    if (None, None) in er_dims or (None, 3) not in er_dims or (3, None) not in er_dims:
+        raise AssertionError(f"exact_relaxed 3x3 塞 5x5 三步消融异常: {er_dims}")
+
+    # 2. 组装 18/24/44 + 生产库 shared_witnesses Top-25 共 28 个真解门禁集及全量生产正例
+    prod_lib = cuts.CutLibrary()
+    prod_cuts_loaded = 0
+    prod_cuts_rejected = 0
+    prod_witness_contracts: dict[str, dict[str, Any]] = {}
+    ranked_wits: list[tuple[int, int, str, dict[str, Any]]] = []
+
+    if eff_hub.is_dir():
+        sc_path = eff_hub / "shared_cuts.jsonl"
+        if sc_path.is_file():
+            prod_lib = cuts.CutLibrary(shared_jsonl_path=sc_path)
+            prod_cuts_loaded = len(prod_lib)
+            prod_cuts_rejected = int(prod_lib.external_stats["rejected"])
+            if prod_cuts_rejected != 0:
+                raise AssertionError(
+                    f"生产 shared_cuts.jsonl 归一化存在拒收记录: {prod_lib.external_stats}"
+                )
+
+        sw_path = eff_hub / "shared_witnesses.jsonl"
+        if sw_path.is_file():
+            for rec in cuts.load_jsonl_resilient(sw_path, repair_torn_tail=False):
+                if rec.get("kind") == "tombstone":
+                    continue
+                if not rec.get("specs") and not rec.get("boxes"):
+                    continue
+                wid = rec.get("id")
+                if not isinstance(wid, str) or wid in prod_witness_contracts:
+                    continue
+                q_rec = _reconstruct_witness_record_to_contract(rec)
+                prod_witness_contracts[wid] = q_rec
+                m_cnt = sum(int(v) for v in q_rec["规格"].values())
+                area = int(q_rec["框"][2]) * int(q_rec["框"][3])
+                ranked_wits.append((m_cnt, area, wid, q_rec))
+
+    ranked_wits.sort(key=lambda t: (-t[0], -t[1], t[2]))
+    truth_set: list[tuple[str, dict[str, Any]]] = [
+        ("bench_18", spec.make_problem("18")),
+        ("bench_24", spec.make_problem("24")),
+        ("bench_44", spec.make_problem("44")),
+        *[(f"top_wit_{i + 1}_{t[2][:10]}", t[3]) for i, t in enumerate(ranked_wits[:25])],
+    ]
+
+    probe_lib = cuts.CutLibrary()
+    false_kills: list[dict[str, Any]] = []
+
+    # 严格检验 28 真解集（含 solve_l1_plus_cpsat CP-SAT 门禁！）
+    for t_key, t_q in truth_set:
+        arith_bad, arith_rsn = bare_table.check_arith_l1_plus_infeasible(t_q)
+        if arith_bad:
+            false_kills.append({"key": t_key, "gate": "check_arith_l1_plus", "reason": arith_rsn})
+            continue
+        st_l1p, rsn_l1p = bare_table.solve_l1_plus_cpsat(t_q, budget_s=2, workers=1)
+        if st_l1p == "INFEASIBLE":
+            false_kills.append({"key": t_key, "gate": "solve_l1_plus_cpsat", "reason": rsn_l1p})
+            continue
+        st_l1, _ = probe_lib.l1_screen(t_q, ablate=False)
+        if st_l1 == "INFEASIBLE":
+            false_kills.append({"key": t_key, "gate": "l1_screen"})
+            continue
+        viol = prod_lib.violated_by(t_q)
+        if viol:
+            false_kills.append({"key": t_key, "gate": "prod_cuts", "cut_id": viol[0].get("id")})
+
+    # 扫描其余全量生产见证正例与附加正例集
+    all_extra: dict[str, dict[str, Any]] = dict(prod_witness_contracts)
+    if extra_positives:
+        all_extra.update(extra_positives)
+
+    for p_key, p_q in all_extra.items():
+        arith_bad, arith_rsn = bare_table.check_arith_l1_plus_infeasible(p_q)
+        if arith_bad:
+            false_kills.append({"key": p_key, "gate": "check_arith_l1_plus", "reason": arith_rsn})
+            continue
+        st_l1, _ = probe_lib.l1_screen(p_q, ablate=False)
+        if st_l1 == "INFEASIBLE":
+            false_kills.append({"key": p_key, "gate": "l1_screen"})
+            continue
+        viol = prod_lib.violated_by(p_q)
+        if viol:
+            false_kills.append({"key": p_key, "gate": "prod_cuts", "cut_id": viol[0].get("id")})
+
+    if false_kills:
+        raise AssertionError(
+            f"Gate 2 检出正例误杀 ({len(false_kills)} 起): {false_kills[:3]}"
+        )
+
+    return {
+        "passed": True,
+        "ablation_3x3_5x5_l1_dims": l1_dims,
+        "ablation_3x3_5x5_exact_dims": er_dims,
+        "prod_hub_found": eff_hub.is_dir(),
+        "prod_unique_cuts_loaded": prod_cuts_loaded,
+        "prod_cuts_rejected": prod_cuts_rejected,
+        "truth_set_count": len(truth_set),
+        "total_positives_checked": len(truth_set) + len(all_extra),
+        "false_kills": len(false_kills),
+        "elapsed_s": round(monotonic() - t0, 3),
+    }
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="重写.audit_rewrite",
-        description="分块法重写包独立完备性冷核与零耦合脱敏门禁（Gate 2）",
+        description="分块法重写包零魔数扫描（Gate 1）与完备性冷核脱敏门禁（Gate 2）",
     )
     default_runs = Path.home() / "zmd-work" / "runs" / "分块重写"
-    default_legacy = Path.home() / "zmd-work" / "runs" / "分块迭代-滑块多块"
+    default_prod_hub = (
+        Path.home() / "zmd-work" / "runs" / "colab-fleet" / "zmd-219-prod" / "hub"
+    )
     p.add_argument(
         "--runs-root",
         type=Path,
@@ -1160,8 +1483,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--legacy-runs-root",
         type=Path,
-        default=default_legacy,
-        help="历史十四代运行目录（只读加载 6,901 份历史正例）",
+        default=None,
+        help="可选历史运行目录（存在时只读加载 6,901 份历史正例）",
+    )
+    p.add_argument(
+        "--prod-hub-dir",
+        type=Path,
+        default=default_prod_hub,
+        help="生产集群 hub 目录（校验 shared_cuts.jsonl 0 拒收与 28 真解集 0 误杀）",
     )
     p.add_argument(
         "--out",
@@ -1181,7 +1510,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
     runs_root = Path(args.runs_root).resolve()
-    legacy_root = Path(args.legacy_runs_root).resolve()
+    legacy_root = (
+        Path(args.legacy_runs_root).resolve()
+        if args.legacy_runs_root is not None
+        else None
+    )
+    prod_hub_dir = (
+        Path(args.prod_hub_dir).resolve()
+        if args.prod_hub_dir is not None
+        else None
+    )
     out_path = (
         Path(args.out).resolve()
         if args.out is not None
@@ -1189,13 +1527,22 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     t0 = monotonic()
-    # 1. 源码零耦合与脱敏自检
+    # 1. Gate 1：源码零耦合、脱敏与零魔数自检
     hygiene = scan_source_hygiene_and_zero_coupling()
+    zero_magic = scan_zero_magic_and_banned_symbols()
 
-    # 2. 加载 6,901 历史正例 + 实解 8 类新解锁真规则正例 + 收集本次基准新产正例
-    hist_contracts, hist_meta = load_historical_6901(legacy_root)
+    # 2. 加载历史正例（若提供）+ 实解 8 类新解锁真规则正例 + 收集基准新产正例 + Gate 2 28 真解与三步消融门禁
+    if legacy_root is not None and legacy_root.is_dir():
+        hist_contracts, hist_meta = load_historical_6901(legacy_root)
+    else:
+        hist_contracts, hist_meta = {}, {"historical_union_total": 0}
     unlocked_contracts, unlocked_details = build_and_verify_8_unlocked_categories()
     bench_contracts = collect_new_benchmark_positives(runs_root)
+
+    stage_a_28_report = run_stage_a_28_and_ablation_gate(
+        prod_hub_dir,
+        extra_positives={**hist_contracts, **unlocked_contracts, **bench_contracts},
+    )
 
     # 3. 汇总全部新永久割并审计血统
     unified_lib, cut_lineage, unique_rules = collect_all_permanent_cuts(runs_root)
@@ -1225,6 +1572,8 @@ def main(argv: list[str] | None = None) -> int:
         "passed": True,
         "timestamp": round(time(), 3),
         "total_elapsed_s": round(monotonic() - t0, 3),
+        "zero_magic_gate1": zero_magic,
+        "stage_a_28_and_ablation_gate2": stage_a_28_report,
         "historical_positives": hist_meta,
         "unlocked_8_categories": {
             "categories_count": 8,

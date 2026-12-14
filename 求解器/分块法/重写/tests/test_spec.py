@@ -81,18 +81,31 @@ class TestSpecAndRules(unittest.TestCase):
             self.assertEqual(sum(row["核心"].values()), 6)
             self.assertEqual(sum(row["墙口"].values()), 46)
 
-        a0 = spec.enumerate_storage_allocations(
+        self.assertTrue(spec.FacilityPolicy().allow_product_merge)
+        a0_nomerge = spec.enumerate_storage_allocations(
+            spec.FacilityPolicy(storage_policy="CORE_DIRECT_0", allow_product_merge=False)
+        )
+        self.assertEqual(len(a0_nomerge), 1)
+        self.assertEqual(a0_nomerge[0]["成品箱"], [])
+
+        a0_merge = spec.enumerate_storage_allocations(
             spec.FacilityPolicy(storage_policy="CORE_DIRECT_0")
         )
-        self.assertEqual(len(a0), 1)
-        self.assertEqual(a0[0]["成品箱"], [])
+        self.assertEqual(len(a0_merge), 12)
+        self.assertTrue(all(x["成品箱"] == [] for x in a0_merge))
 
-        a2 = spec.enumerate_storage_allocations(
+        a2_nomerge = spec.enumerate_storage_allocations(
+            spec.FacilityPolicy(storage_policy="TWO_BOXES", allow_product_merge=False)
+        )
+        self.assertEqual(len(a2_nomerge), 1)
+        self.assertEqual(len(a2_nomerge[0]["成品箱"]), 2)
+        self.assertEqual(a2_nomerge[0]["核心收货"], [])
+
+        a2_merge = spec.enumerate_storage_allocations(
             spec.FacilityPolicy(storage_policy="TWO_BOXES")
         )
-        self.assertEqual(len(a2), 1)
-        self.assertEqual(len(a2[0]["成品箱"]), 2)
-        self.assertEqual(a2[0]["核心收货"], [])
+        self.assertEqual(len(a2_merge), 12)
+        self.assertTrue(all(len(x["成品箱"]) == 2 and not x["核心收货"] for x in a2_merge))
 
         afree = spec.enumerate_storage_allocations(
             spec.FacilityPolicy(storage_policy="FREE_0_TO_6", allow_product_merge=False)
@@ -494,6 +507,55 @@ class TestSpecAndRules(unittest.TestCase):
             self.assertNotIn(banned_home, content)
             if user:
                 self.assertNotIn(user, content)
+
+
+
+    def test_zero_magic_root_free_219_wall_ore_quota_and_physics_bounds(self) -> None:
+        self.assertEqual(spec.C_LEAF_MAX, 16)
+        self.assertEqual(
+            spec.F_MIN_HONEST,
+            (0, 0, 0, 0, 0, 0, 0, 104, 113, 113, 113, 113, 113, 113, 138, 138, 138),
+        )
+        q219 = spec.make_problem("219")
+        self.assertEqual(q219["空地"], [[6, 6]])
+        self.assertIsNone(q219["核心"]["左上"])
+        self.assertTrue(q219["边界规则"]["allow_product_merge"])
+        spec.validate_subblock_contract(q219)
+        nf_root = spec.compute_true_net_free(q219)
+        self.assertEqual(nf_root["area"], 4900)
+        self.assertEqual(nf_root["fixed_area"], 46 * 3 + 81 + 36)
+        self.assertGreater(nf_root["t_min"], 0)
+        self.assertGreater(nf_root["net_free"], 0)
+
+        # 块级墙口配额契约（几何槽位不含逐口绑定时按配额核算物料守恒与净余格）
+        q_quota = {
+            "根框": [70, 70],
+            "框": [0, 0, 10, 9],
+            "规格": {"炼蓝铁块": 1, "碎源矿": 1},
+            "成品箱": [],
+            "墙口": [
+                {"边": "左", "起": 0},
+                {"边": "左", "起": 3},
+                {"边": "左", "起": 6},
+            ],
+            "墙口配额": {"蓝铁矿": 1, "源矿": 1},
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [0, 8], "格": None},
+                {"id": 1, "边": "右", "向": "出", "货": "源石粉末", "速": 20, "段": [0, 8], "格": None},
+            ],
+            "供电": spec.default_power_spec("self_contained"),
+            "边界规则": spec.default_boundary_rules(),
+        }
+        qn_quota = spec.normalize_contract(q_quota)
+        self.assertEqual(qn_quota["墙口配额"], {"蓝铁矿": 1, "源矿": 1})
+        self.assertEqual(qn_quota["边界规则"]["墙口配额"], {"蓝铁矿": 1, "源矿": 1})
+        spec.validate_subblock_contract(qn_quota)
+        nf_q = spec.compute_true_net_free(qn_quota)
+        self.assertEqual(nf_q["pole_lb_area"], 4)
+        self.assertEqual(nf_q["fixed_area"], 9)
+        s_dev, r_dev, act_w, core_ch = spec.min_machine_io_channels(qn_quota)
+        self.assertEqual((s_dev, r_dev, act_w, core_ch), (4, 2, 2, 0))
 
 
 if __name__ == "__main__":

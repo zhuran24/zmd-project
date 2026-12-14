@@ -18,13 +18,89 @@ def network(p, free, seed, variant):
         units.append(dict(kind=kind, name=name, x=px, y=py, d=d, **kw))
         return i
 
-    for k, r in enumerate(p.get("墙口", [])):
-        for j in range(r.get("数", 1)):
-            px, py = edge([0, 0, w, h], r["边"], r["起"] + 3 * j)
-            i = add(
-                "仓库取货口", f"墙{k}.{j}", px, py, (SIDES.index(r["边"]) + 2) % 4, item=r["矿"]
+    raw_wall_quota = p.get("墙口配额")
+    if raw_wall_quota is None:
+        raw_wall_quota = (p.get("边界规则") or {}).get("墙口配额")
+    if raw_wall_quota is None:
+        for k, r in enumerate(p.get("墙口", [])):
+            for j in range(r.get("数", 1)):
+                px, py = edge([0, 0, w, h], r["边"], r["起"] + 3 * j)
+                i = add(
+                    "仓库取货口", f"墙{k}.{j}", px, py, (SIDES.index(r["边"]) + 2) % 4, item=r["矿"]
+                )
+                supply[r["矿"]].append((i, 20))
+    else:
+        quota_rem = {str(k_o): int(v_o) for k_o, v_o in raw_wall_quota.items() if int(v_o) > 0}
+        slot_entries = []
+        for k, r in enumerate(p.get("墙口", [])):
+            for j in range(r.get("数", 1)):
+                px, py = edge([0, 0, w, h], r["边"], r["起"] + 3 * j)
+                mx, my = edge([0, 0, w, h], r["边"], r["起"] + 3 * j + 1)
+                slot_entries.append((k, j, r["边"], px, py, mx, my))
+        assigned_ores = [None] * len(slot_entries)
+        free_slot_ids = list(range(len(slot_entries)))
+        out_ore_anchors = []
+        for pin_r in p.get("过界带", []):
+            if pin_r["向"] == "出" and quota_rem.get(pin_r["货"], 0) > 0:
+                sd_p = SIDES.index(pin_r["边"])
+                len_p = h if sd_p % 2 else w
+                if not free and pin_r.get("格") is not None:
+                    mid_t = pin_r["格"]
+                elif "局段" in pin_r and pin_r["局段"] is not None:
+                    mid_t = (pin_r["局段"][0] + pin_r["局段"][1]) // 2
+                elif "段" in pin_r and pin_r["段"] is not None:
+                    ax0 = y if sd_p % 2 else x
+                    mid_t = (pin_r["段"][0] + pin_r["段"][1]) // 2 - ax0
+                else:
+                    mid_t = len_p // 2
+                ax_p, ay_p = edge([0, 0, w, h], pin_r["边"], max(0, min(len_p - 1, mid_t)))
+                out_ore_anchors.append((pin_r["货"], ax_p, ay_p))
+        if variant > 0:
+            rng.shuffle(out_ore_anchors)
+        for ore_item, ax_p, ay_p in out_ore_anchors:
+            if quota_rem.get(ore_item, 0) <= 0 or not free_slot_ids:
+                continue
+            best_sid = min(
+                free_slot_ids,
+                key=lambda s_id: (
+                    abs(slot_entries[s_id][5] - ax_p) + abs(slot_entries[s_id][6] - ay_p),
+                    rng.random() if variant > 0 else s_id,
+                ),
             )
-            supply[r["矿"]].append((i, 20))
+            assigned_ores[best_sid] = ore_item
+            quota_rem[ore_item] -= 1
+            free_slot_ids.remove(best_sid)
+        rem_pool = [
+            ore_item
+            for ore_item in sorted(quota_rem)
+            for _ in range(quota_rem[ore_item])
+        ]
+        rem_pool.extend([None] * max(0, len(free_slot_ids) - len(rem_pool)))
+        if variant % 3 == 1:
+            rem_pool.reverse()
+        elif variant % 3 == 2:
+            rng.shuffle(rem_pool)
+        for s_id, ore_item in zip(free_slot_ids, rem_pool):
+            assigned_ores[s_id] = ore_item
+        for (k, j, side_w, px, py, _, _), ore_item in zip(slot_entries, assigned_ores):
+            if ore_item is None:
+                add(
+                    "禁放区",
+                    f"闲墙{k}.{j}",
+                    px,
+                    py,
+                    dimensions=([1, 3] if side_w == "左" else [3, 1]),
+                )
+            else:
+                i = add(
+                    "仓库取货口",
+                    f"墙{k}.{j}",
+                    px,
+                    py,
+                    (SIDES.index(side_w) + 2) % 4,
+                    item=ore_item,
+                )
+                supply[ore_item].append((i, 20))
     for idx, (rx, ry, rw, rh) in enumerate(reserved_rects(p)):
         add(
             "禁放区",

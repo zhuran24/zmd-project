@@ -15,6 +15,10 @@ from 重写.accept import run_simulator_check, safe_tmpdir
 from 重写.leaf import (
     LeafResult,
     LeafWitness,
+    _build_leaf_witness,
+    _check_entry_arith_l1_plus_infeasible,
+    _clean_raw_nets_bfs,
+    _relocate_exterior_poles_to_free_interior,
     _try_heuristic_lower,
     prove_relaxation_infeasible,
     q_to_block_problem,
@@ -562,6 +566,204 @@ class TestLeafEngines(unittest.TestCase):
             res_1x1 = solve_leaf(q_1x1_split, budget_s=3.0, max_witnesses=1, workers=1)
             self.assertEqual(res_1x1.status, "FEASIBLE")
             self.assertFalse(prove_relaxation_infeasible(q_1x1_split, budget_s=2.0))
+
+
+    def test_e3_hybrid_race_and_cpp_router_forbid_filters(self) -> None:
+        """Stage B: E3_HybridRace (>=3 核) 并发竞速及 C++ router 对 forbidden_poles / forbid_mouth_cells 的过滤支持。"""
+        # 1) C++ _try_heuristic_lower 在含 forbidden_poles 与 forbid_mouth_cells 时不再罢工，自动内迁/退带出合法见证
+        q_heur_forbid = normalize_contract(
+            _base_q(
+                [10, 10, 8, 6],
+                {"炼蓝铁块": 1},
+                [
+                    {"id": 0, "边": "左", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 15], "格": None},
+                    {"id": 1, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 15], "格": None},
+                ],
+                power_mode="self_contained",
+                forbidden_poles=[[10, 10], [11, 10]],
+                forbid_mouth_cells=[[10, 10, "左"], [10, 11, "左"]],
+            )
+        )
+        w_hf = _try_heuristic_lower(
+            q_heur_forbid,
+            q_to_block_problem(q_heur_forbid),
+            budget_s=3.0,
+            max_witnesses=1,
+            workers=1,
+        )
+        self.assertEqual(len(w_hf), 1)
+        self.assertTrue(verify_leaf_contract_in_memory(q_heur_forbid, w_hf[0])["通过"])
+        self.assertNotIn((10, 10), w_hf[0].poles)
+        self.assertNotIn((11, 10), w_hf[0].poles)
+
+        # 2) E3_HybridRace (workers=3) 在可行块与无解紧块上零假割精确判定
+        res_race_ok = solve_leaf(q_heur_forbid, budget_s=4.0, max_witnesses=1, workers=3)
+        self.assertEqual(res_race_ok.status, "FEASIBLE")
+        self.assertTrue(verify_leaf_contract_in_memory(q_heur_forbid, res_race_ok.witnesses[0])["通过"])
+
+        q_race_dead = _base_q(
+            [10, 10, 12, 9],
+            {"炼蓝铁块": 12},
+            [
+                {"id": i, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 21], "格": None}
+                for i in range(12)
+            ]
+            + [
+                {"id": 12 + i, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 21], "格": None}
+                for i in range(12)
+            ],
+            power_mode="relaxed_shared_pool",
+            direct_mode="out_only",
+        )
+        res_race_dead = solve_leaf(q_race_dead, budget_s=3.0, max_witnesses=1, workers=3)
+        self.assertEqual(res_race_dead.status, "INFEASIBLE")
+        self.assertTrue(res_race_dead.proven_infeasible)
+        self.assertEqual(res_race_dead.power_mode, "relaxed_ignore")
+
+    def test_wall_ore_quota_free_slot_assignment_exact_and_heuristic(self) -> None:
+        """Stage B: 块级 `墙口配额` 在 3 个候选几何槽位中自由选 1 铁 + 1 源 + 1 闲置并过模拟器。"""
+        q_quota = _base_q(
+            [0, 10, 9, 10],
+            {"炼蓝铁块": 1, "碎源矿": 1},
+            [
+                {"id": 0, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 19], "格": None},
+                {"id": 1, "边": "右", "向": "出", "货": "源石粉末", "速": 20, "段": [10, 19], "格": None},
+            ],
+            walls=[
+                {"边": "左", "起": 10, "矿": None},
+                {"边": "左", "起": 13, "矿": None},
+                {"边": "左", "起": 16, "矿": None},
+            ],
+            power_mode="self_contained",
+            direct_mode="both",
+        )
+        q_quota["墙口配额"] = {"蓝铁矿": 1, "源矿": 1}
+        q_quota["边界规则"]["墙口配额"] = {"蓝铁矿": 1, "源矿": 1}
+
+        res_ex = solve_leaf(q_quota, budget_s=6.0, max_witnesses=1, workers=2)
+        self.assertEqual(res_ex.status, "FEASIBLE")
+        w_ex = res_ex.witnesses[0]
+        self.assertTrue(verify_leaf_contract_in_memory(q_quota, w_ex)["通过"])
+        wall_units = [u for u in w_ex.manifest["施工"] if u["种类"][0] == "仓库取货口"]
+        self.assertEqual(len(wall_units), 2)
+        sim_rep = run_simulator_check(
+            w_ex.manifest, zero_step=False, frame=q_quota["框"], allow_outer_poles=False
+        )
+        self.assertTrue(sim_rep.passed, sim_rep.reasons)
+
+        qn_q = normalize_contract(q_quota)
+        w_heur = _try_heuristic_lower(
+            qn_q, q_to_block_problem(qn_q), budget_s=3.0, max_witnesses=1, workers=1
+        )
+        self.assertEqual(len(w_heur), 1)
+        self.assertTrue(verify_leaf_contract_in_memory(qn_q, w_heur[0])["通过"])
+
+    def test_local_forbid_bridge_cells_without_disabling_other_boundary_bridges(self) -> None:
+        """Stage B: 局部 `forbid_bridge_cells` 仅禁指定格架桥，保留同块其余边界格合法双轴桥。"""
+        # 1x4 走廊块 [20, 20, 1, 4]：上(20,20)->下(20,23) 源矿，左->右 蓝铁矿 段 [21, 22]。
+        # 禁掉 (20, 21) 架桥后，水平线自动移至 (20, 22) 架边界双轴桥，绝不误判整块无解！
+        pins = [
+            {"id": 0, "边": "上", "向": "进", "货": "源矿", "速": 20, "段": [20, 20], "格": 20},
+            {"id": 1, "边": "下", "向": "出", "货": "源矿", "速": 20, "段": [20, 20], "格": 20},
+            {"id": 2, "边": "左", "向": "进", "货": "蓝铁矿", "速": 20, "段": [21, 22], "格": None},
+            {"id": 3, "边": "右", "向": "出", "货": "蓝铁矿", "速": 20, "段": [21, 22], "格": None},
+        ]
+        q_local_fb = _base_q([20, 20, 1, 4], {}, pins, allow_boundary_bridge=True)
+        q_local_fb["边界规则"]["forbid_bridge_cells"] = [[20, 21]]
+        res = solve_leaf(q_local_fb, budget_s=4.0, max_witnesses=1, workers=1)
+        self.assertEqual(res.status, "FEASIBLE")
+        w0 = res.witnesses[0]
+        self.assertTrue(verify_leaf_contract_in_memory(q_local_fb, w0)["通过"])
+        bridges = [tuple(u["位置"]) for u in w0.manifest["施工"] if u["种类"][0] == "桥接器"]
+        self.assertEqual(bridges, [(20, 22)])
+
+    def test_decode_bfs_net_straightening_and_exterior_pole_lex_relocation(self) -> None:
+        """Stage B: 解码期 BFS 最短路拉直蛇形绕圈带 + 框外桩精确词典序零重解迁回框内空闲 2x2 格。"""
+        qn = normalize_contract(
+            _base_q(
+                [10, 10, 6, 6],
+                {"炼蓝铁块": 1},
+                [
+                    {"id": 0, "边": "左", "向": "进", "货": "蓝铁矿", "速": 20, "段": [11, 11], "格": 11},
+                    {"id": 1, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [11, 11], "格": 11},
+                ],
+                power_mode="relaxed_shared_pool",
+                direct_mode="both",
+            )
+        )
+        p_blk = q_to_block_problem(qn)
+        bodies = [
+            {"kind": "精炼炉", "spec": "炼蓝铁块", "name": "炉1", "x": 11, "y": 10, "d": 1, "active": True},
+            {"kind": "供电桩", "name": "外桩", "x": 7, "y": 10, "d": 0, "active": True},
+            {"kind": "边口", "name": "界0", "x": 9, "y": 11, "d": 3, "pin": 0, "virtual": True, "active": True},
+            {"kind": "边口", "name": "界1", "x": 16, "y": 11, "d": 1, "pin": 1, "virtual": True, "active": True},
+        ]
+        # 故意构造绕行底部的蛇形出货路线：(13,11)->(14,11)->(14,12)->(14,13)->(15,13)->(15,12)->(15,11)->(16,11)
+        snaking_nets = [
+            (2, 0, "蓝铁矿", 20, [(9, 11), (10, 11), (11, 11)]),
+            (0, 3, "蓝铁块", 20, [(13, 11), (14, 11), (14, 12), (14, 13), (15, 13), (15, 12), (15, 11), (16, 11)]),
+        ]
+        straight_nets = _clean_raw_nets_bfs(qn, p_blk, bodies, snaking_nets)
+        self.assertEqual(len(straight_nets[1][4]), 4)  # [(13,11), (14,11), (15,11), (16,11)]
+
+        wit_ext = _build_leaf_witness(qn, p_blk, bodies, straight_nets, engine="exact")
+        self.assertEqual(wit_ext.poles, [(7, 10)])
+        wit_in = _relocate_exterior_poles_to_free_interior(qn, wit_ext)
+        self.assertEqual(len(wit_in.poles), 1)
+        px, py = wit_in.poles[0]
+        self.assertTrue(10 <= px <= 14 and 10 <= py <= 14, f"桩未内迁入框: {(px, py)}")
+        self.assertTrue(verify_leaf_contract_in_memory(qn, wit_in)["通过"])
+
+
+    def test_large_district_l1_plus_prove_relaxation_and_single_core_race(self) -> None:
+        """回归 #168：28 台大区 L1+ 二维障碍不可装块在 prove_relaxation_infeasible / cold_reverify_rule 下毫秒级证死；n_workers=1 在 >=3 刚体块上启用分时双路竞速解出 18 台题。"""
+        from time import monotonic
+
+        # 1) 28 台大区（14 台 5x5 砂叶半载采种 + 14 台 3x3 炼蓝铁块 = 476 格）：
+        #    框 [10, 10, 30, 19] (570 格) 含中部横隔空地 [10, 18, 30, 2] (60 格)，净余 34 格 >= 0。
+        #    0ms 算术/裸框筛放行，但上下两段高度 8 与 9 最多各摆 30//5 = 6 台 5x5（合计 12 < 14），L1+ CP-SAT 毫秒级证死！
+        pins_28 = (
+            [{"id": i, "边": "上", "向": "进", "货": "砂叶", "速": 10, "段": [10, 39], "格": None} for i in range(14)]
+            + [{"id": 14 + i, "边": "下", "向": "出", "货": "砂叶种子", "速": 20, "段": [10, 39], "格": None} for i in range(14)]
+            + [{"id": 28 + i, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 39], "格": None} for i in range(14)]
+            + [{"id": 42 + i, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 39], "格": None} for i in range(14)]
+        )
+        q_28_l1p = normalize_contract(
+            _base_q(
+                [10, 10, 30, 19],
+                {"砂叶半载采种": 14, "炼蓝铁块": 14},
+                pins_28,
+                empty=[[10, 18, 30, 2]],
+                power_mode="relaxed_shared_pool",
+                direct_mode="both",
+            )
+        )
+        self.assertFalse(_check_entry_arith_l1_plus_infeasible(q_28_l1p))
+        t0 = monotonic()
+        self.assertTrue(prove_relaxation_infeasible(q_28_l1p, budget_s=2.0, workers=1))
+        dt_rel = monotonic() - t0
+        self.assertLess(dt_rel, 0.8, f"28 台大区 L1+ 放宽证死过慢: {dt_rel:.3f}s")
+
+        lib = CutLibrary()
+        rec_28 = lib.record_infeasible(
+            q_28_l1p,
+            already_proven_relaxed=True,
+            prove_fn=prove_relaxation_infeasible,
+            power_scope="relaxed_ignore",
+            budget_s=1.0,
+        )
+        self.assertIsNotNone(rec_28)
+        t_cold = monotonic()
+        self.assertTrue(cold_reverify_rule(rec_28, prove_fn=prove_relaxation_infeasible, timeout_s=2.0))
+        self.assertLess(monotonic() - t_cold, 1.0)
+
+        # 2) n_workers=1 且仅绑单核 core_ids 时，>=3 刚体块（18 台题）启用单核分时双路竞速解通
+        aff = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else [0]
+        one_core = [aff[0]]
+        q_18 = make_problem("18", width=26, height=18, power_mode="self_contained")
+        res_18_1c = solve_leaf(q_18, budget_s=6.0, max_witnesses=1, workers=1, core_ids=one_core)
+        self.assertEqual(res_18_1c.status, "FEASIBLE")
+        self.assertTrue(verify_leaf_contract_in_memory(q_18, res_18_1c.witnesses[0])["通过"])
 
 
 if __name__ == "__main__":

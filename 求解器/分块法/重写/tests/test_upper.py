@@ -158,6 +158,32 @@ class TestBareTableZeroFalsePositiveAndExactness(unittest.TestCase):
         self.assertFalse(bare_table.is_bare_impossible(q_nine_ok))
         self.assertTrue(bare_table.is_bare_impossible(q_nine_bad))
 
+        # 6) span==6 / span==7 区间完美着色与对偶列权零误杀紧界 + L1+ 算术与 CP-SAT 筛
+        self.assertTrue(bare_table.is_bare_impossible((3, 0, 1), 6, 9))
+        self.assertFalse(bare_table.is_bare_impossible((1, 0, 1), 6, 7))
+        self.assertTrue(bare_table.is_bare_impossible((2, 0, 1), 7, 5))
+        self.assertFalse(bare_table.is_bare_impossible((2, 0, 1), 7, 6))
+
+        # w=1 左墙直出条与 h=1 底墙直出条在 direct_mode in ('both','out_only') 下 0 误杀
+        q_w1_pin = dict(
+            q_w1,
+            框=[0, 15, 1, 3],
+            墙口=[{"边": "左", "起": 15, "矿": "源矿"}],
+            过界带=[{"id": 0, "边": "右", "向": "出", "货": "源矿", "速": 20, "段": [15, 17], "格": None}],
+        )
+        self.assertEqual(bare_table.check_arith_l1_plus_infeasible(q_w1_pin)[0], False)
+        self.assertEqual(bare_table.solve_l1_plus_cpsat(q_w1_pin, budget_s=0.2)[0], "FEASIBLE")
+
+        # 贴左墙扣 1 格后净宽 3 塞不进 6x4
+        q_wall_6x4_bad = dict(
+            base,
+            框=[0, 0, 4, 6],
+            规格={"研致密源石": 1},
+            墙口=[{"边": "左", "起": 0, "矿": "源矿"}, {"边": "左", "起": 3, "矿": "源矿"}],
+        )
+        self.assertTrue(bare_table.check_arith_l1_plus_infeasible(q_wall_6x4_bad)[0])
+        self.assertEqual(bare_table.solve_l1_plus_cpsat(q_wall_6x4_bad, budget_s=0.2)[0], "INFEASIBLE")
+
 
 class TestTilingClassificationSliderAndMerge(unittest.TestCase):
     def test_classify_tiling_all_five_categories(self) -> None:
@@ -194,13 +220,57 @@ class TestTilingClassificationSliderAndMerge(unittest.TestCase):
         ]
         self.assertEqual(upper.classify_tiling([0, 0, 10, 10], pinwheel), "风车")
 
-    def test_slider_schedule_unlocked_m_above_5(self) -> None:
-        sched_219 = upper.slider_schedule(219)
-        self.assertGreaterEqual(len(sched_219), 3)
-        all_ms = [m for _, ms in sched_219 for m in ms]
-        self.assertTrue(any(m > 5 for m in all_ms))
-        sched_k7 = upper.slider_schedule(219, root_k=7)
-        self.assertEqual(sched_k7[0][1], [7])
+    def test_zero_magic_optional_slots_wall_quota_and_no_slider_schedule(self) -> None:
+        self.assertFalse(hasattr(upper, "slider_schedule"))
+        self.assertFalse(hasattr(upper, "_IncumbentPolishCallback"))
+        upper.clear_warm_cut_cache()
+
+        # 默认 m=8 内生可选槽位：18 台自动选 2..8 个非空激活块且单块 <= C_LEAF_MAX (16)，0 空走廊废块
+        q18 = spec.make_problem("18")
+        plan18 = upper.propose_partition(q18, budget_s=2.5, workers=2)
+        self.assertEqual(plan18.status, "FEASIBLE")
+        self.assertTrue(2 <= len(plan18.blocks) <= 8)
+        self.assertEqual(plan18.m, len(plan18.blocks))
+        for b in plan18.blocks:
+            n_m = sum(b["规格"].values())
+            self.assertTrue(1 <= n_m <= spec.C_LEAF_MAX)
+            spec.validate_subblock_contract(b)
+
+        # 带块级墙口配额的父块二次切分：配额在子块间无损守恒流转，绝不提前锁死单口矿种
+        q_wall_parent = {
+            "根框": [70, 70],
+            "框": [0, 0, 14, 12],
+            "规格": {"炼蓝铁块": 2, "碎源矿": 2},
+            "成品箱": [],
+            "墙口": [
+                {"边": "左", "起": 0},
+                {"边": "左", "起": 3},
+                {"边": "左", "起": 6},
+                {"边": "左", "起": 9},
+            ],
+            "墙口配额": {"蓝铁矿": 2, "源矿": 2},
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [0, 11], "格": None},
+                {"id": 1, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [0, 11], "格": None},
+                {"id": 2, "边": "右", "向": "出", "货": "源石粉末", "速": 20, "段": [0, 11], "格": None},
+                {"id": 3, "边": "右", "向": "出", "货": "源石粉末", "速": 20, "段": [0, 11], "格": None},
+            ],
+            "供电": spec.default_power_spec(),
+            "边界规则": spec.default_boundary_rules(),
+        }
+        plan_wq = upper.propose_partition(q_wall_parent, m=4, max_machines=2, budget_s=2.5, workers=2)
+        self.assertEqual(plan_wq.status, "FEASIBLE")
+        tot_ir = tot_sr = 0
+        for b in plan_wq.blocks:
+            spec.validate_subblock_contract(b)
+            if b["墙口"]:
+                qt = spec.extract_wall_ore_quota(b)
+                self.assertIsNotNone(qt)
+                assert qt is not None
+                tot_ir += qt["蓝铁矿"]
+                tot_sr += qt["源矿"]
+        self.assertEqual((tot_ir, tot_sr), (2, 2))
 
     def test_merge_adjacent_pair_and_local_repartition(self) -> None:
         q24 = spec.make_problem("24")
@@ -290,8 +360,23 @@ class TestUnlockedHandcuffsAndCorridors(unittest.TestCase):
             "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
             "边界规则": spec.default_boundary_rules(direct_mode="both"),
         }
-        plan = upper.propose_partition(
+        # 默认 PARALLEL_POOL_JOIN + 可选槽位自动消去 0 机器纯走线走廊废块（直切 2 块）
+        plan_clean = upper.propose_partition(
             q_7x3, m=3, max_machines=1, budget_s=2.5, workers=2
+        )
+        self.assertEqual(plan_clean.status, "FEASIBLE")
+        self.assertEqual(len(plan_clean.blocks), 2)
+        self.assertTrue(all(bool(b["规格"]) for b in plan_clean.blocks))
+
+        # 显式开启 CORRIDOR_BUFFER + 固定 3 槽时仍完备支持 1x3 单格单带缓冲走廊
+        plan = upper.propose_partition(
+            q_7x3,
+            m=3,
+            optional_slots=False,
+            max_machines=1,
+            interface_policy=spec.InterfacePolicy.CORRIDOR_BUFFER,
+            budget_s=2.5,
+            workers=2,
         )
         self.assertEqual(plan.status, "FEASIBLE")
         corridors = [b for b in plan.blocks if not b["规格"]]
@@ -530,12 +615,13 @@ class TestIsomorphicPartitionerAndRoot219Policies(unittest.TestCase):
                 q, m=m_val, max_machines=cap_val, budget_s=3.5, workers=2
             )
             self.assertEqual(plan.status, "FEASIBLE")
-            self.assertEqual(len(plan.blocks), m_val)
+            self.assertTrue(2 <= len(plan.blocks) <= m_val)
+            self.assertEqual(plan.m, len(plan.blocks))
             self.assertEqual(
                 sum(b["框"][2] * b["框"][3] for b in plan.blocks),
                 q["框"][2] * q["框"][3],
             )
-            _assert_flows_strictly_acyclic(m_val, plan.flows)
+            _assert_flows_strictly_acyclic(len(plan.blocks), plan.flows)
             for b in plan.blocks:
                 self.assertLessEqual(sum(b["规格"].values()), cap_val)
                 spec.validate_subblock_contract(b)
@@ -547,11 +633,14 @@ class TestIsomorphicPartitionerAndRoot219Policies(unittest.TestCase):
             q219, m=8, max_machines=36, budget_s=4.5, workers=2
         )
         self.assertEqual(plan8.status, "FEASIBLE")
-        self.assertEqual(len(plan8.blocks), 8)
-        _assert_flows_strictly_acyclic(8, plan8.flows)
+        self.assertTrue(2 <= len(plan8.blocks) <= 8)
+        _assert_flows_strictly_acyclic(len(plan8.blocks), plan8.flows)
         spec.validate_subblock_contract(plan8.parent_q)
+        self.assertIsNotNone(plan8.empty_rect)
         for b in plan8.blocks:
             self.assertLessEqual(sum(b["规格"].values()), 36)
+            if b["墙口"]:
+                self.assertIsNotNone(spec.extract_wall_ore_quota(b))
             spec.validate_subblock_contract(b)
 
         # 2) CORE_DIRECT_0 (0 箱) 与 TWO_BOXES + allow_product_merge=True (2 箱)
@@ -755,7 +844,7 @@ class TestLazyCutSeparationAndCompleteness(unittest.TestCase):
             "power_scope": "self_contained",
             "direct_mode": "both",
             "allow_boundary_bridge": True,
-            "allow_product_merge": False,
+            "allow_product_merge": True,
             "half_leaf_three_way": True,
         }
         lib.publish(
@@ -776,6 +865,314 @@ class TestLazyCutSeparationAndCompleteness(unittest.TestCase):
         )
         self.assertEqual(p2.status, "FEASIBLE")
         self.assertEqual(lib.find_violations(p2.blocks), [])
+
+    def test_monotone_3tuple_wall_cuts_and_fixed_ore_guard(self) -> None:
+        """验证左下角 3 元组单调墙口割（anchor='下'/'左下' + wall_ore_quota）与 fixed_wall_ores 防误杀守卫。"""
+        q_bl = {
+            "根框": [70, 70],
+            "框": [0, 58, 16, 12],
+            "规格": {"炼蓝铁块": 1, "碎源矿": 1},
+            "成品箱": [],
+            "墙口": [
+                {"边": "左", "起": 63, "矿": "蓝铁矿"},
+                {"边": "下", "起": 3, "矿": "源矿"},
+            ],
+            "墙口配额": {"蓝铁矿": 1, "源矿": 1},
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [58, 69], "格": None},
+                {"id": 1, "边": "上", "向": "出", "货": "源石粉末", "速": 20, "段": [0, 15], "格": None},
+            ],
+            "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
+            "边界规则": spec.default_boundary_rules(
+                spec.FacilityPolicy(wall_policy=spec.WallPolicy.FREE_47_GAP_FREE_ORE.value),
+                direct_mode="both",
+            ),
+        }
+        spec.validate_subblock_contract(q_bl)
+
+        # 1) fixed_wall_ores=True 的割在自由矿种（fixed_wall_ores=False）分区器上必须返回 0（严禁跨墙策误杀）
+        part_free = upper.FreeRectPartitioner(
+            q_bl,
+            m=2,
+            max_machines=1,
+            facility_policy=spec.FacilityPolicy(wall_policy=spec.WallPolicy.FREE_47_GAP_FREE_ORE.value),
+        )
+        rule_fixed_only = {
+            "kind": "exact_relaxed",
+            "static_only": True,
+            "w": 10,
+            "h": 12,
+            "fixture": {
+                "core": None,
+                "walls": [["左", 6, "左下"], ["下", 3, "下"]],
+                "wall_ore_quota": {"蓝铁矿": 1, "源矿": 1},
+                "fixed_wall_ores": True,
+                "reserves": [],
+            },
+            "specs": {"炼蓝铁块": 1},
+            "boxes": [],
+            "face": [],
+            "pinned_segments": None,
+            "power_scope": "relaxed_ignore",
+            "direct_mode": "both",
+            "allow_boundary_bridge": True,
+            "allow_product_merge": True,
+            "half_leaf_three_way": True,
+        }
+        self.assertEqual(part_free.install_cut_variant(rule_fixed_only), 0)
+
+        # 2) fixed_wall_ores=False 的 3 元组左下角 L1 单调宽割（w<=10, h<=12）可精确编译挂载并避开违规子块
+        rule_free_3tuple = {
+            "kind": "L1",
+            "static_only": True,
+            "w": 10,
+            "h": 12,
+            "fixture": {
+                "core": None,
+                "walls": [["左", 6, "左下"], ["下", 3, "下"]],
+                "wall_ore_quota": {"蓝铁矿": 1, "源矿": 1},
+                "fixed_wall_ores": False,
+                "reserves": [],
+            },
+            "shapes": [1, 0, 0],
+        }
+        self.assertGreater(part_free.install_cut_variant(rule_free_3tuple), 0)
+        lib = cuts.CutLibrary()
+        lib.publish(
+            rule_free_3tuple,
+            {"engine": "CP-SAT", "status": "INFEASIBLE", "mode": "unit_test_3tuple_L1"},
+        )
+        plan = upper.propose_partition(
+            q_bl,
+            m=2,
+            max_machines=1,
+            facility_policy=spec.FacilityPolicy(wall_policy=spec.WallPolicy.FREE_47_GAP_FREE_ORE.value),
+            cut_library=lib,
+            budget_s=2.5,
+            workers=2,
+        )
+        self.assertEqual(plan.status, "FEASIBLE")
+        self.assertEqual(lib.find_violations(plan.blocks), [])
+        for b in plan.blocks:
+            spec.validate_subblock_contract(b)
+
+    def test_contract_bad_full_assignment_exclusion_never_bans_valid_frame(self) -> None:
+        """回归验证 #168-1：同一合法长方形先因超量机器/过界流触发 check_arith_l1_plus_infeasible 排除后，绝不封杀该框的正常台数可行解。"""
+        # 12x6 画布含 2 台 6x4 (组装机) + 2 台 3x3：
+        # 唯一合法横切是上下两个 12x3？不：6x4 高至少 4，故若横切为 [0,0,12,6] 不可；
+        # 考察 12x8 画布唯一横切为 [0,0,12,4] + [0,4,12,4]（上边进 2 条带、下边出 2 条带，每半装 1 台 6x4 + 1 台 3x3）。
+        # 若先用假定探针让 slot 0 在框 [0,0,12,4] 塞入 2 台 6x4 + 1 台 3x3（或塞满过界流）触发 contract_bad 排除，
+        # exclude_exact_block_assignment 必须绑齐机器 counts 与流，绝不能把框 [0,0,12,4] 本身封死！
+        q_box = {
+            "根框": [70, 70],
+            "框": [10, 10, 12, 8],
+            "规格": {"炼蓝铁块": 2},
+            "成品箱": [],
+            "墙口": [],
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 21], "格": None},
+                {"id": 1, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 21], "格": None},
+                {"id": 2, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 21], "格": None},
+                {"id": 3, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 21], "格": None},
+            ],
+            "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
+            "边界规则": spec.default_boundary_rules(direct_mode="both"),
+        }
+        part = upper.FreeRectPartitioner(
+            q_box, m=2, optional_slots=False, max_machines=2, proof_mode=True
+        )
+
+        # 构造伪造探针读数：slot 0 取合法框 (0, 0, 12, 4)，但塞入 2 台机器且 0 跨缝流（物料/流与过多负载赋值），
+        # 调用 exclude_exact_block_assignment(fake_reader, 0) 后，同一框 (0, 0, 12, 4) 配 1 台机器必须仍然 FEASIBLE！
+        class _FakeReader:
+            def __init__(self, mapping: dict[int, int]) -> None:
+                self._m = mapping
+
+            def value(self, expr: object) -> int:
+                idx = getattr(expr, "index", None)
+                if idx is not None and idx in self._m:
+                    return self._m[idx]
+                return 0
+
+        fake_map: dict[int, int] = {}
+        for var, val in zip(part.rects[0], (0, 0, 12, 4)):
+            fake_map[var.index] = val
+        for var, val in zip(part.rects[1], (0, 4, 12, 8)):
+            fake_map[var.index] = val
+        fake_map[part.counts[0]["炼蓝铁块"].index] = 2
+        part.exclude_exact_block_assignment(_FakeReader(fake_map), 0)
+
+        # 强制锁死框正是 (0,0,12,4) + (0,4,12,8)，验证该合法框绝未被误封杀！
+        for var, val in zip(part.rects[0], (0, 0, 12, 4)):
+            part.model.add(var == val)
+        for var, val in zip(part.rects[1], (0, 4, 12, 8)):
+            part.model.add(var == val)
+        part.model.add(part.counts[0]["炼蓝铁块"] == 1)
+        part.model.add(part.counts[1]["炼蓝铁块"] == 1)
+        plan = part.solve(budget_s=2.0, workers=2)
+        self.assertEqual(plan.status, "FEASIBLE")
+        self.assertEqual([b["框"] for b in plan.blocks], [[10, 10, 12, 4], [10, 14, 12, 4]])
+
+        # 同时在 case 18 上连续多轮 avoid_plans 切分，绝不因 L1+ 惰性排除提前误判 INFEASIBLE
+        q18 = spec.make_problem("18")
+        avoid18: list[dict[str, object]] = []
+        for r_idx in range(4):
+            p18 = upper.propose_partition(
+                q18, avoid_plans=avoid18, budget_s=2.5, seed=317 + r_idx, workers=2
+            )
+            self.assertEqual(p18.status, "FEASIBLE", f"case 18 round {r_idx} falsely killed")
+            avoid18.append({"blocks": p18.blocks})
+
+    def test_219_large_budget_watchdog_self_calibration_and_dict_wall_quota(self) -> None:
+        """回归验证 #168-2 & #168-3：219 在 budget_s=60, est_verify_s=None 下首解自标定数秒停机返回（绝不吞满 60s），且 install_cut_variant 兼容未归一化 dict wall_ore_quota。"""
+        q219 = spec.make_problem("219")
+        part_def = upper.FreeRectPartitioner(q219, m=8)
+        self.assertTrue(part_def.optional_slots)
+
+        plan = upper.propose_partition(
+            q219, m=8, budget_s=90.0, est_verify_s=None, seed=519, workers=8
+        )
+        self.assertEqual(plan.status, "FEASIBLE")
+        self.assertLess(
+            plan.elapsed_s,
+            55.0,
+            f"Watchdog failed to self-calibrate; ate {plan.elapsed_s:.2f}s of 90s budget!",
+        )
+        self.assertLess(plan.cross_belts, 100)
+        self.assertTrue(2 <= len(plan.blocks) <= 8)
+        for b in plan.blocks:
+            spec.validate_subblock_contract(b)
+
+        # 未归一化 dict wall_ore_quota + fixed_wall_ores=False 直接传入 install_cut_variant 绝不抛 ValueError
+        q_bl = {
+            "根框": [70, 70],
+            "框": [0, 58, 16, 12],
+            "规格": {"炼蓝铁块": 1, "碎源矿": 1},
+            "成品箱": [],
+            "墙口": [
+                {"边": "左", "起": 63, "矿": "蓝铁矿"},
+                {"边": "下", "起": 3, "矿": "源矿"},
+            ],
+            "墙口配额": {"蓝铁矿": 1, "源矿": 1},
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [58, 69], "格": None},
+                {"id": 1, "边": "上", "向": "出", "货": "源石粉末", "速": 20, "段": [0, 15], "格": None},
+            ],
+            "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
+            "边界规则": spec.default_boundary_rules(
+                spec.FacilityPolicy(wall_policy=spec.WallPolicy.FREE_47_GAP_FREE_ORE.value),
+                direct_mode="both",
+            ),
+        }
+        part_bl = upper.FreeRectPartitioner(
+            q_bl,
+            m=2,
+            max_machines=1,
+            facility_policy=spec.FacilityPolicy(wall_policy=spec.WallPolicy.FREE_47_GAP_FREE_ORE.value),
+        )
+        raw_dict_quota_rule = {
+            "kind": "exact_relaxed",
+            "static_only": True,
+            "w": 10,
+            "h": 12,
+            "fixture": {
+                "core": None,
+                "walls": [["左", 6, "左下"], ["下", 3, "下"]],
+                "wall_ore_quota": {"蓝铁矿": 1, "源矿": 1},
+                "fixed_wall_ores": False,
+                "reserves": [],
+            },
+            "specs": {"炼蓝铁块": 1},
+            "boxes": [],
+            "face": [],
+            "pinned_segments": None,
+            "power_scope": "relaxed_ignore",
+            "direct_mode": "both",
+            "allow_boundary_bridge": True,
+            "allow_product_merge": True,
+            "half_leaf_three_way": True,
+        }
+        self.assertTrue(part_bl.install_cut_variant(raw_dict_quota_rule))
+
+    def test_side_flow_expr_preserves_full_pair_flow_domain_on_face_cut(self) -> None:
+        """回归验证 #174：安装含 face != [] 的 exact_relaxed 割时，_side_flow_expr 绝不因 pybind11 domain[-1]==0 将跨缝 pair_flows 锁死为 0。"""
+        q_flow = {
+            "根框": [70, 70],
+            "框": [10, 10, 12, 4],
+            "规格": {"炼蓝铁块": 2},
+            "成品箱": [],
+            "墙口": [],
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "左", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 13], "格": None},
+                {"id": 1, "边": "左", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 13], "格": None},
+                {"id": 2, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 13], "格": None},
+                {"id": 3, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 13], "格": None},
+            ],
+            "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
+            "边界规则": spec.default_boundary_rules(direct_mode="both"),
+        }
+        # 挂载一条窄条 (w=3, h=4) 带右出蓝铁矿 face 的 exact_relaxed 割：
+        # 正常切分 [10,10,6,4] + [16,10,6,4] 必须跨竖缝从左块向右块传 1 条蓝铁矿 + 1 条蓝铁块！
+        er_narrow_face = {
+            "kind": "exact_relaxed",
+            "static_only": True,
+            "w": 3,
+            "h": 4,
+            "fixture": {"core": None, "walls": [], "wall_ore_quota": None, "fixed_wall_ores": False, "reserves": []},
+            "specs": {"炼蓝铁块": 1},
+            "boxes": [],
+            "face": [
+                ["左", "进", "蓝铁矿", 20, 2],
+                ["右", "出", "蓝铁矿", 20, 1],
+                ["右", "出", "蓝铁块", 20, 1],
+            ],
+            "pinned_segments": None,
+            "power_scope": "relaxed_ignore",
+            "direct_mode": "both",
+            "allow_boundary_bridge": True,
+            "allow_product_merge": True,
+            "half_leaf_three_way": True,
+        }
+        lib = cuts.CutLibrary()
+        lib.publish(er_narrow_face, {"engine": "CP-SAT", "status": "INFEASIBLE", "mode": "unit_test_dom"})
+        part = upper.FreeRectPartitioner(q_flow, m=2, optional_slots=False, max_machines=1)
+        for _, vr in lib.active_variants():
+            self.assertTrue(part.install_cut_variant(vr))
+        plan = part.solve(cut_library=lib, budget_s=2.5, workers=2)
+        self.assertEqual(plan.status, "FEASIBLE")
+        self.assertGreaterEqual(plan.cross_belts, 2)
+
+    def test_219_root_true_rule_edge_touching_core_not_handcuffed(self) -> None:
+        """回归验证 #182：默认非 proof_mode 的 219 根层搜索绝不暗锁 Y=0 贴上墙核心 (cy=0, 左右) 与 X=61 贴右墙核心 (cx=61, 上下)。"""
+        q219 = spec.make_problem("219")
+
+        # 1) Y=0 贴上墙核心：cy_var == 0, axis_ud_var == 0 ('左右')
+        part_top = upper.FreeRectPartitioner(q219, m=8)
+        part_top.model.add(part_top.cy_var == 0)
+        part_top.model.add(part_top.axis_ud_var == 0)
+        plan_top = part_top.solve(budget_s=10.0, seed=317, workers=4)
+        self.assertEqual(plan_top.status, "FEASIBLE")
+        self.assertEqual(plan_top.parent_q["核心"]["左上"][1], 0)
+        self.assertEqual(plan_top.parent_q["核心"]["取货轴"], "左右")
+        spec.validate_subblock_contract(plan_top.parent_q)
+        for b in plan_top.blocks:
+            spec.validate_subblock_contract(b)
+
+        # 2) X=61 贴右墙核心：cx_var == 61, axis_ud_var == 1 ('上下')
+        part_right = upper.FreeRectPartitioner(q219, m=8)
+        part_right.model.add(part_right.cx_var == 61)
+        part_right.model.add(part_right.axis_ud_var == 1)
+        plan_right = part_right.solve(budget_s=10.0, seed=317, workers=4)
+        self.assertEqual(plan_right.status, "FEASIBLE")
+        self.assertEqual(plan_right.parent_q["核心"]["左上"][0], 61)
+        self.assertEqual(plan_right.parent_q["核心"]["取货轴"], "上下")
+        spec.validate_subblock_contract(plan_right.parent_q)
+        for b in plan_right.blocks:
+            spec.validate_subblock_contract(b)
 
     def test_lazy_bare_envelope_cut_on_three_rigid_bodies(self) -> None:
         """9x5 画布放 3 台 3x3（总面积 27 <= 45，但 8x5 装不下 3 台 3x3，仅 9x3 + 9x2 横切可行）。"""
@@ -815,17 +1212,20 @@ class TestOwnedFilesHygieneAndZeroLegacyCoupling(unittest.TestCase):
             "is_bare_impossible",
             "pack_rigid_2d",
             "frontier_clauses_for_totals",
+            "check_arith_l1_plus_infeasible",
+            "solve_l1_plus_cpsat",
         ):
             self.assertTrue(hasattr(bare_table, sym), sym)
         for sym in (
             "PartitionPlan",
             "FreeRectPartitioner",
             "propose_partition",
-            "slider_schedule",
             "merge_adjacent_pair",
             "classify_tiling",
+            "clear_warm_cut_cache",
         ):
             self.assertTrue(hasattr(upper, sym), sym)
+        self.assertFalse(hasattr(upper, "slider_schedule"))
 
         pkg_dir = Path(upper.__file__).resolve().parent
         banned_pkg = "迭" + "代"

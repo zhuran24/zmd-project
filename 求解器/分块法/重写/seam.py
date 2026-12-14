@@ -1,31 +1,28 @@
-"""并行多见证对口、跨缝物理/供电桩冲突割消解与 endfield-sim 无试箱组装器。
+"""零魔数单整洁见证跨缝合拢器（A_SingleClean_K1）、精确微型 CP-SAT 选口/选桩与 endfield-sim 组装器。
 
-彻底废除第 14 代的两大死结：
-1. 废除 `pinned_outer` 贪心单向钉死与 `avoid_child` 假宽割：
-   - 默认 `PARALLEL_POOL_JOIN` 并行独立采集各子块多样化见证池，
-     通过双侧实物投票 + 精确最小费用二分匹配选公共边格位；
-   - 第 5 级格位或跨缝冲突失败**只返回针对该边界契约组合的接口割 `interface_cut`**，
-     绝不抹掉格位前提去封杀子块的第 1~4 级形状/规格！
-2. 废除框外 `3x3` 临时试箱封口链与信号超时补丁：
-   - 根治近基地外墙 1~2 格切缝摆不下 3x3 试箱抛 `FixtureFailure` 的误杀；
-   - 闭合整厂直接调 `endfield-sim --走 0`（完整 LegalBase 零步核验），
-     带外口的中间子树调 `endfield-sim` 静态图面核验 + 逐跨缝端口接通核对 + 纯运输死圈图检测。
-3. 落实原则 B（放心放开，撞车靠冲突割迭代消解）：
-   - 双侧非运输口同格顶脸 -> 注入最小 `forbid_mouth_cells` 冲突割局部重解；
-   - 公共边意外串线（如边界双轴桥悬空侧口正对邻块闲置机器口）-> 注入 `forbid_mouth_cells` 消解；
-   - 跨块纯运输死圈 -> 见证池换接法或更换环上过界格重解破环；
-   - `SHARED_RELAXED_CUT` 跨界/骑线供电桩冲突 -> 同坐标桩共享去重；重叠冲突先试零重解冗余剔除，
-     确实缺电则注入最小 `forbidden_poles` 冲突割（支持双向礼让重解，绝不死锁先解块）。
+核心机制（对齐 Stage A 分岔点 4 实测胜出方案 `A_SingleClean_K1`）：
+1. Stage A：整车道核池运行 `S4_ElasticAllSiblings_TightestFirst`，零预扣共享截止时间，每块仅采 1 份经
+   BFS 最短路拉直与框内空闲 `2x2` 桩内迁净化的整洁见证，并记录各块实测耗时 `block_obs_s`（任一证死立即止损回割）；
+2. Stage B：`propose_slots_micro_cpsat` 使用精确偏移总和上界 `big_M = 1 + sum(seg_hi - seg_lo)` 的微型 CP-SAT，
+   严格保证同见证多口联合兼容与 `forbidden_slot_sets` 排除，第一优先按实测毫秒数最大化保留慢块现成见证、
+   第二优先最小化口位偏移；需钉口重解的快块按无参数 `Luby(round) * base_tau` 在整车道并行重解；
+3. Stage C：`resolve_poles_min_cover_cpsat` 微型最小集合覆盖精确选桩；同轮检出的全部顶脸（更松 `rho` 侧退格，失败自动翻转对侧）、
+   意外串线（桥接器仅记局部 `forbid_bridge_cells`，绝不关整块桥开关）、纯运输死圈（显式排除口位组合）、
+   跨界桩冲突（一次性屏蔽与邻块当前非桩占格相交的全部框外桩位）按受影响子块批量合入整车道并行重解；
+   仅当本口位组合的新增禁集严格单调扩大且修改块全可行时继续同口位收敛，否则封禁该口位组切换，穷尽自然终止。
 """
 
 from __future__ import annotations
 
 from collections import Counter, defaultdict, deque
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Collection, Sequence
 import copy
 from dataclasses import dataclass, field
+import statistics
 from time import monotonic
-from typing import Any, Callable
+from typing import Any
+
+from ortools.sat.python import cp_model as cp
 
 from .accept import AcceptanceReport, run_simulator_check
 from .cuts import CutLibrary
@@ -33,11 +30,9 @@ from .spec import (
     InterfacePolicy,
     OPPOSITE_SIDE,
     PowerPolicy,
+    RATE_UNIT,
     SIDES,
-    STEP_DELTA,
     UNIT_SIZES,
-    SPECS,
-    machine_body_area,
     rects_overlap,
     step_cell,
 )
@@ -45,6 +40,20 @@ from .spec import (
 TRANSPORT_KINDS: frozenset[str] = frozenset(
     {"传送带", "桥接器", "分流器", "汇流器", "物品准入口"}
 )
+
+
+def luby_multiplier(k: int) -> int:
+    """无参数通用最优重启序列 Luby(k), k >= 1: 1, 1, 2, 1, 1, 2, 4, ..."""
+    n = max(1, int(k))
+    p = 1
+    while (1 << p) - 1 < n:
+        p += 1
+    while (1 << p) - 1 != n:
+        n = n - (1 << (p - 1)) + 1
+        p = 1
+        while (1 << p) - 1 < n:
+            p += 1
+    return 1 << (p - 1)
 
 
 def boundary_global_cell(
@@ -65,11 +74,7 @@ def boundary_global_cell(
 
 
 def min_cost_bipartite_assign(cost_matrix: list[list[float]]) -> list[int] | None:
-    """精确求解 K 条跨缝带到 N 个候选格位 (K <= N <= 70) 的最小总代价单射指派。
-
-    纯 Python 势函数最短增广路（Hungarian / Dijkstra augmenting path），0 scipy 依赖。
-    返回长度 K 的列表 assignment[row] = col；若 K > N 返回 None。
-    """
+    """精确求解 K 条边到 N 个候选槽位 (K <= N) 的最小总代价单射指派（最短增广路 Hungarian 算法）。"""
     n_rows = len(cost_matrix)
     if n_rows == 0:
         return []
@@ -77,7 +82,13 @@ def min_cost_bipartite_assign(cost_matrix: list[list[float]]) -> list[int] | Non
     if n_rows > n_cols:
         return None
 
-    inf = 1e18
+    max_finite = max(
+        (abs(float(v)) for row in cost_matrix for v in row),
+        default=1.0,
+    )
+    inf = (max_finite + 1.0) * float(n_rows + n_cols + 4)
+    infeasible_cut = max_finite * float(n_rows + 1) + 1.0
+
     u = [0.0] * (n_rows + 1)
     v = [0.0] * (n_cols + 1)
     p = [0] * (n_cols + 1)
@@ -96,14 +107,14 @@ def min_cost_bipartite_assign(cost_matrix: list[list[float]]) -> list[int] | Non
             row_costs = cost_matrix[i0 - 1]
             for j in range(1, n_cols + 1):
                 if not used[j]:
-                    cur = row_costs[j - 1] - u[i0] - v[j]
+                    cur = float(row_costs[j - 1]) - u[i0] - v[j]
                     if cur < minv[j]:
                         minv[j] = cur
                         way[j] = j0
                     if minv[j] < delta:
                         delta = minv[j]
                         j1 = j
-            if delta >= 1e15:
+            if delta >= infeasible_cut:
                 return None
             for j in range(n_cols + 1):
                 if used[j]:
@@ -156,16 +167,29 @@ class SeamJoinResult:
     failed_indices: list[int] = field(default_factory=list)
     unknown_indices: list[int] = field(default_factory=list)
     conflict_pairs: list[tuple[int, int]] = field(default_factory=list)
-    interface_cut: dict | None = None
+    interface_cut: dict[str, Any] | None = None
     report: AcceptanceReport | None = None
     notes: list[str] = field(default_factory=list)
     stats: dict[str, Any] = field(default_factory=dict)
+    block_obs_s: dict[int, float] = field(default_factory=dict)
+    verified_time_s: float = 0.0
+    cuts_added: int = 0
+    conflict_rounds: int = 0
+    elapsed_s: float = 0.0
+
+    @property
+    def failed_block_indices(self) -> list[int]:
+        return self.failed_indices
+
+    @property
+    def child_results(self) -> dict[int, list[Any]]:
+        return self.pools
 
 
 def _blocks_touch_segment(
-    box_a: list[int], box_b: list[int]
+    box_a: Sequence[int], box_b: Sequence[int]
 ) -> tuple[str, int, int] | None:
-    """若两子块共边相邻，返回 (a 朝 b 的边方向, 重叠全局闭区间 lo, hi)。"""
+    """若两子块共边相邻，返回 `(a 朝 b 的边方向, 重叠全局闭区间 lo, hi)`。"""
     ax, ay, aw, ah = (int(v) for v in box_a)
     bx, by, bw, bh = (int(v) for v in box_b)
     if ax + aw == bx:
@@ -188,20 +212,16 @@ def _blocks_touch_segment(
 
 
 def extract_internal_links(
-    blocks: list[dict],
-) -> tuple[list[SeamLink], list[tuple[int, int, dict]]]:
-    """解析子块间配对的内部跨缝连接 SeamLink，以及通向父块外边界的外口列表 (block_idx, pin_idx, pin)。
-
-    优先按共享 `id: fid` 精确配对（#11 / #13 标准约定）；
-    若外部手写测试中两侧使用了不同 id，则自动回退到共边重叠段 + 同货同速反向配对。
-    """
-    by_fid: dict[int, list[tuple[int, int, dict]]] = defaultdict(list)
+    blocks: Sequence[dict[str, Any]],
+) -> tuple[list[SeamLink], list[tuple[int, int, dict[str, Any]]]]:
+    """解析子块间配对的内部跨缝连接 `SeamLink`，以及通向父块外边界的外口列表 `(block_idx, pin_idx, pin)`。"""
+    by_fid: dict[int, list[tuple[int, int, dict[str, Any]]]] = defaultdict(list)
     for b_idx, q in enumerate(blocks):
         for p_idx, pin in enumerate(q.get("过界带") or []):
             by_fid[int(pin["id"])].append((b_idx, p_idx, pin))
 
     links: list[SeamLink] = []
-    unpaired: list[tuple[int, int, dict]] = []
+    unpaired: list[tuple[int, int, dict[str, Any]]] = []
 
     for fid, entries in sorted(by_fid.items()):
         if len(entries) == 2:
@@ -231,13 +251,11 @@ def extract_internal_links(
                 continue
         unpaired.extend(entries)
 
-    # 回退几何共边配对（仅对未按共享 fid 配上且确实指向另一内部子块的口）
-    still_outer: list[tuple[int, int, dict]] = []
+    still_outer: list[tuple[int, int, dict[str, Any]]] = []
     used_unpaired = [False] * len(unpaired)
     for idx_a, (ba, pa, ra) in enumerate(unpaired):
         if used_unpaired[idx_a] or ra["向"] != "出":
             continue
-        matched = False
         for idx_b, (bb, pb, rb) in enumerate(unpaired):
             if used_unpaired[idx_b] or ba == bb or rb["向"] != "进":
                 continue
@@ -266,10 +284,7 @@ def extract_internal_links(
                         seg_hi=hi,
                     )
                 )
-                matched = True
                 break
-        if not matched:
-            pass
 
     for idx_u, entry in enumerate(unpaired):
         if not used_unpaired[idx_u]:
@@ -278,8 +293,8 @@ def extract_internal_links(
     return links, still_outer
 
 
-def _pin_coord_of(witness: Any, pin_idx: int, q: dict) -> int:
-    """读取 witness 中第 pin_idx 条过界带的沿边全局口坐标。"""
+def _pin_coord_of(witness: Any, pin_idx: int, q: dict[str, Any]) -> int:
+    """读取 witness 中第 `pin_idx` 条过界带的沿边全局口坐标。"""
     p = witness.pins[pin_idx]
     if "口坐标" in p and p["口坐标"] is not None:
         return int(p["口坐标"])
@@ -288,7 +303,7 @@ def _pin_coord_of(witness: Any, pin_idx: int, q: dict) -> int:
     return int(pos[1] if side in ("左", "右") else pos[0])
 
 
-def _is_corridor_block(q: dict) -> bool:
+def _is_corridor_block(q: dict[str, Any]) -> bool:
     return (
         not q.get("规格")
         and not q.get("成品箱")
@@ -297,24 +312,17 @@ def _is_corridor_block(q: dict) -> bool:
     )
 
 
-def _block_slack_weight(q: dict) -> float:
-    """紧块优先权重：块内刚体密度越高，投票权重越大，优先保护紧块的口位。"""
-    _, _, w, h = (int(v) for v in q["框"])
-    area = max(1, w * h)
-    rigid = machine_body_area(q, include_boxes=True)
-    if q.get("核心"):
-        rigid += 81
-    rigid += 3 * len(q.get("墙口") or [])
-    for _, _, rw, rh in q.get("空地") or []:
-        rigid += int(rw) * int(rh)
-    spare = max(1, area - rigid)
-    return 1.0 + (area / spare)
-
-
 def _eligible_seam_coords(
-    q_a: dict, side_a: str, q_b: dict, side_b: str, lo: int, hi: int
+    q_a: dict[str, Any],
+    side_a: str,
+    q_b: dict[str, Any],
+    side_b: str,
+    lo: int,
+    hi: int,
 ) -> list[int]:
-    """计算公共边闭区间 [lo, hi] 内两侧均不被空地或固定桩占用的合法全局切向坐标。"""
+    """计算公共边闭区间 `[lo, hi]` 内两侧均不被空地、固定桩或墙口占用的合法全局切向坐标。"""
+    pw, ph = UNIT_SIZES["供电桩"]
+    wlen = UNIT_SIZES["仓库取货口"][0]
     blocked_a: set[tuple[int, int]] = set()
     blocked_b: set[tuple[int, int]] = set()
     for q, target_set in ((q_a, blocked_a), (q_b, blocked_b)):
@@ -323,18 +331,18 @@ def _eligible_seam_coords(
                 for gy in range(int(ry), int(ry) + int(rh)):
                     target_set.add((gx, gy))
         for px, py in (q.get("供电") or {}).get("fixed_poles") or []:
-            for gx in range(int(px), int(px) + 2):
-                for gy in range(int(py), int(py) + 2):
+            for gx in range(int(px), int(px) + pw):
+                for gy in range(int(py), int(py) + ph):
                     target_set.add((gx, gy))
         for wp in q.get("墙口") or []:
             ws = str(wp["边"])
             wt = int(wp["起"])
-            w_root, h_root = (int(v) for v in q.get("根框", [70, 70]))
+            _, h_root = (int(v) for v in q.get("根框", [70, 70]))
             if ws == "左":
-                for dy in range(3):
+                for dy in range(wlen):
                     target_set.add((0, wt + dy))
             else:
-                for dx in range(3):
+                for dx in range(wlen):
                     target_set.add((wt + dx, h_root - 1))
 
     coords: list[int] = []
@@ -346,136 +354,216 @@ def _eligible_seam_coords(
     return coords
 
 
-def propose_seam_slot_assignment(
-    blocks: list[dict],
-    links: list[SeamLink],
+def propose_slots_micro_cpsat(
+    working_qs: Sequence[dict[str, Any]],
+    links: Sequence[SeamLink],
     pools: dict[int, list[Any]],
-    forbidden_assignments: set[tuple[tuple[int, int], ...]] = frozenset(),
-    bias_leader: int | None = None,
+    forbidden_slot_sets: set[tuple[tuple[int, int], ...]],
+    *,
+    block_obs_ms: dict[int, int] | None = None,
+    budget_s: float | None = None,
 ) -> dict[int, int] | None:
-    """对每对相邻子块公共边，利用双侧见证池投票 + 最小费用二分匹配生成全局口坐标字典 {fid: coord}。"""
-    by_pair: dict[tuple[int, int, str], list[SeamLink]] = defaultdict(list)
+    """零拍脑袋权重微型 CP-SAT 选口器：
+
+    1. 精确偏移总和上界 `big_M = 1 + sum(seg_hi - seg_lo)` 构造单模型严格词典序；
+    2. 第一优先按各子块实测求解毫秒数最大化命中完整现成见证的子块权重（严格约束同见证多口联合一致）；
+    3. 第二优先最小化与偏好口位中位数的曼哈顿总偏移。
+    """
+    if not links:
+        return None if () in forbidden_slot_sets else {}
+    model = cp.CpModel()
+    slot_vars: dict[int, Any] = {}
+    by_seam_edge: dict[tuple[Any, ...], list[Any]] = defaultdict(list)
+    link_by_fid: dict[int, SeamLink] = {}
+
     for lk in links:
-        a, b = lk.src_block, lk.dst_block
-        if a < b:
-            key = (a, b, lk.src_side)
-        else:
-            key = (b, a, lk.dst_side)
-        by_pair[key].append(lk)
-
-    weights = [_block_slack_weight(q) for q in blocks]
-    for b_i in range(len(weights)):
-        if any(getattr(w, "engine", "") == "seam_join" for w in pools.get(b_i, ())):
-            weights[b_i] *= 4.0
-    if bias_leader is not None and 0 <= bias_leader < len(weights):
-        weights[bias_leader] *= 8.0
-
-    result: dict[int, int] = {}
-    for (a, b, side_a), pair_links in sorted(by_pair.items()):
-        side_b = OPPOSITE_SIDE[side_a]
-        min_lo = min(lk.seg_lo for lk in pair_links)
-        max_hi = max(lk.seg_hi for lk in pair_links)
-        union_coords = _eligible_seam_coords(
-            blocks[a], side_a, blocks[b], side_b, min_lo, max_hi
+        if lk.seg_lo > lk.seg_hi:
+            return None
+        legal_coords = _eligible_seam_coords(
+            working_qs[lk.src_block],
+            lk.src_side,
+            working_qs[lk.dst_block],
+            lk.dst_side,
+            lk.seg_lo,
+            lk.seg_hi,
         )
-        if len(union_coords) < len(pair_links):
+        if not legal_coords:
             return None
+        v = model.new_int_var_from_domain(
+            cp.Domain.from_values(legal_coords), f"s_{lk.fid}"
+        )
+        slot_vars[lk.fid] = v
+        link_by_fid[lk.fid] = lk
+        edge_key = tuple(
+            sorted(((lk.src_block, lk.src_side), (lk.dst_block, lk.dst_side)))
+        )
+        by_seam_edge[edge_key].append(v)
 
-        # 统计池内各见证对每条 link 的偏好坐标投票
-        votes_src: list[Counter[int]] = [Counter() for _ in pair_links]
-        votes_dst: list[Counter[int]] = [Counter() for _ in pair_links]
-        for r_idx, lk in enumerate(pair_links):
-            for wit in pools.get(lk.src_block, ()):
-                votes_src[r_idx][_pin_coord_of(wit, lk.src_pin_idx, blocks[lk.src_block])] += 1
-            for wit in pools.get(lk.dst_block, ()):
-                votes_dst[r_idx][_pin_coord_of(wit, lk.dst_pin_idx, blocks[lk.dst_block])] += 1
+    for vs in by_seam_edge.values():
+        if len(vs) > 1:
+            model.add_all_different(vs)
 
-        cost_matrix: list[list[float]] = []
-        k_count = len(pair_links)
-        for r_idx, lk in enumerate(pair_links):
-            ws = weights[lk.src_block]
-            wd = weights[lk.dst_block]
-            vs = votes_src[r_idx]
-            vd = votes_dst[r_idx]
-            legal_r = set(
-                _eligible_seam_coords(
-                    blocks[lk.src_block],
-                    lk.src_side,
-                    blocks[lk.dst_block],
-                    lk.dst_side,
-                    lk.seg_lo,
-                    lk.seg_hi,
-                )
-            )
-            if not legal_r:
-                return None
-            ordered_legal = sorted(legal_r)
-            mid_target = ordered_legal[((2 * r_idx + 1) * len(ordered_legal)) // (2 * k_count)]
-            row_costs: list[float] = []
-            for coord in union_coords:
-                if coord not in legal_r:
-                    row_costs.append(1e12)
-                    continue
-                dist_s = min((abs(coord - p) for p in vs), default=0)
-                dist_d = min((abs(coord - p) for p in vd), default=0)
-                hit_bonus = ws * (10.0 if coord in vs else 0.0) + wd * (
-                    10.0 if coord in vd else 0.0
-                )
-                c_val = (
-                    ws * dist_s
-                    + wd * dist_d
-                    + 0.05 * abs(coord - mid_target)
-                    - hit_bonus
-                )
-                row_costs.append(float(c_val))
-            cost_matrix.append(row_costs)
+    for f_idx, fset in enumerate(forbidden_slot_sets):
+        eq_lits = []
+        valid = True
+        for fid, val in fset:
+            if fid not in slot_vars:
+                valid = False
+                break
+            b_eq = model.new_bool_var(f"feq_{f_idx}_{fid}")
+            model.add(slot_vars[fid] == int(val)).only_enforce_if(b_eq)
+            model.add(slot_vars[fid] != int(val)).only_enforce_if(b_eq.negated())
+            eq_lits.append(b_eq)
+        if valid and eq_lits:
+            model.add(sum(eq_lits) <= len(eq_lits) - 1)
 
-        cols = min_cost_bipartite_assign(cost_matrix)
-        if cols is None:
-            return None
-        for r_idx, col_idx in enumerate(cols):
-            if cost_matrix[r_idx][col_idx] >= 1e11:
-                return None
-            result[pair_links[r_idx].fid] = union_coords[col_idx]
+    m_blocks = len(working_qs)
+    links_of_block: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for lk in links:
+        links_of_block[lk.src_block].append((lk.fid, lk.src_pin_idx))
+        links_of_block[lk.dst_block].append((lk.fid, lk.dst_pin_idx))
 
-    sig = tuple(sorted(result.items()))
-    if sig in forbidden_assignments:
-        # 扰动避开已失败过的完全相同格位元组
-        for lk in links:
-            legal_r = _eligible_seam_coords(
-                blocks[lk.src_block],
-                lk.src_side,
-                blocks[lk.dst_block],
-                lk.dst_side,
-                lk.seg_lo,
-                lk.seg_hi,
-            )
-            used_on_same_edge = {
-                result[other.fid]
-                for other in links
-                if other.fid != lk.fid
-                and {other.src_block, other.dst_block} == {lk.src_block, lk.dst_block}
-            }
-            for alt in legal_r:
-                if alt != result[lk.fid] and alt not in used_on_same_edge:
-                    cand = dict(result)
-                    cand[lk.fid] = alt
-                    if tuple(sorted(cand.items())) not in forbidden_assignments:
-                        return cand
+    matched_block_terms: list[Any] = []
+    pref_coord_by_fid: dict[int, list[int]] = defaultdict(list)
+    med_ms = (
+        max(1, int(round(statistics.median(block_obs_ms.values()))))
+        if block_obs_ms
+        else 1
+    )
+
+    for i in range(m_blocks):
+        b_links = links_of_block.get(i, [])
+        wits = pools.get(i, [])
+        if not b_links or not wits:
+            continue
+        use_w_vars = []
+        for k_w, wit in enumerate(wits):
+            coords_ok = True
+            reqs: list[tuple[int, int]] = []
+            for fid, p_idx in b_links:
+                c_val = _pin_coord_of(wit, p_idx, working_qs[i])
+                lk_obj = link_by_fid[fid]
+                if not (lk_obj.seg_lo <= c_val <= lk_obj.seg_hi):
+                    coords_ok = False
+                    break
+                reqs.append((fid, c_val))
+                pref_coord_by_fid[fid].append(c_val)
+            if not coords_ok:
+                continue
+            uw = model.new_bool_var(f"uw_{i}_{k_w}")
+            for fid, c_val in reqs:
+                model.add(slot_vars[fid] == c_val).only_enforce_if(uw)
+            use_w_vars.append(uw)
+        if use_w_vars:
+            mb = model.new_bool_var(f"mb_{i}")
+            model.add(sum(use_w_vars) == mb)
+            w_cost = max(1, int((block_obs_ms or {}).get(i, med_ms)))
+            matched_block_terms.append(w_cost * mb)
+
+    dist_vars = []
+    for lk in links:
+        prefs = pref_coord_by_fid.get(lk.fid)
+        target = (
+            int(round(statistics.median(prefs)))
+            if prefs
+            else ((lk.seg_lo + lk.seg_hi) // 2)
+        )
+        target = max(lk.seg_lo, min(lk.seg_hi, target))
+        dv = model.new_int_var(0, max(0, lk.seg_hi - lk.seg_lo), f"d_{lk.fid}")
+        model.add_abs_equality(dv, slot_vars[lk.fid] - target)
+        dist_vars.append(dv)
+
+    big_m = 1 + sum(max(0, lk.seg_hi - lk.seg_lo) for lk in links)
+    model.maximize(big_m * sum(matched_block_terms) - sum(dist_vars))
+
+    solver = cp.CpSolver()
+    solver.parameters.num_workers = 1
+    if budget_s is not None:
+        solver.parameters.max_time_in_seconds = max(0.01, float(budget_s))
+    st = solver.solve(model)
+    if st not in (cp.OPTIMAL, cp.FEASIBLE):
         return None
-    return result
+    return {lk.fid: int(solver.value(slot_vars[lk.fid])) for lk in links}
+
+
+def _witness_satisfies_slot_forbids(w: Any, q_slot: dict[str, Any]) -> bool:
+    """核验池中见证 `w` 是否同时满足当前子块累积的禁顶口（含 `exposed_ports` 未申报暴露口）、局部禁桥格与禁供电桩集。"""
+    br = q_slot.get("边界规则") or {}
+    pwr = q_slot.get("供电") or {}
+    forbid_m_set = {
+        (int(x[0]), int(x[1]), str(x[2]))
+        for x in (br.get("forbid_mouth_cells") or [])
+    }
+    forbid_b_set = {
+        (int(x[0]), int(x[1]))
+        for x in (br.get("forbid_bridge_cells") or [])
+    }
+    fixed_p_set = {
+        (int(x[0]), int(x[1]))
+        for x in (pwr.get("fixed_poles") or [])
+    }
+    forbid_p_set = {
+        (int(x[0]), int(x[1]))
+        for x in (pwr.get("forbidden_poles") or [])
+    } - fixed_p_set
+
+    if forbid_m_set:
+        for p in getattr(w, "pins", None) or []:
+            if (int(p["位置"][0]), int(p["位置"][1]), str(p["边"])) in forbid_m_set and (
+                bool(p.get("非运输顶线"))
+                or str(p.get("本侧件", "传送带")) not in TRANSPORT_KINDS
+            ):
+                return False
+        for ep in getattr(w, "exposed_ports", None) or []:
+            if (
+                int(ep["格"][0]),
+                int(ep["格"][1]),
+                str(ep["边"]),
+            ) in forbid_m_set and str(ep.get("种类", "")) not in TRANSPORT_KINDS:
+                return False
+
+    if forbid_b_set:
+        for row in (getattr(w, "manifest", None) or {}).get("施工") or []:
+            k0 = row["种类"][0] if isinstance(row["种类"], list) else str(row["种类"])
+            if k0 == "桥接器" and (int(row["位置"][0]), int(row["位置"][1])) in forbid_b_set:
+                return False
+        for ep in getattr(w, "exposed_ports", None) or []:
+            if (
+                str(ep.get("种类", "")) == "桥接器"
+                and (int(ep["格"][0]), int(ep["格"][1])) in forbid_b_set
+            ):
+                return False
+        for p in getattr(w, "pins", None) or []:
+            if (
+                bool(p.get("桥顶线")) or str(p.get("本侧件", "")) == "桥接器"
+            ) and (int(p["位置"][0]), int(p["位置"][1])) in forbid_b_set:
+                return False
+
+    if forbid_p_set:
+        w_poles = {(int(px), int(py)) for px, py in (getattr(w, "poles", None) or [])}
+        for row in (getattr(w, "manifest", None) or {}).get("施工") or []:
+            k0 = row["种类"][0] if isinstance(row["种类"], list) else str(row["种类"])
+            if k0 == "供电桩":
+                w_poles.add((int(row["位置"][0]), int(row["位置"][1])))
+        if w_poles & forbid_p_set:
+            return False
+
+    return True
 
 
 def find_direct_pool_match(
-    blocks: list[dict],
-    links: list[SeamLink],
+    blocks: Sequence[dict[str, Any]],
+    links: Sequence[SeamLink],
     pools: dict[int, list[Any]],
+    forbidden_slot_sets: Collection[tuple[tuple[int, int], ...]] | None = None,
+    slot_working_qs: dict[tuple[tuple[int, int], ...], list[dict[str, Any]]] | None = None,
 ) -> list[Any] | None:
-    """在现有见证池中用约束回溯搜索一组无需重解即可直接对齐所有公共边口坐标的见证组合。"""
+    """在现有见证池中用约束回溯搜索一组无需重解、未命中 `forbidden_slot_sets` 且符合口位禁集的对齐见证组合。"""
     m = len(blocks)
     if any(not pools.get(i) for i in range(m)):
         return None
 
+    forbid_lookup = set(forbidden_slot_sets) if forbidden_slot_sets else set()
     links_by_pair: dict[tuple[int, int], list[SeamLink]] = defaultdict(list)
     adj_count: Counter[int] = Counter()
     for lk in links:
@@ -501,6 +589,28 @@ def find_direct_pool_match(
 
     def backtrack(pos: int) -> bool:
         if pos == m:
+            cand_sig = tuple(
+                sorted(
+                    (
+                        lk.fid,
+                        _pin_coord_of(
+                            chosen[lk.src_block],
+                            lk.src_pin_idx,
+                            blocks[lk.src_block],
+                        ),
+                    )
+                    for lk in links
+                )
+            )
+            if cand_sig in forbid_lookup:
+                return False
+            if slot_working_qs and cand_sig in slot_working_qs:
+                qs_for_sig = slot_working_qs[cand_sig]
+                if any(
+                    not _witness_satisfies_slot_forbids(chosen[i], qs_for_sig[i])
+                    for i in range(m)
+                ):
+                    return False
             return True
         b_idx = order[pos]
         for wit in pools[b_idx]:
@@ -516,10 +626,10 @@ def find_direct_pool_match(
     return None
 
 
-def apply_pinned_slots(q: dict, link_map: dict[int, int]) -> dict:
+def apply_pinned_slots(q: dict[str, Any], link_map: dict[int, int]) -> dict[str, Any]:
     """将指派的全局口坐标写入子块契约拷贝（仅收窄第 5 级 `格`，不改第 1~4 级规格）。"""
     out = copy.deepcopy(q)
-    for idx, pin in enumerate(out.get("过界带") or []):
+    for pin in out.get("过界带") or []:
         fid = int(pin["id"])
         if fid in link_map:
             pin["格"] = int(link_map[fid])
@@ -527,9 +637,9 @@ def apply_pinned_slots(q: dict, link_map: dict[int, int]) -> dict:
 
 
 def detect_dual_nontransport_mouth_conflicts(
-    blocks: list[dict],
-    chosen: list[Any],
-    links: list[SeamLink],
+    blocks: Sequence[dict[str, Any]],
+    chosen: Sequence[Any],
+    links: Sequence[SeamLink],
 ) -> list[dict[str, Any]]:
     """检测跨缝同一格对两侧同时使用非运输设备端口顶脸（真规则要求至少一侧是运输件）。"""
     conflicts: list[dict[str, Any]] = []
@@ -561,11 +671,11 @@ def detect_dual_nontransport_mouth_conflicts(
 
 
 def detect_unexpected_seam_contacts(
-    blocks: list[dict],
-    chosen: list[Any],
-    links: list[SeamLink],
+    blocks: Sequence[dict[str, Any]],
+    chosen: Sequence[Any],
+    links: Sequence[SeamLink],
 ) -> list[dict[str, Any]]:
-    """检测公共边上合同未申报却因正对（且至少一方为运输件，如边界桥对邻块闲置机器口）自动接通的意外通道。"""
+    """检测公共边上契约未申报却因正对（且至少一方为运输件，如边界桥对邻块闲置机器口）自动接通的意外通道。"""
     expected_directed: set[tuple[tuple[int, int], tuple[int, int]]] = set()
     for lk in links:
         ps = chosen[lk.src_block].pins[lk.src_pin_idx]
@@ -574,9 +684,8 @@ def detect_unexpected_seam_contacts(
         cd = (int(pd["位置"][0]), int(pd["位置"][1]))
         expected_directed.add((cs, cd))
 
-    # 收集每个块暴露在分界线上的全部物理端口
-    out_ports: dict[tuple[tuple[int, int], str], tuple[int, dict]] = {}
-    in_ports: dict[tuple[tuple[int, int], str], tuple[int, dict]] = {}
+    out_ports: dict[tuple[tuple[int, int], str], tuple[int, dict[str, Any]]] = {}
+    in_ports: dict[tuple[tuple[int, int], str], tuple[int, dict[str, Any]]] = {}
     for b_idx, wit in enumerate(chosen):
         for ep in getattr(wit, "exposed_ports", None) or []:
             cell = (int(ep["格"][0]), int(ep["格"][1]))
@@ -618,9 +727,9 @@ def detect_unexpected_seam_contacts(
 
 
 def detect_cross_block_transport_cycles(
-    blocks: list[dict],
-    chosen: list[Any],
-    links: list[SeamLink],
+    blocks: Sequence[dict[str, Any]],
+    chosen: Sequence[Any],
+    links: Sequence[SeamLink],
 ) -> list[list[dict[str, Any]]]:
     """检测不经过任何非运输设施、仅由各块纯借道过路带首尾拼成的跨块纯运输死圈。"""
     internal_seam_pairs: set[tuple[tuple[int, int], tuple[int, int]]] = set()
@@ -631,7 +740,6 @@ def detect_cross_block_transport_cycles(
             ((int(ps["位置"][0]), int(ps["位置"][1])), (int(pd["位置"][0]), int(pd["位置"][1])))
         )
 
-    # 有向图：跨缝边 (src_cell, dst_cell) -> [(next_src_cell, next_dst_cell, block_idx), ...]
     next_edges: dict[
         tuple[tuple[int, int], tuple[int, int]],
         list[tuple[tuple[tuple[int, int], tuple[int, int]], int]],
@@ -640,9 +748,8 @@ def detect_cross_block_transport_cycles(
     for b_idx, (q, wit) in enumerate(zip(blocks, chosen)):
         x0, y0, w, h = (int(v) for v in q["框"])
         in_frame = lambda pt: x0 <= pt[0] < x0 + w and y0 <= pt[1] < y0 + h
-        # 收集本块所有非运输实体占格（制造机、核心、墙口、成品箱）
         facility_cells: set[tuple[int, int]] = set()
-        for row in (wit.manifest.get("施工") or []):
+        for row in wit.manifest.get("施工") or []:
             k0 = row["种类"][0] if isinstance(row["种类"], list) else str(row["种类"])
             if k0 in ("制造", "协议核心", "仓库取货口", "协议储存箱"):
                 px, py = int(row["位置"][0]), int(row["位置"][1])
@@ -651,7 +758,8 @@ def detect_cross_block_transport_cycles(
                     if SIDES.index(row["种类"][2]) % 2 == 1:
                         aw, ah = ah, aw
                 elif k0 == "仓库取货口":
-                    aw, ah = (1, 3) if row["种类"][1] in ("右", "左") else (3, 1)
+                    wlen = UNIT_SIZES["仓库取货口"][0]
+                    aw, ah = (1, wlen) if row["种类"][1] in ("右", "左") else (wlen, 1)
                 else:
                     aw, ah = UNIT_SIZES[k0]
                 for gx in range(px, px + aw):
@@ -663,7 +771,6 @@ def detect_cross_block_transport_cycles(
             if len(raw_path) < 3:
                 continue
             pts = [(int(c[0]), int(c[1])) for c in raw_path]
-            # 若起点与终点都在本框外（即边到边过路带）且首尾均非本块内设施
             if not in_frame(pts[0]) and not in_frame(pts[-1]):
                 in_edge = (pts[0], pts[1])
                 out_edge = (pts[-2], pts[-1])
@@ -707,7 +814,8 @@ def detect_cross_block_transport_cycles(
 
 def _pole_cells(p: tuple[int, int]) -> set[tuple[int, int]]:
     px, py = int(p[0]), int(p[1])
-    return {(px, py), (px + 1, py), (px, py + 1), (px + 1, py + 1)}
+    pw, ph = UNIT_SIZES["供电桩"]
+    return {(px + dx, py + dy) for dx in range(pw) for dy in range(ph)}
 
 
 def _pole_covers_unit_rect(
@@ -715,7 +823,7 @@ def _pole_covers_unit_rect(
 ) -> bool:
     px, py = int(pole[0]), int(pole[1])
     rx, ry, rw, rh = rect
-    return rx <= px + 6 and rx + rw > px - 5 and ry <= py + 6 and ry + rh > py - 5
+    return rx - 6 <= px <= rx + rw + 4 and ry - 6 <= py <= ry + rh + 4
 
 
 def _extract_powered_unit_rects(witness: Any) -> list[tuple[int, int, int, int]]:
@@ -731,36 +839,34 @@ def _extract_powered_unit_rects(witness: Any) -> list[tuple[int, int, int, int]]
                 aw, ah = ah, aw
             rects.append((int(row["位置"][0]), int(row["位置"][1]), aw, ah))
         elif k0 == "协议储存箱":
-            rects.append((int(row["位置"][0]), int(row["位置"][1]), 3, 3))
+            bw, bh = UNIT_SIZES["协议储存箱"]
+            rects.append((int(row["位置"][0]), int(row["位置"][1]), bw, bh))
     return rects
 
 
-def resolve_shared_poles_or_conflicts(
-    parent_q: dict,
-    blocks: list[dict],
-    chosen: list[Any],
+def resolve_poles_min_cover_cpsat(
+    parent_q: dict[str, Any],
+    blocks: Sequence[dict[str, Any]],
+    chosen: Sequence[Any],
+    *,
+    budget_s: float | None = None,
 ) -> tuple[list[tuple[int, int]] | None, list[dict[str, Any]]]:
-    """检查并尝试零重解合并/精简跨界共享桩。
-
-    返回:
-    - `(selected_unique_poles, [])`：若去重及剔除冗余冲突桩后全部需电设备 100% 有电且 0 重叠！
-    - `(None, conflict_records)`：若存在不可省去的冲突桩，返回精确冲突记录 `(owner_block, pole, collided_block)`
-      供注入 `forbidden_poles` 最小冲突割重解！
-    """
+    """用微型 CP-SAT 精确求解最小集合覆盖不重叠共享桩（替代贪心极大独立集）。"""
+    pw_pole, ph_pole = UNIT_SIZES["供电桩"]
     w_root, h_root = (int(v) for v in parent_q.get("根框", [70, 70]))
     px0, py0, pw, ph = (int(v) for v in parent_q["框"])
     enforce_parent_frame = ([px0, py0, pw, ph] == [0, 0, w_root, h_root]) or (
         str((parent_q.get("供电") or {}).get("mode", "")) == "self_contained"
     )
 
-    global_reserves: set[tuple[int, int]] = set()
-    for q in [parent_q, *blocks]:
-        for rx, ry, rw, rh in q.get("空地") or []:
-            for gx in range(int(rx), int(rx) + int(rw)):
-                for gy in range(int(ry), int(ry) + int(rh)):
-                    global_reserves.add((gx, gy))
+    global_reserves = {
+        (gx, gy)
+        for q in [parent_q, *blocks]
+        for rx, ry, rw, rh in (q.get("空地") or [])
+        for gx in range(int(rx), int(rx) + int(rw))
+        for gy in range(int(ry), int(ry) + int(rh))
+    }
 
-    # 每个块除供电桩以外的实体+走带真实占格
     non_pole_occupied: list[set[tuple[int, int]]] = []
     pole_owners: dict[tuple[int, int], list[int]] = defaultdict(list)
     for b_idx, wit in enumerate(chosen):
@@ -769,23 +875,24 @@ def resolve_shared_poles_or_conflicts(
             k0 = row["种类"][0] if isinstance(row["种类"], list) else str(row["种类"])
             if k0 == "供电桩":
                 b_poles.add((int(row["位置"][0]), int(row["位置"][1])))
-        own_pole_cells = set().union(*(_pole_cells(p) for p in b_poles)) if b_poles else set()
+        own_pcells = set().union(*(_pole_cells(p) for p in b_poles)) if b_poles else set()
         occ = {(int(c[0]), int(c[1])) for c in (getattr(wit, "occupied_cells", None) or set())}
-        non_pole_occupied.append(occ - own_pole_cells)
+        non_pole_occupied.append(occ - own_pcells)
         for p in b_poles:
             pole_owners[p].append(b_idx)
 
-    # 检查每根候选桩是否撞非桩实体或越界/占空地
     hard_conflicts: list[dict[str, Any]] = []
     surviving_poles: list[tuple[int, int]] = []
     for pole, owners in sorted(pole_owners.items()):
         px, py = pole
         p_cells = _pole_cells(pole)
-        if px < 0 or py < 0 or px + 2 > w_root or py + 2 > h_root:
+        if px < 0 or py < 0 or px + pw_pole > w_root or py + ph_pole > h_root:
             for ob in owners:
                 hard_conflicts.append({"owner": ob, "pole": [px, py], "reason": "out_of_root", "peer": None})
             continue
-        if enforce_parent_frame and (px < px0 or py < py0 or px + 2 > px0 + pw or py + 2 > py0 + ph):
+        if enforce_parent_frame and (
+            px < px0 or py < py0 or px + pw_pole > px0 + pw or py + ph_pole > py0 + ph
+        ):
             for ob in owners:
                 hard_conflicts.append({"owner": ob, "pole": [px, py], "reason": "out_of_frame", "peer": None})
             continue
@@ -793,86 +900,100 @@ def resolve_shared_poles_or_conflicts(
             for ob in owners:
                 hard_conflicts.append({"owner": ob, "pole": [px, py], "reason": "hit_reserve", "peer": None})
             continue
-        hit_blocks = [
-            j for j in range(len(blocks)) if p_cells & non_pole_occupied[j]
-        ]
+        hit_blocks = [j for j in range(len(blocks)) if p_cells & non_pole_occupied[j]]
         if hit_blocks:
             for ob in owners:
                 hard_conflicts.append(
-                    {
-                        "owner": ob,
-                        "pole": [px, py],
-                        "reason": "hit_body_or_track",
-                        "peer": hit_blocks[0],
-                    }
+                    {"owner": ob, "pole": [px, py], "reason": "hit_body_or_track", "peer": hit_blocks[0]}
                 )
             continue
         surviving_poles.append(pole)
 
-    # 处理 surviving_poles 内部两根不同坐标 2x2 桩互相重叠的情况（贪心按覆盖需电设备数择优保留不重叠极大独立集）
     all_units = [
         (b_idx, u_rect)
         for b_idx, wit in enumerate(chosen)
         for u_rect in _extract_powered_unit_rects(wit)
     ]
+    if not all_units:
+        return [], []
 
-    selected_poles: list[tuple[int, int]] = []
-    pole_overlap_conflicts: list[dict[str, Any]] = []
-    ranked_poles = sorted(
-        surviving_poles,
-        key=lambda p: (
-            -len(pole_owners[p]),
-            -sum(1 for _, ur in all_units if _pole_covers_unit_rect(p, ur)),
-            p,
-        ),
-    )
-    selected_cells: set[tuple[int, int]] = set()
-    for p in ranked_poles:
-        pc = _pole_cells(p)
-        if pc & selected_cells:
-            for ob in pole_owners[p]:
-                pole_overlap_conflicts.append(
-                    {"owner": ob, "pole": [p[0], p[1]], "reason": "pole_pole_overlap", "peer": None}
-                )
-            continue
-        selected_poles.append(p)
-        selected_cells |= pc
+    has_pole_overlap = False
+    model = cp.CpModel()
+    p_vars = {p: model.new_bool_var(f"p_{p[0]}_{p[1]}") for p in surviving_poles}
+    for i_p in range(len(surviving_poles)):
+        p1 = surviving_poles[i_p]
+        c1 = _pole_cells(p1)
+        for j_p in range(i_p + 1, len(surviving_poles)):
+            p2 = surviving_poles[j_p]
+            if c1 & _pole_cells(p2):
+                has_pole_overlap = True
+                model.add(p_vars[p1] + p_vars[p2] <= 1)
 
-    # Step P1：核验仅靠零冲突 selected_poles 是否已覆盖全部子块的全部需电设备！
-    uncovered_by_block: set[int] = set()
+    uncovered_blocks: set[int] = set()
     for b_idx, u_rect in all_units:
-        if not any(_pole_covers_unit_rect(p, u_rect) for p in selected_poles):
-            uncovered_by_block.add(b_idx)
+        cov = [p_vars[p] for p in surviving_poles if _pole_covers_unit_rect(p, u_rect)]
+        if not cov:
+            uncovered_blocks.add(b_idx)
+        else:
+            model.add(sum(cov) >= 1)
 
-    if not uncovered_by_block:
-        return sorted(selected_poles), []
+    if not uncovered_blocks:
+        if not has_pole_overlap:
+            return sorted(surviving_poles), []
+        model.minimize(sum(p_vars.values()))
+        solver = cp.CpSolver()
+        solver.parameters.num_workers = 1
+        if budget_s is not None:
+            solver.parameters.max_time_in_seconds = max(0.01, float(budget_s))
+        st = solver.solve(model)
+        if st in (cp.OPTIMAL, cp.FEASIBLE):
+            chosen_poles = sorted(p for p, v in p_vars.items() if solver.value(v))
+            return chosen_poles, []
 
-    # 只返回确实导致缺电的冲突桩记录，精准驱动最小 forbidden_poles 冲突割
-    relevant = [
+    overlap_conflicts: list[dict[str, Any]] = []
+    for i_p, p1 in enumerate(surviving_poles):
+        c1 = _pole_cells(p1)
+        if any(
+            c1 & _pole_cells(surviving_poles[j_p])
+            for j_p in range(len(surviving_poles))
+            if j_p != i_p
+        ):
+            for ob in pole_owners[p1]:
+                overlap_conflicts.append(
+                    {"owner": ob, "pole": [p1[0], p1[1]], "reason": "pole_overlap", "peer": None}
+                )
+
+    rel = [
         c
-        for c in (hard_conflicts + pole_overlap_conflicts)
-        if c["owner"] in uncovered_by_block
+        for c in (hard_conflicts + overlap_conflicts)
+        if (not uncovered_blocks or c["owner"] in uncovered_blocks)
     ]
-    if not relevant:
-        relevant = hard_conflicts + pole_overlap_conflicts
-    return None, relevant
+    return None, (rel if rel else (hard_conflicts + overlap_conflicts))
+
+
+def resolve_shared_poles_or_conflicts(
+    parent_q: dict[str, Any],
+    blocks: Sequence[dict[str, Any]],
+    chosen: Sequence[Any],
+) -> tuple[list[tuple[int, int]] | None, list[dict[str, Any]]]:
+    """共享桩精确最小集合覆盖消解兼容入口（直接委托 `resolve_poles_min_cover_cpsat`）。"""
+    return resolve_poles_min_cover_cpsat(parent_q, blocks, chosen)
 
 
 def merge_witnesses_to_parent(
-    parent_q: dict,
-    blocks: list[dict],
-    chosen: list[Any],
-    links: list[SeamLink],
-    outer_entries: list[tuple[int, int, dict]],
-    unique_poles: list[tuple[int, int]],
+    parent_q: dict[str, Any],
+    blocks: Sequence[dict[str, Any]],
+    chosen: Sequence[Any],
+    links: Sequence[SeamLink],
+    outer_entries: Sequence[tuple[int, int, dict[str, Any]]],
+    unique_poles: Sequence[tuple[int, int]],
 ) -> Any:
-    """将已消解所有冲突的子块见证列表合成为父块的单个复合 LeafWitness（无任何框外试箱）。"""
-    merged_construction: list[dict] = []
-    merged_opening: list[list] = []
+    """将已消解所有冲突的子块见证列表合成为父块的单个复合 `LeafWitness`（无任何框外试箱）。"""
+    merged_construction: list[dict[str, Any]] = []
+    merged_opening: list[list[Any]] = []
     occupied_cells: set[tuple[int, int]] = set()
-    merged_bodies: list[dict] = []
+    merged_bodies: list[dict[str, Any]] = []
 
-    # 1. 先统一放入去重后的全部物理供电桩（每根共享/骑线桩只建一次）
     seen_poles: set[tuple[int, int]] = set()
     for px, py in sorted(set(unique_poles)):
         seen_poles.add((px, py))
@@ -881,9 +1002,10 @@ def merge_witnesses_to_parent(
             {"种类": ["供电桩"], "名": pole_name, "位置": [int(px), int(py)]}
         )
         occupied_cells |= _pole_cells((px, py))
-        merged_bodies.append({"kind": "供电桩", "name": pole_name, "x": int(px), "y": int(py), "d": 0, "active": True})
+        merged_bodies.append(
+            {"kind": "供电桩", "name": pole_name, "x": int(px), "y": int(py), "d": 0, "active": True}
+        )
 
-    # 2. 合并各子块非供电桩摆件并加子块前缀防重名，同步映射开局指令
     used_names: set[str] = {f"桩@{px},{py}" for px, py in seen_poles}
     for b_idx, (q, wit) in enumerate(zip(blocks, chosen)):
         bx, by, _, _ = (int(v) for v in q["框"])
@@ -923,12 +1045,11 @@ def merge_witnesses_to_parent(
             if b.get("kind") != "供电桩":
                 merged_bodies.append(dict(b))
 
-    # 3. 按 parent_q["过界带"] 顺序对齐提取父块外边界实际 pins
     px0, py0, pw, ph = (int(v) for v in parent_q["框"])
     in_parent = lambda pt: px0 <= pt[0] < px0 + pw and py0 <= pt[1] < py0 + ph
 
-    outer_pool_by_fid: dict[int, tuple[int, int, dict]] = {}
-    outer_pool_by_tag: dict[tuple[str, str, str, int], deque[tuple[int, int, dict]]] = defaultdict(deque)
+    outer_pool_by_fid: dict[int, tuple[int, int, dict[str, Any]]] = {}
+    outer_pool_by_tag: dict[tuple[str, str, str, int], deque[tuple[int, int, dict[str, Any]]]] = defaultdict(deque)
     for b_idx, p_idx, pin_spec in outer_entries:
         w_pin = chosen[b_idx].pins[p_idx]
         fid = int(pin_spec["id"])
@@ -936,7 +1057,7 @@ def merge_witnesses_to_parent(
         tag = (str(pin_spec["边"]), str(pin_spec["向"]), str(pin_spec["货"]), int(pin_spec["速"]))
         outer_pool_by_tag[tag].append((b_idx, p_idx, w_pin))
 
-    parent_pins: list[dict] = []
+    parent_pins: list[dict[str, Any]] = []
     for idx, p_req in enumerate(parent_q.get("过界带") or []):
         req_fid = int(p_req["id"])
         if req_fid in outer_pool_by_fid:
@@ -949,18 +1070,15 @@ def merge_witnesses_to_parent(
         new_pin["index"] = idx
         parent_pins.append(new_pin)
 
-    # 4. 仅保留朝向父块外部的 exposed_ports
-    parent_exposed: list[dict] = []
+    parent_exposed: list[dict[str, Any]] = []
     for wit in chosen:
         for ep in getattr(wit, "exposed_ports", None) or []:
             out_nb = (int(ep["外邻格"][0]), int(ep["外邻格"][1]))
             if not in_parent(out_nb):
                 parent_exposed.append(dict(ep))
 
-    # 5. 缝合跨子块线路，使复合见证向上层暴露端到端路径（供上层继续查跨大区纯运输死圈）
-    seam_out_nets: dict[tuple[tuple[int, int], tuple[int, int]], dict] = {}
-    seam_in_nets: dict[tuple[tuple[int, int], tuple[int, int]], dict] = {}
-    stitched_nets: list[dict] = []
+    seam_in_nets: dict[tuple[tuple[int, int], tuple[int, int]], dict[str, Any]] = {}
+    stitched_nets: list[dict[str, Any]] = []
     internal_directed: set[tuple[tuple[int, int], tuple[int, int]]] = set()
     for lk in links:
         ps = chosen[lk.src_block].pins[lk.src_pin_idx]
@@ -969,7 +1087,7 @@ def merge_witnesses_to_parent(
             ((int(ps["位置"][0]), int(ps["位置"][1])), (int(pd["位置"][0]), int(pd["位置"][1])))
         )
 
-    all_sub_nets: list[dict] = []
+    all_sub_nets: list[dict[str, Any]] = []
     for wit in chosen:
         for net in getattr(wit, "nets", None) or []:
             pts = [[int(c[0]), int(c[1])] for c in (net.get("路径") or [])]
@@ -977,11 +1095,8 @@ def merge_witnesses_to_parent(
             all_sub_nets.append(entry)
             if len(pts) >= 2:
                 head_pair = ((pts[0][0], pts[0][1]), (pts[1][0], pts[1][1]))
-                tail_pair = ((pts[-2][0], pts[-2][1]), (pts[-1][0], pts[-1][1]))
                 if head_pair in internal_directed:
                     seam_in_nets[head_pair] = entry
-                if tail_pair in internal_directed:
-                    seam_out_nets[tail_pair] = entry
 
     consumed_in: set[int] = set()
     for net in all_sub_nets:
@@ -1000,7 +1115,6 @@ def merge_witnesses_to_parent(
             if nxt is None:
                 break
             consumed_in.add(id(nxt))
-            # nxt["路径"] 前两点即 tail_pair，直接拼接后续点
             cur_pts = cur_pts + nxt["路径"][2:]
             cur_to = nxt.get("到", cur_to)
         stitched_nets.append(
@@ -1008,15 +1122,14 @@ def merge_witnesses_to_parent(
                 "从": net.get("从", ""),
                 "到": cur_to,
                 "货": net.get("货", ""),
-                "速": net.get("速", 20),
+                "速": net.get("速", RATE_UNIT),
                 "路径": cur_pts,
             }
         )
 
     manifest = {"版本": 1, "施工": merged_construction, "开局": merged_opening}
-    # 尝试使用 leaf.LeafWitness 构造标准实例，若 leaf.py 尚未加载则用轻量同构数据类
     try:
-        from .leaf import LeafWitness  # type: ignore
+        from .leaf import LeafWitness
 
         return LeafWitness(
             manifest=manifest,
@@ -1045,42 +1158,41 @@ def merge_witnesses_to_parent(
 
 @dataclass
 class _FallbackWitness:
-    manifest: dict
-    pins: list[dict]
+    manifest: dict[str, Any]
+    pins: list[dict[str, Any]]
     poles: list[tuple[int, int]]
     new_poles: list[tuple[int, int]]
     occupied_cells: set[tuple[int, int]]
-    exposed_ports: list[dict]
-    nets: list[dict]
-    bodies: list[dict]
+    exposed_ports: list[dict[str, Any]]
+    nets: list[dict[str, Any]]
+    bodies: list[dict[str, Any]]
     engine: str = "seam_join"
+    witness_id: str | None = None
 
 
 def verify_assembled_seam_drawing(
-    parent_q: dict,
-    blocks: list[dict],
-    chosen: list[Any],
-    links: list[SeamLink],
+    parent_q: dict[str, Any],
+    blocks: Sequence[dict[str, Any]],
+    chosen: Sequence[Any],
+    links: Sequence[SeamLink],
     composite_witness: Any,
-    timeout_s: float = 15.0,
+    timeout_s: float | None = None,
 ) -> tuple[bool, AcceptanceReport, list[str]]:
-    """调用 endfield-sim 对合拢后的复合清单做零试箱权威核验，并逐条核查内部跨缝连通与零额外串线。"""
+    """调用 `endfield-sim` 对合拢后的复合清单做零试箱权威核验，并逐条核查内部跨缝连通与零额外串线。"""
     is_closed = len(parent_q.get("过界带") or []) == 0
     allow_outer = str((parent_q.get("供电") or {}).get("mode", "")) != "self_contained"
-    rep = run_simulator_check(
-        composite_witness.manifest,
-        zero_step=is_closed,
-        frame=parent_q["框"],
-        extra_reserves=parent_q.get("空地") or [],
-        allow_outer_poles=allow_outer,
-        timeout_s=timeout_s,
-    )
+    sim_kw: dict[str, Any] = {
+        "zero_step": is_closed,
+        "frame": parent_q["框"],
+        "extra_reserves": parent_q.get("空地") or [],
+        "allow_outer_poles": allow_outer,
+    }
+    if timeout_s is not None:
+        sim_kw["timeout_s"] = max(1.0, float(timeout_s))
+    rep = run_simulator_check(composite_witness.manifest, **sim_kw)
     if not rep.passed or rep.drawing is None:
         return False, rep, list(rep.reasons)
 
-    # 基于模拟器实际返回的端口接通表核验：
-    # 1) 所有申报的内部跨缝 link 必须双向接通；
-    # 2) 相邻子块交界处不得出现任何未申报的活跃跨缝出货通道！
     cell_owner: dict[tuple[int, int], int] = {}
     for b_idx, q in enumerate(blocks):
         bx, by, bw, bh = (int(v) for v in q["框"])
@@ -1133,29 +1245,11 @@ def verify_assembled_seam_drawing(
     return True, rep, []
 
 
-def _build_interface_cut(blocks: list[dict], links: list[SeamLink], reason: str) -> dict:
-    """生成仅针对本次分块框集合与边界配流拓扑的精确接口退刀记录（绝不伪造单块 avoid_child 假割）。"""
-    return {
-        "kind": "interface_cut",
-        "reason": reason,
-        "frames": [list(q["框"]) for q in blocks],
-        "specs": [dict(q.get("规格") or {}) for q in blocks],
-        "links": [
-            {
-                "src": lk.src_block,
-                "dst": lk.dst_block,
-                "side": lk.src_side,
-                "item": lk.item,
-                "rate": lk.rate,
-                "seg": [lk.seg_lo, lk.seg_hi],
-            }
-            for lk in links
-        ],
-    }
-
-
-def _inject_static_illegal_poles(parent_q: dict, working_qs: list[dict]) -> None:
-    """对 relaxed_shared_pool 子块预先排除静态必违法的越父框桩与撞全局固定设施（空地/核心/墙口）的候选桩。"""
+def _inject_static_illegal_poles(parent_q: dict[str, Any], working_qs: list[dict[str, Any]]) -> None:
+    """对 `relaxed_shared_pool` 子块预先排除静态必违法的越父框桩与撞全局固定设施（空地/核心/墙口）的候选桩。"""
+    pw_pole, ph_pole = UNIT_SIZES["供电桩"]
+    cw_core, ch_core = UNIT_SIZES["协议核心"]
+    wlen_wall = UNIT_SIZES["仓库取货口"][0]
     w_root, h_root = (int(v) for v in parent_q.get("根框", [70, 70]))
     px0, py0, pw, ph = (int(v) for v in parent_q["框"])
     enforce_parent_frame = ([px0, py0, pw, ph] == [0, 0, w_root, h_root]) or (
@@ -1168,12 +1262,12 @@ def _inject_static_illegal_poles(parent_q: dict, working_qs: list[dict]) -> None
             static_obs.append((int(rx), int(ry), int(rw), int(rh)))
         if q.get("核心"):
             cx, cy = q["核心"]["左上"]
-            static_obs.append((int(cx), int(cy), 9, 9))
+            static_obs.append((int(cx), int(cy), cw_core, ch_core))
         for wp in q.get("墙口") or []:
             if wp["边"] == "左":
-                static_obs.append((0, int(wp["起"]), 1, 3))
+                static_obs.append((0, int(wp["起"]), 1, wlen_wall))
             else:
-                static_obs.append((int(wp["起"]), h_root - 1, 3, 1))
+                static_obs.append((int(wp["起"]), h_root - 1, wlen_wall, 1))
 
     for qb in working_qs:
         pwr = qb.get("供电") or {}
@@ -1181,9 +1275,9 @@ def _inject_static_illegal_poles(parent_q: dict, working_qs: list[dict]) -> None
             continue
         bx, by, bw, bh = (int(v) for v in qb["框"])
         lo_x = max(0, bx - 6)
-        hi_x = min(w_root - 2, bx + bw + 5)
+        hi_x = min(w_root - pw_pole, bx + bw + 4)
         lo_y = max(0, by - 6)
-        hi_y = min(h_root - 2, by + bh + 5)
+        hi_y = min(h_root - ph_pole, by + bh + 4)
         fp_list = pwr.setdefault("forbidden_poles", [])
         fp_set = {(int(p[0]), int(p[1])) for p in fp_list}
         for gx in range(lo_x, hi_x + 1):
@@ -1192,10 +1286,10 @@ def _inject_static_illegal_poles(parent_q: dict, working_qs: list[dict]) -> None
                     continue
                 illegal = False
                 if enforce_parent_frame and (
-                    gx < px0 or gy < py0 or gx + 2 > px0 + pw or gy + 2 > py0 + ph
+                    gx < px0 or gy < py0 or gx + pw_pole > px0 + pw or gy + ph_pole > py0 + ph
                 ):
                     illegal = True
-                elif any(rects_overlap((gx, gy, 2, 2), obs) for obs in static_obs):
+                elif any(rects_overlap((gx, gy, pw_pole, ph_pole), obs) for obs in static_obs):
                     illegal = True
                 if illegal:
                     fp_set.add((gx, gy))
@@ -1203,21 +1297,27 @@ def _inject_static_illegal_poles(parent_q: dict, working_qs: list[dict]) -> None
 
 
 def solve_and_join_children(
-    parent_q: dict,
-    blocks: list[dict],
+    parent_q: dict[str, Any],
+    blocks: Sequence[dict[str, Any]],
     *,
-    cut_library: CutLibrary,
+    cut_library: CutLibrary | None = None,
+    witness_hub: Any | None = None,
     solve_leaf_fn: Callable[..., Any] | None = None,
     prove_relaxed_fn: Callable[..., bool] | None = None,
     initial_pools: dict[int, list[Any]] | None = None,
+    initial_obs_s: dict[int, float] | None = None,
     interface_policy: InterfacePolicy | str = InterfacePolicy.PARALLEL_POOL_JOIN,
     power_policy: PowerPolicy | str = PowerPolicy.SHARED_RELAXED_CUT,
-    budget_s: float = 20.0,
-    max_witnesses: int = 3,
-    max_conflict_rounds: int = 8,
-    workers: int = 2,
+    budget_s: float,
+    max_witnesses: int = 1,
+    workers: int = 1,
+    threads_per_leaf: int = 1,
+    hw: Any | None = None,
+    core_ids: Sequence[int] | None = None,
+    max_conflict_rounds: int | None = None,
 ) -> SeamJoinResult:
-    """并行采集子块多见证池，协调公共边格位并迭代消解跨缝顶脸/串线/死圈/共享桩冲突。"""
+    """`A_SingleClean_K1` 零魔数跨缝合拢流水线（Stage A `S4` 单整洁见证 + Stage B 精确微型选口 + Stage C 最小覆盖选桩与批量消解）。"""
+    t0 = monotonic()
     if solve_leaf_fn is None:
         from .leaf import solve_leaf as solve_leaf_fn  # type: ignore
     if prove_relaxed_fn is None:
@@ -1225,6 +1325,12 @@ def solve_and_join_children(
             from .leaf import prove_relaxation_infeasible as prove_relaxed_fn  # type: ignore
         except Exception:
             prove_relaxed_fn = None
+
+    from .parallel import (
+        HardwareProfile,
+        _compute_block_rho,
+        execute_subblock_batch,
+    )
 
     ipol = (
         InterfacePolicy(interface_policy)
@@ -1242,49 +1348,59 @@ def solve_and_join_children(
         else "relaxed_ignore"
     )
 
-    deadline = monotonic() + max(0.2, float(budget_s))
-    m = len(blocks)
-    links, outer_entries = extract_internal_links(blocks)
-    working_qs = [copy.deepcopy(q) for q in blocks]
+    eff_budget = max(0.0, float(budget_s))
+    deadline = t0 + eff_budget
+    blocks_list = [copy.deepcopy(q) for q in blocks]
+    m = len(blocks_list)
+
+    if hw is not None and isinstance(hw, HardwareProfile):
+        lane_hw = hw.for_single_lane()
+    else:
+        n_cores = len(core_ids) if core_ids else max(1, int(workers) * max(1, int(threads_per_leaf)))
+        lane_hw = HardwareProfile.detect(
+            total_workers=n_cores,
+            enable_portfolio=False,
+            affinity_cores=core_ids,
+        )
+    eff_lane_cores: list[int] | None = (
+        [int(c) for c in core_ids]
+        if core_ids
+        else (list(lane_hw.allowed_cores) if lane_hw.allowed_cores else None)
+    )
+
+    links, outer_entries = extract_internal_links(blocks_list)
+    working_qs = [copy.deepcopy(q) for q in blocks_list]
     _inject_static_illegal_poles(parent_q, working_qs)
+
     pools: dict[int, list[Any]] = {
         i: list((initial_pools or {}).get(i, ())) for i in range(m)
     }
+    block_obs_s: dict[int, float] = {
+        int(k): float(v) for k, v in (initial_obs_s or {}).items()
+    }
     notes: list[str] = []
+    cuts_added = 0
     forbidden_slot_sets: set[tuple[tuple[int, int], ...]] = set()
 
-    # 若策略为 UPPER_PINNED：预先指派公共边格位再并行独立求解
     if ipol == InterfacePolicy.UPPER_PINNED and links:
-        pre_slots = propose_seam_slot_assignment(working_qs, links, pools)
+        pre_slots = propose_slots_micro_cpsat(
+            working_qs,
+            links,
+            pools,
+            forbidden_slot_sets,
+            budget_s=max(0.01, deadline - monotonic()),
+        )
         if pre_slots is None:
+            dt_now = round(monotonic() - t0, 4)
             return SeamJoinResult(
                 status="SEAM_CONFLICT",
-                interface_cut=_build_interface_cut(blocks, links, "upper_pinned_no_capacity"),
                 notes=["UPPER_PINNED 公共边可用格不足"],
+                elapsed_s=dt_now,
+                verified_time_s=dt_now,
             )
         working_qs = [apply_pinned_slots(q, pre_slots) for q in working_qs]
 
-    def _solve_batch_parallel(indices: list[int], q_list: list[dict], stage_budget: float) -> dict[int, Any]:
-        if not indices:
-            return {}
-        par = max(1, min(int(workers), len(indices)))
-        per_worker = max(1, int(workers) // par)
-        # 并行批次数决定每块实际可用墙钟
-        waves = (len(indices) + par - 1) // par
-        per_block_s = max(0.25, stage_budget / max(1, waves))
-
-        def _task(idx: int) -> tuple[int, Any]:
-            rem = max(0.05, min(per_block_s, deadline - monotonic()))
-            return idx, solve_leaf_fn(
-                q_list[idx], rem, max_witnesses=max_witnesses, workers=per_worker
-            )
-
-        if par == 1:
-            return dict(_task(i) for i in indices)
-        with ThreadPoolExecutor(max_workers=par) as ex:
-            return dict(ex.map(_task, indices))
-
-    # 阶段 A：并行采池（CORRIDOR_BUFFER 模式下先解非走廊功能块，再用真实口位钉走廊块）
+    # Stage A: 先查永久割库与 WitnessHub，再对缺失见证子块在整车道跑 S4 零饥饿单整洁见证（K=1）
     if ipol == InterfacePolicy.CORRIDOR_BUFFER:
         func_indices = [i for i in range(m) if not pools[i] and not _is_corridor_block(working_qs[i])]
         corr_indices = [i for i in range(m) if not pools[i] and _is_corridor_block(working_qs[i])]
@@ -1292,62 +1408,134 @@ def solve_and_join_children(
         func_indices = [i for i in range(m) if not pools[i]]
         corr_indices = []
 
-    if func_indices:
-        # 先用约 55% 预算并行采池，预留 45% 预算给对口与冲突割消解
-        pool_budget = max(0.4, (deadline - monotonic()) * 0.55)
-        batch_res = _solve_batch_parallel(func_indices, working_qs, pool_budget)
+    todo_func: list[int] = []
+    for idx_pos, b_i in enumerate(func_indices):
+        if cut_library is not None and ipol != InterfacePolicy.UPPER_PINNED:
+            if cut_library.violated_by(blocks_list[b_i]):
+                dt_now = round(monotonic() - t0, 4)
+                return SeamJoinResult(
+                    status="CHILD_INFEASIBLE",
+                    pools=pools,
+                    failed_indices=[b_i],
+                    notes=[f"子块 {b_i} 命中永久宽割库"],
+                    elapsed_s=dt_now,
+                    verified_time_s=dt_now,
+                )
+        if witness_hub is not None:
+            hits = witness_hub.lookup_witnesses(
+                working_qs[b_i],
+                max_witnesses=1,
+                force_sync=(idx_pos == 0),
+            )
+            if hits:
+                pools[b_i].extend(hits)
+                block_obs_s.setdefault(b_i, 0.0)
+                continue
+        todo_func.append(b_i)
+
+    if todo_func:
+        rem_stage_a = max(0.0, deadline - monotonic())
+        batch_a = execute_subblock_batch(
+            todo_func,
+            working_qs,
+            stage_budget_s=rem_stage_a,
+            deadline=deadline,
+            hw=lane_hw,
+            solve_leaf_fn=solve_leaf_fn,
+            max_witnesses=1,
+            cancel_on_infeasible=True,
+            lane_cores=eff_lane_cores,
+            enable_boosters=True,
+        )
+        for k_idx, obs_v in batch_a.block_obs_s.items():
+            block_obs_s[int(k_idx)] = float(obs_v)
+
         failed_infeas: list[int] = []
         unknown_list: list[int] = []
-        for idx, res in sorted(batch_res.items()):
-            if res.status == "FEASIBLE" and res.witnesses:
+        for idx in todo_func:
+            res = batch_a.results.get(idx)
+            if res is None:
+                unknown_list.append(idx)
+                continue
+            if idx not in block_obs_s:
+                block_obs_s[idx] = float(getattr(res, "elapsed_s", 0.0))
+            if getattr(res, "status", "") == "FEASIBLE" and getattr(res, "witnesses", None):
                 pools[idx].extend(res.witnesses)
-            elif res.proven_infeasible and ipol != InterfacePolicy.UPPER_PINNED:
-                cut_library.record_infeasible(
-                    blocks[idx],
-                    already_proven_relaxed=(res.power_mode in ("relaxed_ignore", "self_contained") and res.power_mode == power_scope_for_cuts),
-                    prove_fn=prove_relaxed_fn,
-                    power_scope=power_scope_for_cuts,
-                    budget_s=min(1.5, max(0.2, deadline - monotonic())),
-                )
+                if witness_hub is not None:
+                    for wit in res.witnesses:
+                        witness_hub.publish_witness(working_qs[idx], wit)
+            elif getattr(res, "proven_infeasible", False) and ipol != InterfacePolicy.UPPER_PINNED:
+                if cut_library is not None:
+                    res_pmode = str(getattr(res, "power_mode", ""))
+                    rec = cut_library.record_infeasible(
+                        blocks_list[idx],
+                        already_proven_relaxed=(
+                            res_pmode in ("relaxed_ignore", "self_contained")
+                            and res_pmode == power_scope_for_cuts
+                        ),
+                        prove_fn=prove_relaxed_fn,
+                        power_scope=power_scope_for_cuts,
+                        budget_s=max(0.0, deadline - monotonic()),
+                    )
+                    if rec is not None:
+                        cuts_added += 1
                 failed_infeas.append(idx)
-            elif res.proven_infeasible and ipol == InterfacePolicy.UPPER_PINNED:
-                # UPPER_PINNED 下可能是预钉格导致无解，先检查无钉格放宽是否真的无解
-                recorded = cut_library.record_infeasible(
-                    blocks[idx],
-                    already_proven_relaxed=False,
-                    prove_fn=prove_relaxed_fn,
-                    power_scope=power_scope_for_cuts,
-                    budget_s=min(1.0, max(0.15, deadline - monotonic())),
-                )
-                if recorded is not None:
+            elif getattr(res, "proven_infeasible", False) and ipol == InterfacePolicy.UPPER_PINNED:
+                rec_up = None
+                if cut_library is not None:
+                    rec_up = cut_library.record_infeasible(
+                        blocks_list[idx],
+                        already_proven_relaxed=False,
+                        prove_fn=prove_relaxed_fn,
+                        power_scope=power_scope_for_cuts,
+                        budget_s=max(0.0, deadline - monotonic()),
+                    )
+                if rec_up is not None:
+                    cuts_added += 1
                     failed_infeas.append(idx)
                 else:
+                    dt_now = round(monotonic() - t0, 4)
                     return SeamJoinResult(
                         status="SEAM_CONFLICT",
                         pools=pools,
-                        interface_cut=_build_interface_cut(blocks, links, "upper_pinned_slot_infeasible"),
-                        notes=[f"子块 {idx} 在 UPPER_PINNED 指定格下无解（整边放宽未证死，仅退接口割）"],
+                        notes=[f"子块 {idx} 在 UPPER_PINNED 指定格下无解（整边放宽未证死）"],
+                        block_obs_s=block_obs_s,
+                        verified_time_s=dt_now,
+                        elapsed_s=dt_now,
                     )
             else:
                 unknown_list.append(idx)
 
         if failed_infeas:
+            dt_now = round(monotonic() - t0, 4)
             return SeamJoinResult(
                 status="CHILD_INFEASIBLE",
                 pools=pools,
                 failed_indices=failed_infeas,
-                notes=[f"子块 {failed_infeas} 严格证无解，已写入永久宽割库"],
+                notes=[f"子块 {failed_infeas} 严格证无解"],
+                stats={
+                    "cancelled_early": batch_a.cancelled_early,
+                    "boosters_launched": batch_a.boosters_launched,
+                },
+                block_obs_s=block_obs_s,
+                verified_time_s=dt_now,
+                cuts_added=cuts_added,
+                elapsed_s=dt_now,
             )
         if unknown_list:
+            dt_now = round(monotonic() - t0, 4)
             return SeamJoinResult(
                 status="CHILD_UNKNOWN",
                 pools=pools,
                 unknown_indices=unknown_list,
-                notes=[f"子块 {unknown_list} 直解超时 UNKNOWN（0 假割，交滑块细分）"],
+                notes=[f"子块 {unknown_list} 直解超时 UNKNOWN（0 假割）"],
+                stats={"boosters_launched": batch_a.boosters_launched},
+                block_obs_s=block_obs_s,
+                verified_time_s=dt_now,
+                elapsed_s=dt_now,
             )
 
     if corr_indices:
-        # 将功能块首份见证的口位钉给 0 机走廊块
         corr_slots: dict[int, int] = {}
         for lk in links:
             if lk.src_block in pools and pools[lk.src_block] and lk.dst_block in corr_indices:
@@ -1358,333 +1546,541 @@ def solve_and_join_children(
             apply_pinned_slots(working_qs[i], corr_slots) if i in corr_indices else working_qs[i]
             for i in range(m)
         ]
-        corr_res = _solve_batch_parallel(corr_indices, corr_qs, max(0.3, (deadline - monotonic()) * 0.4))
-        for idx, res in sorted(corr_res.items()):
-            if res.status == "FEASIBLE" and res.witnesses:
+        rem_corr = max(0.0, deadline - monotonic())
+        batch_corr = execute_subblock_batch(
+            corr_indices,
+            corr_qs,
+            stage_budget_s=rem_corr,
+            deadline=deadline,
+            hw=lane_hw,
+            solve_leaf_fn=solve_leaf_fn,
+            max_witnesses=1,
+            cancel_on_infeasible=False,
+            lane_cores=eff_lane_cores,
+            enable_boosters=True,
+        )
+        for idx in corr_indices:
+            res = batch_corr.results.get(idx)
+            if res is not None and getattr(res, "status", "") == "FEASIBLE" and getattr(res, "witnesses", None):
                 pools[idx].extend(res.witnesses)
+                block_obs_s[idx] = float(batch_corr.block_obs_s.get(idx, getattr(res, "elapsed_s", 0.0)))
             else:
+                dt_now = round(monotonic() - t0, 4)
                 return SeamJoinResult(
                     status="SEAM_CONFLICT",
                     pools=pools,
                     conflict_pairs=[(lk.src_block, lk.dst_block) for lk in links if idx in (lk.src_block, lk.dst_block)],
-                    interface_cut=_build_interface_cut(blocks, links, f"corridor_{idx}_unroutable"),
                     notes=[f"走廊块 {idx} 未能接通功能块口位"],
+                    block_obs_s=block_obs_s,
+                    verified_time_s=dt_now,
+                    elapsed_s=dt_now,
                 )
 
-    # 阶段 B + C：对口与跨缝冲突割迭代消解主循环
-    conflict_pairs_seen: set[tuple[int, int]] = set()
-    failed_pole_forbids: set[tuple[int, tuple[int, int]]] = set()
-    for round_idx in range(max_conflict_rounds):
-        if monotonic() >= deadline and round_idx > 0:
-            break
+    stage_a_elapsed = monotonic() - t0
+    positive_obs = [v for v in block_obs_s.values() if v > 0.0]
+    fallback_tau = (
+        statistics.median(positive_obs)
+        if positive_obs
+        else (stage_a_elapsed / float(max(1, m)))
+    )
+    if fallback_tau <= 0.0:
+        fallback_tau = max(0.05, (deadline - monotonic()) / float(max(1, m)))
 
-        # 1) 先尝试在现有池中直接匹配公共边口坐标
-        chosen = find_direct_pool_match(working_qs, links, pools)
+    block_obs_ms: dict[int, int] = {
+        i: max(1, int(round(block_obs_s.get(i, fallback_tau) * 1000.0)))
+        for i in range(m)
+    }
+
+    # Stage B + C: 微型精确选口 + 最小覆盖选桩 + 整车道批量消解（严格单调禁集收敛，0 硬编码轮数锁）
+    conflict_pairs_seen: set[tuple[int, int]] = set()
+    slot_working_qs: dict[tuple[tuple[int, int], ...], list[dict[str, Any]]] = {}
+    slot_prev_facts: dict[tuple[tuple[int, int], ...], set[tuple[Any, ...]]] = defaultdict(set)
+    slot_failed_choices: dict[tuple[tuple[int, int], ...], set[tuple[Any, ...]]] = defaultdict(set)
+    rounds = 0
+
+    while True:
+        if max_conflict_rounds is not None and rounds >= int(max_conflict_rounds):
+            break
+        if rounds > 0 and monotonic() >= deadline:
+            break
+        rounds += 1
+
+        chosen = find_direct_pool_match(
+            working_qs, links, pools, forbidden_slot_sets, slot_working_qs
+        )
         current_slots: dict[int, int] | None = None
 
         if chosen is None:
             if monotonic() >= deadline:
                 break
-            bias = (round_idx - 1) % m if round_idx > 0 else None
-            current_slots = propose_seam_slot_assignment(
-                working_qs, links, pools, forbidden_slot_sets, bias_leader=bias
+            current_slots = propose_slots_micro_cpsat(
+                working_qs,
+                links,
+                pools,
+                forbidden_slot_sets,
+                block_obs_ms=block_obs_ms,
+                budget_s=max(0.01, deadline - monotonic()),
             )
             if current_slots is None:
-                notes.append(f"轮{round_idx}: 无剩余未试公共边格位指派")
+                notes.append(f"轮{rounds}: 所有合法公共边格位组合已穷尽")
                 break
+
+            slot_sig = tuple(sorted(current_slots.items()))
+            cur_slot_qs = slot_working_qs.setdefault(
+                slot_sig,
+                [apply_pinned_slots(working_qs[i], current_slots) for i in range(m)],
+            )
 
             chosen_temp: list[Any | None] = [None] * m
             need_resolve: list[int] = []
-            pinned_qs: list[dict] = list(working_qs)
-
             for i in range(m):
-                # 检查池中是否已有满足 current_slots 的见证
-                my_links = [
-                    (lk.src_pin_idx, current_slots[lk.fid])
-                    for lk in links
-                    if lk.src_block == i
+                my_reqs = [
+                    (lk.src_pin_idx, current_slots[lk.fid]) for lk in links if lk.src_block == i
                 ] + [
-                    (lk.dst_pin_idx, current_slots[lk.fid])
-                    for lk in links
-                    if lk.dst_block == i
+                    (lk.dst_pin_idx, current_slots[lk.fid]) for lk in links if lk.dst_block == i
                 ]
-                hit_wit = next(
+                hit_w = next(
                     (
                         w
                         for w in pools[i]
-                        if all(_pin_coord_of(w, p_i, working_qs[i]) == target_c for p_i, target_c in my_links)
+                        if all(_pin_coord_of(w, p_i, cur_slot_qs[i]) == tc for p_i, tc in my_reqs)
+                        and _witness_satisfies_slot_forbids(w, cur_slot_qs[i])
                     ),
                     None,
                 )
-                if hit_wit is not None:
-                    chosen_temp[i] = hit_wit
+                if hit_w is not None:
+                    chosen_temp[i] = hit_w
                 else:
-                    pinned_qs[i] = apply_pinned_slots(working_qs[i], current_slots)
                     need_resolve.append(i)
 
             if need_resolve:
-                rem_rounds = max(1, max_conflict_rounds - round_idx)
-                step_budget = max(0.3, (deadline - monotonic()) / rem_rounds)
-                sub_res = _solve_batch_parallel(need_resolve, pinned_qs, step_budget)
+                base_tau = max(
+                    (block_obs_s.get(bi, fallback_tau) for bi in need_resolve),
+                    default=fallback_tau,
+                )
+                if base_tau <= 0.0:
+                    base_tau = fallback_tau
+                step_cap = luby_multiplier(rounds) * base_tau
+                rem_b = max(0.0, deadline - monotonic())
+                step_budget = min(rem_b, step_cap) if rem_b > 0.0 else 0.0
+                if step_budget <= 0.0:
+                    break
+                sub_batch = execute_subblock_batch(
+                    need_resolve,
+                    cur_slot_qs,
+                    stage_budget_s=step_budget,
+                    deadline=monotonic() + step_budget,
+                    hw=lane_hw,
+                    solve_leaf_fn=solve_leaf_fn,
+                    max_witnesses=1,
+                    cancel_on_infeasible=True,
+                    lane_cores=eff_lane_cores,
+                    enable_boosters=True,
+                )
                 slot_failed = False
-                for idx, res in sorted(sub_res.items()):
-                    if res.status == "FEASIBLE" and res.witnesses:
-                        pools[idx].extend(res.witnesses)
-                        chosen_temp[idx] = res.witnesses[0]
+                for idx_r in need_resolve:
+                    lr_r = sub_batch.results.get(idx_r)
+                    if (
+                        lr_r is not None
+                        and getattr(lr_r, "status", "") == "FEASIBLE"
+                        and getattr(lr_r, "witnesses", None)
+                    ):
+                        obs_r = float(sub_batch.block_obs_s.get(idx_r, getattr(lr_r, "elapsed_s", fallback_tau)))
+                        if obs_r > 0.0:
+                            block_obs_s[idx_r] = obs_r
+                            block_obs_ms[idx_r] = max(1, int(round(obs_r * 1000.0)))
+                        pools[idx_r].insert(0, lr_r.witnesses[0])
+                        chosen_temp[idx_r] = lr_r.witnesses[0]
                     else:
                         slot_failed = True
                         for lk in links:
-                            if idx in (lk.src_block, lk.dst_block):
-                                conflict_pairs_seen.add(tuple(sorted((lk.src_block, lk.dst_block))))
-                        notes.append(f"轮{round_idx}: 子块 {idx} 在候选对口格下 {res.status}，换格组")
+                            if idx_r in (lk.src_block, lk.dst_block):
+                                conflict_pairs_seen.add(
+                                    tuple(sorted((lk.src_block, lk.dst_block)))
+                                )
+                        notes.append(f"轮{rounds}: 子块 {idx_r} 在候选对口格下未解通，切换口位组")
                 if slot_failed:
-                    forbidden_slot_sets.add(tuple(sorted(current_slots.items())))
+                    forbidden_slot_sets.add(slot_sig)
                     continue
             chosen = [w for w in chosen_temp if w is not None]
             if len(chosen) != m:
+                forbidden_slot_sets.add(slot_sig)
                 continue
         else:
             current_slots = {
-                lk.fid: _pin_coord_of(chosen[lk.src_block], lk.src_pin_idx, working_qs[lk.src_block])
+                lk.fid: _pin_coord_of(
+                    chosen[lk.src_block], lk.src_pin_idx, working_qs[lk.src_block]
+                )
                 for lk in links
             }
+            slot_sig = tuple(sorted(current_slots.items()))
+            cur_slot_qs = slot_working_qs.setdefault(
+                slot_sig,
+                [apply_pinned_slots(working_qs[i], current_slots) for i in range(m)],
+            )
 
-        # 2) 检查双侧非运输口同格顶脸冲突 -> 生成 forbid_mouth_cells 冲突割重解
-        mouth_conflicts = detect_dual_nontransport_mouth_conflicts(working_qs, chosen, links)
-        if mouth_conflicts:
-            mc = mouth_conflicts[0]
-            sb, db = mc["src_block"], mc["dst_block"]
+        # Stage C: 同轮一次性检测全部顶脸、意外串线、死圈、共享桩冲突并批量并行重解
+        pre_round_qs = [copy.deepcopy(q) for q in cur_slot_qs]
+        touched_blocks: set[int] = set()
+        flip_candidates_by_block: dict[int, tuple[tuple[Any, ...], bool]] = {}
+        pole_conflict_records: list[dict[str, Any]] = []
+        mouth_resolved_tags: list[str] = []
+
+        mouth_cs = detect_dual_nontransport_mouth_conflicts(cur_slot_qs, chosen, links)
+        for mc in mouth_cs:
+            sb, db = int(mc["src_block"]), int(mc["dst_block"])
             conflict_pairs_seen.add(tuple(sorted((sb, db))))
-            # 优先让余量更松（权重更小）的一侧退一格放带
-            if _block_slack_weight(working_qs[sb]) <= _block_slack_weight(working_qs[db]):
-                order_try = [(sb, mc["src_cell"], mc["src_side"]), (db, mc["dst_cell"], mc["dst_side"])]
+            if _compute_block_rho(cur_slot_qs[sb]) >= _compute_block_rho(cur_slot_qs[db]):
+                opts_m = [
+                    (sb, mc["src_cell"], mc["src_side"]),
+                    (db, mc["dst_cell"], mc["dst_side"]),
+                ]
             else:
-                order_try = [(db, mc["dst_cell"], mc["dst_side"]), (sb, mc["src_cell"], mc["src_side"])]
-
-            resolved_mouth = False
-            for target_b, cell_xy, side_str in order_try:
-                if monotonic() >= deadline:
+                opts_m = [
+                    (db, mc["dst_cell"], mc["dst_side"]),
+                    (sb, mc["src_cell"], mc["src_side"]),
+                ]
+            picked_m = None
+            has_alt = False
+            for idx_opt, (tb, cxy, s_str) in enumerate(opts_m):
+                choice_key = ("m", tb, int(cxy[0]), int(cxy[1]), str(s_str))
+                if choice_key not in slot_failed_choices[slot_sig]:
+                    picked_m = (tb, [int(cxy[0]), int(cxy[1]), str(s_str)], choice_key)
+                    if idx_opt == 0:
+                        alt_tb, alt_cxy, alt_s = opts_m[1]
+                        alt_key = ("m", alt_tb, int(alt_cxy[0]), int(alt_cxy[1]), str(alt_s))
+                        has_alt = alt_key not in slot_failed_choices[slot_sig]
                     break
-                forbid_item = [int(cell_xy[0]), int(cell_xy[1]), str(side_str)]
-                q_mod = apply_pinned_slots(working_qs[target_b], current_slots)
-                existing_forbids = q_mod["边界规则"].setdefault("forbid_mouth_cells", [])
-                if forbid_item not in existing_forbids:
-                    existing_forbids.append(forbid_item)
-                res_m = solve_leaf_fn(
-                    q_mod,
-                    max(0.25, min(2.5, deadline - monotonic())),
-                    max_witnesses=1,
-                    workers=min(2, int(workers)),
+            if picked_m is not None:
+                tb_use, f_item, c_key = picked_m
+                flist = cur_slot_qs[tb_use]["边界规则"].setdefault("forbid_mouth_cells", [])
+                if f_item not in flist:
+                    flist.append(f_item)
+                touched_blocks.add(tb_use)
+                flip_candidates_by_block[tb_use] = (c_key, has_alt)
+                mouth_resolved_tags.append(
+                    f"轮{rounds}: 消解双侧非运输口顶脸 fid={mc['fid']} (块{tb_use} 禁顶 {f_item})"
                 )
-                if res_m.status == "FEASIBLE" and res_m.witnesses:
-                    working_qs[target_b]["边界规则"].setdefault("forbid_mouth_cells", []).append(forbid_item)
-                    # 将旧池中违反该 forbid_mouth 的见证移到末尾或替换，插入新消解见证到池首
-                    pools[target_b] = list(res_m.witnesses) + [
-                        w
-                        for w in pools[target_b]
-                        if not any(
-                            [int(p["位置"][0]), int(p["位置"][1]), str(p["边"])] == forbid_item
-                            and (bool(p.get("非运输顶线")) or str(p.get("本侧件", "传送带")) not in TRANSPORT_KINDS)
-                            for p in w.pins
-                        )
-                    ]
-                    notes.append(f"轮{round_idx}: 消解双侧非运输口顶脸 fid={mc['fid']} (块{target_b} 禁顶 {forbid_item})")
-                    resolved_mouth = True
-                    break
-            if resolved_mouth:
-                continue
-            forbidden_slot_sets.add(tuple(sorted(current_slots.items())))
-            pools_filtered_b = order_try[0][0]
-            if len(pools[pools_filtered_b]) > 1:
-                pools[pools_filtered_b] = pools[pools_filtered_b][1:]
-            notes.append(f"轮{round_idx}: 双侧顶脸定格重解未果，排除该格位组合")
-            continue
 
-        # 3) 检查公共边意外串线（如边界双轴桥悬空侧口对邻块闲置机器口）
-        unexpected = detect_unexpected_seam_contacts(working_qs, chosen, links)
-        if unexpected:
-            uc = unexpected[0]
-            ob, ib = uc["out_block"], uc["in_block"]
+        unexp_cs = detect_unexpected_seam_contacts(cur_slot_qs, chosen, links)
+        for uc in unexp_cs:
+            ob, ib = int(uc["out_block"]), int(uc["in_block"])
             conflict_pairs_seen.add(tuple(sorted((ob, ib))))
-            # 优先限制暴露非运输闲置口或边界桥的一侧
-            candidates_u = [
-                (ob, uc["out_cell"], uc["out_side"]),
-                (ib, uc["in_cell"], uc["in_side"]),
-            ]
-            resolved_unexp = False
-            for target_b, cell_xy, side_str in candidates_u:
-                if monotonic() >= deadline:
-                    break
-                forbid_item = [int(cell_xy[0]), int(cell_xy[1]), str(side_str)]
-                q_mod = apply_pinned_slots(working_qs[target_b], current_slots)
-                if uc["out_unit_kind"] == "桥接器" or uc["in_unit_kind"] == "桥接器":
-                    q_mod["边界规则"]["allow_boundary_bridge"] = False
-                existing_forbids = q_mod["边界规则"].setdefault("forbid_mouth_cells", [])
-                if forbid_item not in existing_forbids:
-                    existing_forbids.append(forbid_item)
-                res_u = solve_leaf_fn(
-                    q_mod,
-                    max(0.25, min(2.5, deadline - monotonic())),
-                    max_witnesses=1,
-                    workers=min(2, int(workers)),
-                )
-                if res_u.status == "FEASIBLE" and res_u.witnesses:
-                    working_qs[target_b]["边界规则"] = copy.deepcopy(q_mod["边界规则"])
-                    pools[target_b] = list(res_u.witnesses)
-                    notes.append(f"轮{round_idx}: 消解公共边意外串线 块{ob}->{ib} 于 {cell_xy}")
-                    resolved_unexp = True
-                    break
-            if resolved_unexp:
-                continue
-            forbidden_slot_sets.add(tuple(sorted(current_slots.items())))
-            if len(pools[ob]) > 1:
-                pools[ob] = pools[ob][1:]
-            continue
+            if uc["out_unit_kind"] == "桥接器":
+                bc_list = cur_slot_qs[ob]["边界规则"].setdefault("forbid_bridge_cells", [])
+                pt_item = [int(uc["out_cell"][0]), int(uc["out_cell"][1])]
+                if pt_item not in bc_list:
+                    bc_list.append(pt_item)
+                touched_blocks.add(ob)
+            elif uc["in_unit_kind"] == "桥接器":
+                bc_list = cur_slot_qs[ib]["边界规则"].setdefault("forbid_bridge_cells", [])
+                pt_item = [int(uc["in_cell"][0]), int(uc["in_cell"][1])]
+                if pt_item not in bc_list:
+                    bc_list.append(pt_item)
+                touched_blocks.add(ib)
+            else:
+                if uc["out_unit_kind"] not in TRANSPORT_KINDS:
+                    tb_u, cxy_u, s_u = ob, uc["out_cell"], uc["out_side"]
+                else:
+                    tb_u, cxy_u, s_u = ib, uc["in_cell"], uc["in_side"]
+                f_item_u = [int(cxy_u[0]), int(cxy_u[1]), str(s_u)]
+                flist_u = cur_slot_qs[tb_u]["边界规则"].setdefault("forbid_mouth_cells", [])
+                if f_item_u not in flist_u:
+                    flist_u.append(f_item_u)
+                touched_blocks.add(tb_u)
 
-        # 4) 检查跨块纯运输死圈
-        cycles = detect_cross_block_transport_cycles(working_qs, chosen, links)
-        if cycles:
-            ring = min(cycles, key=len)
-            ring_blocks = sorted({int(r["block"]) for r in ring})
-            if len(ring_blocks) >= 2:
-                conflict_pairs_seen.add((ring_blocks[0], ring_blocks[1]))
-            swapped = False
-            for rb in ring_blocks:
+        cycles = detect_cross_block_transport_cycles(cur_slot_qs, chosen, links)
+        if cycles and not touched_blocks:
+            for ring in cycles:
+                r_blks = sorted({int(r["block"]) for r in ring})
+                if len(r_blks) >= 2:
+                    conflict_pairs_seen.add((r_blks[0], r_blks[1]))
+            swapped_pool = False
+            for rb in sorted({int(r["block"]) for ring in cycles for r in ring}):
                 if len(pools[rb]) > 1:
                     pools[rb] = pools[rb][1:]
-                    swapped = True
+                    swapped_pool = True
                     break
-            if not swapped:
-                forbidden_slot_sets.add(tuple(sorted(current_slots.items())))
-                # 从池中移除导致当前死圈的首个见证以强制下一轮换口重解
-                rb0 = ring_blocks[0]
-                pools[rb0] = []
-                if monotonic() < deadline:
-                    q_re = copy.deepcopy(working_qs[rb0])
-                    res_c = solve_leaf_fn(
-                        q_re,
-                        max(0.25, min(2.0, deadline - monotonic())),
-                        max_witnesses=max_witnesses,
-                        workers=min(2, int(workers)),
+            if not swapped_pool:
+                forbidden_slot_sets.add(slot_sig)
+                rb0 = int(cycles[0][0]["block"])
+                pools[rb0] = [
+                    w
+                    for w in pools[rb0]
+                    if any(
+                        _pin_coord_of(w, p_i, cur_slot_qs[rb0]) != current_slots[fid]
+                        for fid, p_i in (
+                            [(lk.fid, lk.src_pin_idx) for lk in links if lk.src_block == rb0]
+                            + [(lk.fid, lk.dst_pin_idx) for lk in links if lk.dst_block == rb0]
+                        )
                     )
-                    if res_c.status == "FEASIBLE" and res_c.witnesses:
-                        pools[rb0] = list(res_c.witnesses)
-            notes.append(f"轮{round_idx}: 检出跨块纯运输死圈 {ring_blocks}，破环重配")
+                ]
+            notes.append(f"轮{rounds}: 检出跨块纯运输死圈，排除当前口位组合破环")
             continue
 
-        # 5) 检查并消解跨界/骑线供电桩冲突（同坐标共享去重 + 冗余桩零重解剔除 + forbidden_poles 冲突割）
-        unique_poles, pole_conflicts = resolve_shared_poles_or_conflicts(
-            parent_q, working_qs, chosen
+        unique_poles, pole_cs = resolve_poles_min_cover_cpsat(
+            parent_q,
+            cur_slot_qs,
+            chosen,
+            budget_s=max(0.01, deadline - monotonic()),
         )
         if unique_poles is None:
-            pc = pole_conflicts[0]
-            ob = int(pc["owner"])
-            bad_pole = [int(pc["pole"][0]), int(pc["pole"][1])]
-            peer_b = pc.get("peer")
-            if peer_b is not None:
-                conflict_pairs_seen.add(tuple(sorted((ob, int(peer_b)))))
+            pole_conflict_records = list(pole_cs)
+            pw_p, ph_p = UNIT_SIZES["供电桩"]
+            w_root_p, h_root_p = (int(v) for v in parent_q.get("根框", [70, 70]))
+            peer_non_pole: list[set[tuple[int, int]]] = []
+            for w_cur in chosen:
+                bp = {(int(p[0]), int(p[1])) for p in (getattr(w_cur, "poles", None) or [])}
+                p_occ = set().union(*(_pole_cells(p) for p in bp)) if bp else set()
+                occ_c = {(int(c[0]), int(c[1])) for c in (getattr(w_cur, "occupied_cells", None) or set())}
+                peer_non_pole.append(occ_c - p_occ)
 
-            # Step P2：向选桩方 ob 注入最小 forbidden_poles 冲突割重解
-            resolved_pole = False
-            pole_key = (ob, (bad_pole[0], bad_pole[1]))
-            if monotonic() < deadline and pole_key not in failed_pole_forbids:
-                q_p = apply_pinned_slots(working_qs[ob], current_slots)
-                fp_list = q_p["供电"].setdefault("forbidden_poles", [])
-                if bad_pole not in fp_list:
-                    fp_list.append(bad_pole)
-                res_p = solve_leaf_fn(
-                    q_p,
-                    max(0.25, min(2.5, deadline - monotonic())),
-                    max_witnesses=1,
-                    workers=min(2, int(workers)),
+            owners_to_fix = sorted({int(pc["owner"]) for pc in pole_cs})
+            for pc in pole_cs:
+                ob = int(pc["owner"])
+                if pc.get("peer") is not None:
+                    conflict_pairs_seen.add(tuple(sorted((ob, int(pc["peer"])))))
+                bad_p = [int(pc["pole"][0]), int(pc["pole"][1])]
+                fp_l = cur_slot_qs[ob]["供电"].setdefault("forbidden_poles", [])
+                if bad_p not in fp_l:
+                    fp_l.append(bad_p)
+                touched_blocks.add(ob)
+
+            # 一次性将与邻块当前非桩实体/走带相交的全部框外桩位记入 forbidden_poles（杜绝挪 1 格继续撞同一邻块机器）
+            for ob in owners_to_fix:
+                fp_l = cur_slot_qs[ob]["供电"].setdefault("forbidden_poles", [])
+                fp_set = {(int(p[0]), int(p[1])) for p in fp_l}
+                bx, by, bw, bh = (int(v) for v in cur_slot_qs[ob]["框"])
+                other_occ = (
+                    set().union(*(peer_non_pole[j] for j in range(m) if j != ob))
+                    if m > 1
+                    else set()
                 )
-                if res_p.status == "FEASIBLE" and res_p.witnesses:
-                    working_qs[ob]["供电"].setdefault("forbidden_poles", []).append(bad_pole)
-                    pools[ob] = list(res_p.witnesses) + [
+                lo_x = max(0, bx - 6)
+                hi_x = min(w_root_p - pw_p, bx + bw + 4)
+                lo_y = max(0, by - 6)
+                hi_y = min(h_root_p - ph_p, by + bh + 4)
+                for gx in range(lo_x, hi_x + 1):
+                    for gy in range(lo_y, hi_y + 1):
+                        if (gx, gy) not in fp_set and (_pole_cells((gx, gy)) & other_occ):
+                            fp_set.add((gx, gy))
+                            fp_l.append([gx, gy])
+
+        if touched_blocks:
+            todo_b = sorted(touched_blocks)
+            base_tau_c = max(
+                (block_obs_s.get(bi, fallback_tau) for bi in todo_b),
+                default=fallback_tau,
+            )
+            if base_tau_c <= 0.0:
+                base_tau_c = fallback_tau
+            step_cap_c = luby_multiplier(rounds) * base_tau_c
+            rem_c = max(0.0, deadline - monotonic())
+            bud_c = min(rem_c, step_cap_c) if rem_c > 0.0 else 0.0
+            if bud_c <= 0.0:
+                break
+
+            cre_batch = execute_subblock_batch(
+                todo_b,
+                cur_slot_qs,
+                stage_budget_s=bud_c,
+                deadline=monotonic() + bud_c,
+                hw=lane_hw,
+                solve_leaf_fn=solve_leaf_fn,
+                max_witnesses=1,
+                cancel_on_infeasible=False,
+                lane_cores=eff_lane_cores,
+                enable_boosters=True,
+            )
+
+            all_mod_ok = True
+            failed_mod_blocks: list[int] = []
+            for bi in todo_b:
+                lr_c = cre_batch.results.get(bi)
+                if (
+                    lr_c is not None
+                    and getattr(lr_c, "status", "") == "FEASIBLE"
+                    and getattr(lr_c, "witnesses", None)
+                ):
+                    obs_c = float(cre_batch.block_obs_s.get(bi, getattr(lr_c, "elapsed_s", fallback_tau)))
+                    if obs_c > 0.0:
+                        block_obs_s[bi] = obs_c
+                        block_obs_ms[bi] = max(1, int(round(obs_c * 1000.0)))
+                    w_new = lr_c.witnesses[0]
+                    # 置顶最新满足全部禁集的见证，并过滤掉违背禁顶口（含 exposed_ports）、禁桥格或禁供电桩集的旧池见证
+                    kept_old = [
                         w
-                        for w in pools[ob]
-                        if (bad_pole[0], bad_pole[1]) not in {(int(x), int(y)) for x, y in w.poles}
+                        for w in pools[bi]
+                        if _witness_satisfies_slot_forbids(w, cur_slot_qs[bi])
                     ]
-                    notes.append(f"轮{round_idx}: 桩位冲突割 forbidden_poles={bad_pole} 重解块{ob} 成功")
-                    resolved_pole = True
+                    pools[bi] = [w_new] + kept_old
                 else:
-                    failed_pole_forbids.add(pole_key)
+                    all_mod_ok = False
+                    failed_mod_blocks.append(bi)
 
-            # Step P3：反向礼让 —— 若 ob 非用该跨界/骑线桩不可，让挡路的邻块 peer_b 作为 fixed_poles 腾格重解！
-            if not resolved_pole and peer_b is not None and monotonic() < deadline:
-                pb = int(peer_b)
-                px, py = bad_pole
-                bx, by, bw, bh = (int(v) for v in working_qs[pb]["框"])
-                # 确认该桩不撞 pb 的固定刚体设施（核心/墙口/空地）
-                can_host = True
-                for rx, ry, rw, rh in working_qs[pb].get("空地") or []:
-                    if rects_overlap((px, py, 2, 2), (rx, ry, rw, rh)):
-                        can_host = False
-                if working_qs[pb].get("核心"):
-                    cx, cy = working_qs[pb]["核心"]["左上"]
-                    if rects_overlap((px, py, 2, 2), (cx, cy, 9, 9)):
-                        can_host = False
-                for wp in working_qs[pb].get("墙口") or []:
-                    w_root, h_root = (int(v) for v in working_qs[pb].get("根框", [70, 70]))
-                    wrect = [0, int(wp["起"]), 1, 3] if wp["边"] == "左" else [int(wp["起"]), h_root - 1, 3, 1]
-                    if rects_overlap((px, py, 2, 2), wrect):
-                        can_host = False
-                for existing_fp in working_qs[pb]["供电"].get("fixed_poles") or []:
-                    if existing_fp != bad_pole and rects_overlap((px, py, 2, 2), (existing_fp[0], existing_fp[1], 2, 2)):
-                        can_host = False
+            if all_mod_ok and mouth_resolved_tags:
+                notes.extend(mouth_resolved_tags)
 
-                if can_host and rects_overlap((px, py, 2, 2), (bx, by, bw, bh)):
-                    q_peer = apply_pinned_slots(working_qs[pb], current_slots)
-                    q_peer["供电"] = copy.deepcopy(working_qs[pb]["供电"])
-                    if bad_pole not in q_peer["供电"]["fixed_poles"]:
-                        q_peer["供电"]["fixed_poles"].append(bad_pole)
-                    if q_peer["供电"]["mode"] == "self_contained":
-                        q_peer["供电"]["mode"] = "fixed_shared"
-                    res_peer = solve_leaf_fn(
-                        q_peer,
-                        max(0.25, min(2.5, deadline - monotonic())),
-                        max_witnesses=1,
-                        workers=min(2, int(workers)),
-                    )
-                    if res_peer.status == "FEASIBLE" and res_peer.witnesses:
-                        working_qs[pb]["供电"] = copy.deepcopy(q_peer["供电"])
-                        pools[pb] = list(res_peer.witnesses)
-                        notes.append(f"轮{round_idx}: 邻块{pb} 双向礼让腾出共享桩 {bad_pole} 成功")
-                        resolved_pole = True
+            # 若某个失败块是对称双侧顶脸的初选侧且对侧尚未尝试，翻转到对侧重试，不提前判死当前口位组
+            can_flip_side = False
+            if not all_mod_ok:
+                for f_bi in failed_mod_blocks:
+                    if f_bi in flip_candidates_by_block:
+                        c_key, has_alt = flip_candidates_by_block[f_bi]
+                        slot_failed_choices[slot_sig].add(c_key)
+                        cur_slot_qs[f_bi] = copy.deepcopy(pre_round_qs[f_bi])
+                        if has_alt:
+                            can_flip_side = True
+                if can_flip_side:
+                    continue
 
-            if resolved_pole:
+            # 若某个紧块（如 3x3 满载块）必须借用骑线桩而无法自行避让，尝试一次让挡路邻块固定该骑线桩腾格
+            if not all_mod_ok and pole_conflict_records and monotonic() < deadline:
+                courtesy_ok = False
+                for pc in pole_conflict_records:
+                    if int(pc["owner"]) in failed_mod_blocks and pc.get("peer") is not None:
+                        pb = int(pc["peer"])
+                        bad_pole = [int(pc["pole"][0]), int(pc["pole"][1])]
+                        px_c, py_c = bad_pole
+                        pw_c, ph_c = UNIT_SIZES["供电桩"]
+                        cw_c, ch_c = UNIT_SIZES["协议核心"]
+                        wlen_c = UNIT_SIZES["仓库取货口"][0]
+                        bx_p, by_p, bw_p, bh_p = (int(v) for v in pre_round_qs[pb]["框"])
+                        can_host = rects_overlap((px_c, py_c, pw_c, ph_c), (bx_p, by_p, bw_p, bh_p))
+                        for rx, ry, rw, rh in pre_round_qs[pb].get("空地") or []:
+                            if rects_overlap((px_c, py_c, pw_c, ph_c), (rx, ry, rw, rh)):
+                                can_host = False
+                        if pre_round_qs[pb].get("核心"):
+                            cx, cy = pre_round_qs[pb]["核心"]["左上"]
+                            if rects_overlap((px_c, py_c, pw_c, ph_c), (cx, cy, cw_c, ch_c)):
+                                can_host = False
+                        for wp in pre_round_qs[pb].get("墙口") or []:
+                            _, hr_p = (int(v) for v in pre_round_qs[pb].get("根框", [70, 70]))
+                            wrect = (
+                                [0, int(wp["起"]), 1, wlen_c]
+                                if wp["边"] == "左"
+                                else [int(wp["起"]), hr_p - 1, wlen_c, 1]
+                            )
+                            if rects_overlap((px_c, py_c, pw_c, ph_c), wrect):
+                                can_host = False
+                        if can_host:
+                            q_peer = copy.deepcopy(pre_round_qs[pb])
+                            if bad_pole not in q_peer["供电"]["fixed_poles"]:
+                                q_peer["供电"]["fixed_poles"].append(bad_pole)
+                            if q_peer["供电"]["mode"] == "self_contained":
+                                q_peer["供电"]["mode"] = "fixed_shared"
+                            rem_p = max(0.0, min(luby_multiplier(rounds) * fallback_tau, deadline - monotonic()))
+                            if rem_p > 0.0:
+                                peer_batch = execute_subblock_batch(
+                                    [0],
+                                    [q_peer],
+                                    stage_budget_s=rem_p,
+                                    deadline=monotonic() + rem_p,
+                                    hw=lane_hw,
+                                    solve_leaf_fn=solve_leaf_fn,
+                                    max_witnesses=1,
+                                    cancel_on_infeasible=False,
+                                    lane_cores=eff_lane_cores,
+                                    enable_boosters=False,
+                                )
+                                lr_p = peer_batch.results.get(0)
+                                if (
+                                    lr_p is not None
+                                    and getattr(lr_p, "status", "") == "FEASIBLE"
+                                    and getattr(lr_p, "witnesses", None)
+                                ):
+                                    cur_slot_qs[int(pc["owner"])] = copy.deepcopy(pre_round_qs[int(pc["owner"])])
+                                    cur_slot_qs[pb] = q_peer
+                                    pools[pb] = [lr_p.witnesses[0]]
+                                    notes.append(f"轮{rounds}: 邻块{pb} 双向礼让腾出共享桩 {bad_pole} 成功")
+                                    courtesy_ok = True
+                                    break
+                if courtesy_ok:
+                    continue
+
+            cur_forbid_facts: set[tuple[Any, ...]] = set()
+            for bi_f, qm_f in enumerate(cur_slot_qs):
+                for fm in qm_f["边界规则"].get("forbid_mouth_cells") or []:
+                    cur_forbid_facts.add(("m", bi_f, int(fm[0]), int(fm[1]), str(fm[2])))
+                for fb in qm_f["边界规则"].get("forbid_bridge_cells") or []:
+                    cur_forbid_facts.add(("b", bi_f, int(fb[0]), int(fb[1])))
+                for fp in qm_f["供电"].get("forbidden_poles") or []:
+                    cur_forbid_facts.add(("p", bi_f, int(fp[0]), int(fp[1])))
+
+            prev_facts = slot_prev_facts[slot_sig]
+            strictly_grew = bool(cur_forbid_facts - prev_facts)
+            prev_facts |= cur_forbid_facts
+
+            if not (all_mod_ok and strictly_grew):
+                forbidden_slot_sets.add(slot_sig)
+                # 驱逐当前池首与该失败口位绑定的见证以驱动下一轮换口
+                for f_bi in failed_mod_blocks or todo_b:
+                    if len(pools[f_bi]) > 1:
+                        pools[f_bi] = pools[f_bi][1:]
                 continue
-            forbidden_slot_sets.add(tuple(sorted(current_slots.items())))
-            if len(pools[ob]) > 1:
-                pools[ob] = pools[ob][1:]
-            notes.append(f"轮{round_idx}: 跨界桩 {bad_pole} 消解未过，切换格位")
-            continue
 
-        # 6) 全部内存冲突归零 -> 合成父块复合见证并调 endfield-sim 做零试箱权威静态/零步核验！
+            # 修改块全部解通且禁集严格单调增长：立即检查是否已零冲突合拢，免多跑一轮空循环
+            chosen_after = [
+                pools[i][0] if i in touched_blocks else chosen[i]
+                for i in range(m)
+            ]
+            if (
+                not detect_dual_nontransport_mouth_conflicts(cur_slot_qs, chosen_after, links)
+                and not detect_unexpected_seam_contacts(cur_slot_qs, chosen_after, links)
+                and not detect_cross_block_transport_cycles(cur_slot_qs, chosen_after, links)
+            ):
+                up_after, _ = resolve_poles_min_cover_cpsat(
+                    parent_q,
+                    cur_slot_qs,
+                    chosen_after,
+                    budget_s=max(0.01, deadline - monotonic()),
+                )
+                if up_after is not None:
+                    chosen = chosen_after
+                    unique_poles = up_after
+                else:
+                    continue
+            else:
+                continue
+
+        assert unique_poles is not None
         composite = merge_witnesses_to_parent(
-            parent_q, working_qs, chosen, links, outer_entries, unique_poles
+            parent_q, cur_slot_qs, chosen, links, outer_entries, unique_poles
         )
         ok_sim, sim_rep, sim_errs = verify_assembled_seam_drawing(
-            parent_q, working_qs, chosen, links, composite
+            parent_q, cur_slot_qs, chosen, links, composite
         )
         if ok_sim:
+            if witness_hub is not None and len(parent_q.get("过界带") or []) > 0:
+                witness_hub.publish_witness(parent_q, composite)
+            dt_done = round(monotonic() - t0, 4)
             return SeamJoinResult(
                 status="FEASIBLE",
                 witness=composite,
                 child_witnesses=list(chosen),
                 pools=pools,
                 report=sim_rep,
-                notes=notes + [f"轮{round_idx}: 合拢并通过 endfield-sim 权威核验"],
-                stats={"rounds": round_idx + 1, "shared_poles": len(unique_poles)},
+                notes=notes + [f"轮{rounds}: 合拢并通过 endfield-sim 权威核验"],
+                stats={"rounds": rounds, "shared_poles": len(unique_poles)},
+                block_obs_s=block_obs_s,
+                verified_time_s=dt_done,
+                cuts_added=cuts_added,
+                conflict_rounds=rounds,
+                elapsed_s=dt_done,
             )
 
-        notes.append(f"轮{round_idx}: endfield-sim 组装反馈 {sim_errs[:2]}")
-        forbidden_slot_sets.add(tuple(sorted(current_slots.items())))
+        notes.append(f"轮{rounds}: endfield-sim 组装反馈 {sim_errs[:2]}")
+        forbidden_slot_sets.add(slot_sig)
 
+    dt_end = round(monotonic() - t0, 4)
     return SeamJoinResult(
         status="SEAM_CONFLICT",
         pools=pools,
         conflict_pairs=sorted(conflict_pairs_seen),
-        interface_cut=_build_interface_cut(blocks, links, "seam_join_exhausted"),
         notes=notes,
+        block_obs_s=block_obs_s,
+        verified_time_s=dt_end,
+        cuts_added=cuts_added,
+        conflict_rounds=rounds,
+        elapsed_s=dt_end,
     )
