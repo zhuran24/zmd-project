@@ -1047,13 +1047,80 @@ def verify_leaf_contract_in_memory(
     }
 
 
+def compute_leaf_heuristic_budget(
+    n_units: int,
+    total_budget: float,
+    area: int,
+    body_area: int,
+) -> tuple[float, float]:
+    """按子块台数规模与总预算动态分配 C++ 摆块正例搜索预算与单种子上限（彻底废除 12~40 台 2.5s 硬截断）。
+
+    返回 `(heur_budget_s, per_seed_cap_s)`：
+    - `n_units < 10` 或极短预算：`(0.0, 0.0)`，直接走精确 CP-SAT；
+    - `10..11` 台松框（`area >= 1.35 * body_area`）：分拨 `40%`（上限 `4.0s`）；
+    - `12..40` 台中型块（`area >= 1.15 * body_area`）：彻底解除 `2.5s` 死上限，按台数动态分拨
+      `50% ~ 64%` 预算给多核并发多随机种子 `摆块` 抢正例见证，同时保底预留 `36% ~ 50%` 预算给
+      CP-SAT `精确块` 暖启动求解与 `relaxed_ignore` 严密证死；
+    - `> 40` 台大块（`area >= 1.15 * body_area`）：分拨 `68%` 预算。
+    """
+    tb = float(total_budget)
+    nu = int(n_units)
+    if nu < 10 or tb < 0.75 or body_area <= 0:
+        return (0.0, 0.0)
+    if nu <= 11:
+        if area < 1.35 * body_area:
+            return (0.0, 0.0)
+        hb = min(4.0, tb * 0.40)
+        return (hb, hb)
+    if area < 1.15 * body_area:
+        return (0.0, 0.0)
+    if nu <= 15 and tb < 6.0:
+        ratio = 0.36
+        seed_scale = 0.45
+    elif nu <= 20:
+        ratio = 0.50
+        seed_scale = 0.52
+    elif nu <= 32:
+        ratio = 0.58
+        seed_scale = 0.60
+    elif nu <= 40:
+        ratio = 0.64
+        seed_scale = 0.65
+    else:
+        ratio = 0.68
+        seed_scale = 0.70
+    hb = tb * ratio
+    per_seed = max(2.5, min(hb, seed_scale * nu))
+    return (hb, per_seed)
+
+
+def _terminate_popen_safely(proc: subprocess.Popen[bytes]) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=0.15)
+    except Exception:
+        try:
+            proc.kill()
+            proc.wait(timeout=0.15)
+        except Exception:
+            pass
+
+
 def _try_heuristic_lower(
     q_norm: dict[str, Any],
     p_block: dict[str, Any],
     budget_s: float,
     max_witnesses: int,
+    *,
+    workers: int = 1,
+    base_seed: int = 17,
+    per_seed_cap_s: float | None = None,
 ) -> list[LeafWitness]:
-    """在中大型块上调用原生 `下层` (`router.cpp`) 快速试探正例见证（超时/失败 0 假割）。"""
+    """在中大型块上调用原生 `下层` (`router.cpp`) 多核并发多随机种子抢正例见证（搜满即停，超时/失败严格 0 假割）。"""
+    from time import sleep
+
     pmode = q_norm["供电"]["mode"]
     if pmode == "fixed_shared" and q_norm["供电"]["fixed_poles"]:
         return []
@@ -1081,88 +1148,229 @@ def _try_heuristic_lower(
     )
     tmp_base.mkdir(parents=True, exist_ok=True)
 
-    deadline = monotonic() + max(0.05, budget_s)
+    eff_budget = max(0.05, float(budget_s))
+    deadline = monotonic() + eff_budget
+    par_lanes = max(1, int(workers))
+    n_units = sum(int(v) for v in q_norm["规格"].values()) + len(q_norm["成品箱"])
+    seed_cap = (
+        float(per_seed_cap_s)
+        if per_seed_cap_s is not None and per_seed_cap_s > 0
+        else max(2.5, min(eff_budget, max(3.0, 0.55 * max(10, n_units))))
+    )
+
     witnesses: list[LeafWitness] = []
     seen_pin_sigs: set[tuple[int, ...]] = set()
     x0, y0, w, h = p_block["框"]
 
+    base_env = dict(
+        os.environ,
+        OMP_NUM_THREADS="1",
+        OPENBLAS_NUM_THREADS="1",
+        MKL_NUM_THREADS="1",
+        NUMEXPR_NUM_THREADS="1",
+        REAL_REPAIR="1",
+        REAL_DIRECT_MODE=q_norm["边界规则"]["direct_mode"],
+        REAL_BOUNDARY_BRIDGE=(
+            "1" if q_norm["边界规则"]["allow_boundary_bridge"] else "0"
+        ),
+    )
+    if pmode == "relaxed_ignore":
+        base_env["REAL_IGNORE_POWER"] = "1"
+
     with tempfile.TemporaryDirectory(prefix="leaf-heur-", dir=tmp_base) as td:
         tdir = Path(td)
-        seed = 17
-        while monotonic() < deadline and len(witnesses) < max_witnesses:
-            rem = deadline - monotonic()
-            if rem < 0.08:
-                break
-            try:
-                units, nets, fixed = network(p_block, False, seed, seed % 2)
-                positions(
-                    {"plot": [x0, y0, x0 + w - 1, y0 + h - 1]},
-                    units,
-                    nets,
-                    fixed,
-                    seed,
-                    min(0.5, rem * 0.4),
-                )
-            except Exception:
-                seed += 101
-                continue
-            start_file = tdir / f"start_{seed}"
-            prefix_file = tdir / f"fit_{seed}"
-            best_file = tdir / f"fit_{seed}.best.state"
-            best_file.unlink(missing_ok=True)
-            mats = save_state(start_file, p_block, units, nets)
-            run_s = max(0.06, min(2.5, deadline - monotonic() - 0.02))
-            env = dict(
-                os.environ,
-                REAL_REPAIR="1",
-                REAL_DIRECT_MODE=q_norm["边界规则"]["direct_mode"],
-                REAL_BOUNDARY_BRIDGE=(
-                    "1" if q_norm["边界规则"]["allow_boundary_bridge"] else "0"
-                ),
-            )
-            if pmode == "relaxed_ignore":
-                env["REAL_IGNORE_POWER"] = "1"
-            proc = subprocess.run(
-                [
-                    str(router_bin),
-                    str(start_file),
-                    str(prefix_file),
-                    str(seed),
-                    str(round(run_s, 3)),
-                    "8",
-                    str(round(min(1.0, run_s / 2), 3)),
-                    "0",
-                    "0",
-                    "fit",
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                env=env,
-            )
-            seed += 101
-            if (
-                proc.returncode == 0
-                and best_file.is_file()
-                and re.search(rb"FEASIBLE [1-9]", proc.stderr) is not None
-            ):
+        active: list[dict[str, Any]] = []
+        trial_idx = 0
+
+        def _launch_one() -> bool:
+            nonlocal trial_idx
+            while monotonic() < deadline - 0.08:
+                cur_trial = trial_idx
+                trial_idx += 1
+                seed = int(base_seed + 101 * cur_trial)
+                rem_now = deadline - monotonic()
+                if rem_now < 0.08:
+                    return False
                 try:
-                    bodies, paths = solution(best_file, p_block, units, mats)
-                    if pmode == "relaxed_ignore":
-                        bodies = [
-                            {**b, "active": False} if b.get("kind") == "供电桩" else b
-                            for b in bodies
-                        ]
-                    wit = _build_leaf_witness(
-                        q_norm, p_block, bodies, paths, engine="heuristic"
+                    units, nets, fixed = network(p_block, False, seed, (seed + cur_trial) % 2)
+                    positions(
+                        {"plot": [x0, y0, x0 + w - 1, y0 + h - 1]},
+                        units,
+                        nets,
+                        fixed,
+                        seed,
+                        min(0.45, rem_now * 0.25),
                     )
-                    verify_leaf_contract_in_memory(q_norm, wit)
-                    sig = tuple(p["口坐标"] for p in wit.pins)
-                    if sig not in seen_pin_sigs:
-                        seen_pin_sigs.add(sig)
-                        witnesses.append(wit)
                 except Exception:
                     continue
-    return witnesses
+                rem_after = deadline - monotonic()
+                if rem_after < 0.06:
+                    return False
+                start_file = tdir / f"start_{cur_trial}_{seed}"
+                prefix_file = tdir / f"fit_{cur_trial}_{seed}"
+                best_file = tdir / f"fit_{cur_trial}_{seed}.best.state"
+                err_file = tdir / f"fit_{cur_trial}_{seed}.stderr"
+                best_file.unlink(missing_ok=True)
+                mats = save_state(start_file, p_block, units, nets)
+                run_s = max(0.06, min(seed_cap, rem_after - 0.01))
+                restart_s = max(0.5, min(4.5, run_s * 0.35))
+                soft_flag = "1" if (cur_trial % 3 == 1) else "0"
+                try:
+                    with open(err_file, "wb") as err_fh:
+                        proc = subprocess.Popen(
+                            [
+                                str(router_bin),
+                                str(start_file),
+                                str(prefix_file),
+                                str(seed),
+                                str(round(run_s, 3)),
+                                "8",
+                                str(round(restart_s, 3)),
+                                "0",
+                                soft_flag,
+                                "fit",
+                            ],
+                            stdout=subprocess.DEVNULL,
+                            stderr=err_fh,
+                            env=base_env,
+                        )
+                except Exception:
+                    continue
+                active.append(
+                    {
+                        "proc": proc,
+                        "err_file": err_file,
+                        "best_file": best_file,
+                        "units": units,
+                        "mats": mats,
+                        "seed": seed,
+                    }
+                )
+                return True
+            return False
+
+        try:
+            for _ in range(par_lanes):
+                if not _launch_one():
+                    break
+
+            while active and len(witnesses) < max_witnesses:
+                made_progress = False
+                still_running: list[dict[str, Any]] = []
+                for slot in active:
+                    proc = slot["proc"]
+                    rc = proc.poll()
+                    if rc is None:
+                        if monotonic() >= deadline:
+                            _terminate_popen_safely(proc)
+                            made_progress = True
+                        else:
+                            still_running.append(slot)
+                        continue
+
+                    made_progress = True
+                    best_file: Path = slot["best_file"]
+                    err_bytes = (
+                        slot["err_file"].read_bytes()
+                        if slot["err_file"].is_file()
+                        else b""
+                    )
+                    if (
+                        rc == 0
+                        and best_file.is_file()
+                        and re.search(rb"FEASIBLE [1-9]", err_bytes) is not None
+                    ):
+                        try:
+                            bodies, paths = solution(
+                                best_file, p_block, slot["units"], slot["mats"]
+                            )
+                            if pmode == "relaxed_ignore":
+                                bodies = [
+                                    {**b, "active": False}
+                                    if b.get("kind") == "供电桩"
+                                    else b
+                                    for b in bodies
+                                ]
+                            wit = _build_leaf_witness(
+                                q_norm, p_block, bodies, paths, engine="heuristic"
+                            )
+                            verify_leaf_contract_in_memory(q_norm, wit)
+                            sig = tuple(p["口坐标"] for p in wit.pins)
+                            if sig not in seen_pin_sigs:
+                                seen_pin_sigs.add(sig)
+                                witnesses.append(wit)
+                        except Exception:
+                            pass
+
+                active = still_running
+                if len(witnesses) >= max_witnesses or monotonic() >= deadline:
+                    break
+                while len(active) < par_lanes and monotonic() < deadline - 0.08:
+                    if not _launch_one():
+                        break
+                if active and not made_progress:
+                    sleep(0.015)
+        finally:
+            for slot in active:
+                _terminate_popen_safely(slot["proc"])
+
+    return witnesses[:max_witnesses]
+
+
+def _apply_relaxed_warm_hints(b_src: Any, solver_src: cp.CpSolver, b_dst: Any) -> int:
+    """将无桩松弛模型 `b_src` 搜出的可行机器摆位与走带软提示注入带供电模型 `b_dst`（0 硬约束篡改，100% 保持完备性）。"""
+    hinted = 0
+    active_place_keys: set[tuple[Any, ...]] = set()
+    for v_s, body_s, _, _ in getattr(b_src, "places", ()):
+        try:
+            if solver_src.value(v_s) == 1:
+                active_place_keys.add(
+                    (
+                        body_s.get("name"),
+                        body_s.get("kind"),
+                        body_s.get("x"),
+                        body_s.get("y"),
+                        body_s.get("d"),
+                        body_s.get("axis"),
+                        body_s.get("item"),
+                    )
+                )
+        except Exception:
+            continue
+
+    for v_d, body_d, _, _ in getattr(b_dst, "places", ()):
+        key = (
+            body_d.get("name"),
+            body_d.get("kind"),
+            body_d.get("x"),
+            body_d.get("y"),
+            body_d.get("d"),
+            body_d.get("axis"),
+            body_d.get("item"),
+        )
+        val = 1 if key in active_place_keys else 0
+        try:
+            b_dst.m.add_hint(v_d, val)
+            hinted += 1
+        except Exception:
+            pass
+
+    for c_pt, v_belt_d in getattr(b_dst, "belt", {}).items():
+        v_belt_s = b_src.belt.get(c_pt)
+        if v_belt_s is not None:
+            try:
+                b_dst.m.add_hint(v_belt_d, int(solver_src.value(v_belt_s)))
+            except Exception:
+                pass
+
+    for c_pt, v_br_d in getattr(b_dst, "bridge", {}).items():
+        v_br_s = b_src.bridge.get(c_pt)
+        if v_br_s is not None:
+            try:
+                b_dst.m.add_hint(v_br_d, int(solver_src.value(v_br_s)))
+            except Exception:
+                pass
+    return hinted
 
 
 def solve_leaf(
@@ -1170,12 +1378,16 @@ def solve_leaf(
     budget_s: float,
     max_witnesses: int = 3,
     workers: int = 2,
+    *,
+    seed: int = 17,
 ) -> LeafResult:
-    """无 `n > 10` 死禁令的自适应单块求解器。
+    """无 `n > 10` 死禁令、无 `2.5s` 中型块启发式硬截断的多核自适应单块求解器。
 
     - 中小块及紧框直接走参数化 CP-SAT `Block`，并在可行时通过多样化边口割采集至多 `max_witnesses` 份见证；
-    - 较大松框（`n >= 10` 且面积倍率 >= 1.35）可先分出短预算调原生 `下层` 快速拿正例见证，未果再走 CP-SAT；
-    - 唯有未附加多样化约束的首轮 CP-SAT 严格返回 `INFEASIBLE` 时，`proven_infeasible=True`。
+    - 12~40 台中大松框按台数与 `budget_s` 动态分配多核多随机种子 C++ `摆块` 正例搜索时长（搜满即停）；
+    - `摆块` 未搜出时，对 12+ 台带供电块先跑快速 `relaxed_ignore` 严密证死/暖启动探针，再跑完整 CP-SAT `精确块`；
+    - 唯有零多样化排除约束的 CP-SAT 模型（原模型或严密松弛 `relaxed_ignore`）严格返回 `INFEASIBLE` 时，
+      `proven_infeasible=True`；`摆块` 与 `UNKNOWN` 超时在任何并行模式下严格 0 永久割、0 单调封杀。
     """
     t0 = monotonic()
     qn = normalize_contract(q)
@@ -1197,21 +1409,29 @@ def solve_leaf(
     witnesses: list[LeafWitness] = []
     seen_pin_sigs: set[tuple[int, ...]] = set()
 
-    # 大中型松框可选快速正例预探（绝不用其失败作无解依据）
-    if (
-        n_units >= 10
-        and total_budget >= 0.8
-        and body_area > 0
-        and (w * h) >= 1.35 * body_area
-    ):
-        heur_budget = min(2.5, total_budget * 0.4)
-        heur_wits = _try_heuristic_lower(qn, p_block, heur_budget, max_w)
+    heur_budget, per_seed_cap = compute_leaf_heuristic_budget(
+        n_units, total_budget, w * h, body_area
+    )
+    if heur_budget > 0.0:
+        heur_wits = _try_heuristic_lower(
+            qn,
+            p_block,
+            heur_budget,
+            max_w,
+            workers=n_workers,
+            base_seed=int(seed),
+            per_seed_cap_s=per_seed_cap,
+        )
         for hw in heur_wits:
             sig = tuple(p["口坐标"] for p in hw.pins)
             if sig not in seen_pin_sigs:
                 seen_pin_sigs.add(sig)
                 witnesses.append(hw)
-        if len(witnesses) >= max_w or monotonic() >= deadline - 0.05:
+        if (
+            len(witnesses) >= max_w
+            or (witnesses and n_units >= 18)
+            or monotonic() >= deadline - 0.05
+        ):
             if witnesses:
                 return LeafResult(
                     status="FEASIBLE",
@@ -1222,7 +1442,11 @@ def solve_leaf(
                     allow_boundary_bridge=allow_bridge,
                     elapsed_s=round(monotonic() - t0, 4),
                     engine="heuristic",
-                    stats={"heuristic_witnesses": len(witnesses)},
+                    stats={
+                        "heuristic_witnesses": len(witnesses),
+                        "heur_budget_s": round(heur_budget, 3),
+                        "workers": n_workers,
+                    },
                 )
 
     exact_model, exact_driver = _load_exact_engine()
@@ -1240,6 +1464,55 @@ def solve_leaf(
             stats={"reason": "budget_exhausted_before_cp"},
         )
 
+    # 12+ 台带供电中型块若摆块未搜出正例：先分出约 32% 剩余预算跑无桩 relaxed_ignore 严密证死 / 暖启动探针
+    warm_rel_pair: tuple[Any, cp.CpSolver] | None = None
+    if not witnesses and n_units >= 12 and pmode != "relaxed_ignore" and rem >= 5.0:
+        probe_s = min(4.5, rem * 0.32)
+        b_rel = exact_model.Block(
+            p_block,
+            order=False,
+            direct_mode=dmode,
+            allow_boundary_bridge=allow_bridge,
+            power_mode="relaxed_ignore",
+        )
+        s_rel = cp.CpSolver()
+        s_rel.parameters.num_workers = n_workers
+        s_rel.parameters.max_time_in_seconds = probe_s
+        st_rel = s_rel.solve(b_rel.m)
+        if st_rel == cp.INFEASIBLE:
+            return LeafResult(
+                status="INFEASIBLE",
+                witnesses=[],
+                proven_infeasible=True,
+                power_mode="relaxed_ignore",
+                direct_mode=dmode,
+                allow_boundary_bridge=allow_bridge,
+                elapsed_s=round(monotonic() - t0, 4),
+                engine="exact",
+                stats={
+                    "cp_status": "INFEASIBLE",
+                    "proof_stage": "relaxed_ignore_fast_probe",
+                    "variables": len(b_rel.m.proto.variables),
+                    "constraints": len(b_rel.m.proto.constraints),
+                },
+            )
+        if st_rel in (cp.OPTIMAL, cp.FEASIBLE):
+            warm_rel_pair = (b_rel, s_rel)
+
+    rem = deadline - monotonic()
+    if rem <= 0.02 and not witnesses:
+        return LeafResult(
+            status="UNKNOWN",
+            witnesses=[],
+            proven_infeasible=False,
+            power_mode=pmode,
+            direct_mode=dmode,
+            allow_boundary_bridge=allow_bridge,
+            elapsed_s=round(monotonic() - t0, 4),
+            engine="exact",
+            stats={"reason": "budget_exhausted_after_relax_probe"},
+        )
+
     b = exact_model.Block(
         p_block,
         order=False,
@@ -1247,9 +1520,32 @@ def solve_leaf(
         allow_boundary_bridge=allow_bridge,
         power_mode=pmode,
     )
+    warm_hint_count = 0
+    if warm_rel_pair is not None:
+        warm_hint_count = _apply_relaxed_warm_hints(
+            warm_rel_pair[0], warm_rel_pair[1], b
+        )
+
     has_flex_seams = any(
         r["段"][0] < r["段"][1] and r.get("格") is None for r in qn["过界带"]
     )
+    # 若已有启发式见证且继续用 CP-SAT 补采不同口位见证，先排除已采口位签名（并标记 model_has_diversity_cuts=True 严禁判原题无解）
+    model_has_diversity_cuts = False
+    if witnesses and has_flex_seams:
+        for hw in witnesses:
+            hw_coords = {
+                (idx_p, int(pin_row["口坐标"]))
+                for idx_p, pin_row in enumerate(hw.pins)
+            }
+            match_vars = []
+            for ids, c_pt, d_idx, _, _, v_pin in b.pins:
+                g_coord = c_pt[1] if d_idx % 2 else c_pt[0]
+                if any((pid, g_coord) in hw_coords for pid in ids):
+                    match_vars.append(v_pin)
+            if match_vars:
+                b.m.add(sum(match_vars) <= len(match_vars) - 1)
+                model_has_diversity_cuts = True
+
     want_more = max_w - len(witnesses)
 
     if want_more > 0 and rem > 0.02:
@@ -1259,7 +1555,7 @@ def solve_leaf(
         solver.parameters.max_time_in_seconds = min(rem, first_share)
         st = solver.solve(b.m)
 
-        if st == cp.INFEASIBLE and not witnesses:
+        if st == cp.INFEASIBLE and not witnesses and not model_has_diversity_cuts:
             return LeafResult(
                 status="INFEASIBLE",
                 witnesses=[],
@@ -1271,6 +1567,7 @@ def solve_leaf(
                 engine="exact",
                 stats={
                     "cp_status": "INFEASIBLE",
+                    "warm_hints": warm_hint_count,
                     "variables": len(b.m.proto.variables),
                     "constraints": len(b.m.proto.constraints),
                 },
@@ -1328,7 +1625,7 @@ def solve_leaf(
             allow_boundary_bridge=allow_bridge,
             elapsed_s=round(monotonic() - t0, 4),
             engine=witnesses[0].engine,
-            stats={"witness_count": len(witnesses)},
+            stats={"witness_count": len(witnesses), "warm_hints": warm_hint_count},
         )
 
     return LeafResult(
@@ -1340,7 +1637,7 @@ def solve_leaf(
         allow_boundary_bridge=allow_bridge,
         elapsed_s=round(monotonic() - t0, 4),
         engine="exact",
-        stats={"cp_status": "UNKNOWN"},
+        stats={"cp_status": "UNKNOWN", "warm_hints": warm_hint_count},
     )
 
 
@@ -1352,7 +1649,7 @@ def prove_relaxation_infeasible(
     drop_pin_slots: bool = False,
     drop_seam_forbids: bool = True,
 ) -> bool:
-    """单核严密无桩放宽证死器（专供 `CutLibrary` 提炼零误杀永久宽割与冷重解复核）。
+    """单核/多核严密无桩放宽证死器（专供 `CutLibrary` 提炼零误杀永久宽割与冷重解复核）。
 
     - 强制忽略供电（`relaxed_ignore`）并清空 `fixed_poles` / `forbidden_poles`
       （若调用方显式传入 `供电.mode == "self_contained"` 且无外部桩限制，仅在 `self_contained` 作用域冷重解时保留）；

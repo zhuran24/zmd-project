@@ -22,6 +22,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import sys
 from time import monotonic
 from typing import Callable
 
@@ -157,6 +158,216 @@ def load_jsonl_resilient(
     if needs_repair and repair_torn_tail:
         atomic_write_bytes(target, b"".join(clean_lines))
     return records
+
+
+def read_jsonl_incremental(
+    target: Path,
+    cursor: tuple[int, int, int] | None = None,
+) -> tuple[list[dict], tuple[int, int, int]]:
+    """无锁增量按字节偏移游标读取 JSONL（兼容 O_APPEND 并发追加与 rsync 原子替换文件）。
+
+    - cursor = (st_dev, st_ino, byte_offset)。
+    - 若目标文件被原子重命名替换（inode 改变）或截断（size < offset），自动归零游标重读并通过上层 id 去重；
+    - 若尾部存在并发写入尚未落完换行符的半截字节，仅消费至最后一个完整换行符，绝不丢行、绝不误读残行、绝不改写外部共享文件。
+    """
+    target = Path(target)
+    try:
+        st = target.stat()
+    except FileNotFoundError:
+        return [], (0, 0, 0)
+
+    prev_dev, prev_ino, prev_off = cursor if cursor is not None else (0, 0, 0)
+    if (st.st_dev, st.st_ino) != (prev_dev, prev_ino) or st.st_size < prev_off:
+        prev_dev, prev_ino, prev_off = st.st_dev, st.st_ino, 0
+
+    if st.st_size == prev_off:
+        return [], (prev_dev, prev_ino, prev_off)
+
+    try:
+        with open(target, "rb") as f:
+            f.seek(prev_off)
+            chunk = f.read()
+    except FileNotFoundError:
+        return [], (0, 0, 0)
+
+    if not chunk:
+        return [], (prev_dev, prev_ino, prev_off)
+
+    last_nl = chunk.rfind(b"\n")
+    if last_nl < 0:
+        # 并发写手正在写单行途中尚未落 '\n'，保持原偏移等待下次增量读取
+        return [], (prev_dev, prev_ino, prev_off)
+
+    complete = chunk[: last_nl + 1]
+    new_off = prev_off + last_nl + 1
+    out: list[dict] = []
+    for b_line in complete.splitlines():
+        stripped = b_line.strip()
+        if not stripped:
+            continue
+        try:
+            obj = json.loads(stripped.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if isinstance(obj, dict):
+            out.append(obj)
+    return out, (prev_dev, prev_ino, new_off)
+
+
+_EXACT_RELAXED_REQUIRED_KEYS: tuple[str, ...] = (
+    "boxes",
+    "direct_mode",
+    "allow_boundary_bridge",
+    "allow_product_merge",
+    "half_leaf_three_way",
+    "power_scope",
+    "static_only",
+)
+
+
+def _is_pure_int(val: object) -> bool:
+    return isinstance(val, int) and not isinstance(val, bool)
+
+
+def validate_external_cut_record(rec: dict) -> tuple[str, dict, dict, dict]:
+    """跨进程/跨机器外部永久割入库强门禁校验：强制核对完整前提签名与 SHA-256 摘要，确保异策略混跑 100% 零跨作用域误杀。"""
+    if not isinstance(rec, dict):
+        raise ValueError("外部割记录不是字典")
+    rule = rec.get("rule")
+    evidence = rec.get("evidence")
+    source = rec.get("source")
+    if not isinstance(rule, dict) or not isinstance(evidence, dict):
+        raise ValueError("外部割记录缺少 rule 或 evidence 字典")
+    if source is not None and not isinstance(source, dict):
+        raise ValueError("外部割记录 source 字段须为字典或省略")
+    src_dict = dict(source or {})
+
+    if evidence.get("engine") != "CP-SAT" or evidence.get("status") != "INFEASIBLE":
+        raise ValueError("严禁非 CP-SAT INFEASIBLE 结论入库")
+    if src_dict.get("engine", "CP-SAT") != "CP-SAT":
+        raise ValueError("外部割 source.engine 必须为 CP-SAT")
+    if "摆块" in str(evidence.get("mode", "")) or "摆块" in str(src_dict):
+        raise ValueError("严禁启发式摆块来源进入永久割库")
+
+    if rule.get("static_only") is not True:
+        raise ValueError("外部永久割必须显式声明 static_only=True")
+
+    kind = rule.get("kind")
+    if kind not in ("L1", "exact_relaxed"):
+        raise ValueError(f"未知的外部永久割类型: {kind}")
+
+    for dim_key in ("w", "h"):
+        dv = rule.get(dim_key)
+        if dv is not None and (not _is_pure_int(dv) or int(dv) < 1 or int(dv) > 70):
+            raise ValueError(f"非法框尺寸 {dim_key}={dv}")
+
+    fixture = rule.get("fixture")
+    if not isinstance(fixture, dict):
+        raise ValueError("外部割缺少 fixture 字典")
+    if (
+        not isinstance(fixture.get("walls"), list)
+        or not isinstance(fixture.get("reserves"), list)
+        or (fixture.get("core") is not None and not isinstance(fixture.get("core"), dict))
+    ):
+        raise ValueError("外部割 fixture 结构非法")
+    if isinstance(fixture.get("core"), dict):
+        rpos = fixture["core"].get("rel_pos")
+        if not isinstance(rpos, list) or len(rpos) != 2 or not all(_is_pure_int(x) for x in rpos):
+            raise ValueError("外部割 fixture.core.rel_pos 非法")
+
+    shapes = rule.get("shapes")
+    if (
+        not isinstance(shapes, list)
+        or len(shapes) != 3
+        or not all(_is_pure_int(x) and int(x) >= 0 for x in shapes)
+    ):
+        raise ValueError("外部割 shapes 须为长度 3 的非负整数列表")
+
+    if kind == "exact_relaxed":
+        for req_k in _EXACT_RELAXED_REQUIRED_KEYS:
+            if req_k not in rule:
+                raise ValueError(f"exact_relaxed 外部割缺失必选前提字段: {req_k}")
+
+        if rule["direct_mode"] not in DIRECT_RANK:
+            raise ValueError(f"非法 direct_mode: {rule['direct_mode']}")
+        if rule["power_scope"] not in ("relaxed_ignore", "self_contained"):
+            raise ValueError(f"非法 power_scope: {rule['power_scope']}")
+        for bflag in ("allow_boundary_bridge", "allow_product_merge", "half_leaf_three_way"):
+            if not isinstance(rule[bflag], bool):
+                raise ValueError(f"前提开关 {bflag} 必须为严格布尔值")
+
+        boxes = rule["boxes"]
+        if not isinstance(boxes, list):
+            raise ValueError("boxes 前提必须为列表")
+        for b_entry in boxes:
+            if (
+                not isinstance(b_entry, list)
+                or len(b_entry) != 2
+                or not isinstance(b_entry[0], str)
+                or not isinstance(b_entry[1], list)
+            ):
+                raise ValueError(f"非法成品箱签名项: {b_entry}")
+            for lane in b_entry[1]:
+                if (
+                    not isinstance(lane, list)
+                    or len(lane) != 2
+                    or not isinstance(lane[0], str)
+                    or not _is_pure_int(lane[1])
+                    or int(lane[1]) <= 0
+                ):
+                    raise ValueError(f"非法成品箱收货带签名: {lane}")
+
+        specs = rule.get("specs")
+        smap = _spec_shape_map()
+        if not isinstance(specs, dict) or any(
+            (not isinstance(k, str) or k not in smap or not _is_pure_int(v) or int(v) <= 0)
+            for k, v in specs.items()
+        ):
+            raise ValueError("外部割 specs 字段含未知规格或非法台数")
+
+        face = rule.get("face")
+        if not isinstance(face, list):
+            raise ValueError("外部割 face 须为列表")
+        for f_row in face:
+            if (
+                not isinstance(f_row, list)
+                or len(f_row) != 5
+                or f_row[0] not in SIDES
+                or f_row[1] not in ("进", "出")
+                or not isinstance(f_row[2], str)
+                or not _is_pure_int(f_row[3])
+                or not _is_pure_int(f_row[4])
+                or int(f_row[4]) <= 0
+            ):
+                raise ValueError(f"非法 face 签名项: {f_row}")
+
+        pseg = rule.get("pinned_segments")
+        if pseg is not None:
+            if not isinstance(pseg, list):
+                raise ValueError("pinned_segments 须为 None 或列表")
+            for w_row in pseg:
+                if (
+                    not isinstance(w_row, list)
+                    or len(w_row) != 6
+                    or w_row[0] not in SIDES
+                    or w_row[1] not in ("进", "出")
+                    or not isinstance(w_row[2], str)
+                    or not _is_pure_int(w_row[3])
+                    or not _is_pure_int(w_row[4])
+                    or not _is_pure_int(w_row[5])
+                    or int(w_row[4]) > int(w_row[5])
+                ):
+                    raise ValueError(f"非法 pinned_segments 签名项: {w_row}")
+
+    clean_rule = {k: v for k, v in rule.items() if k != "id"}
+    cid = canonical_digest(clean_rule)
+    rec_id = rec.get("id")
+    if not isinstance(rec_id, str) or rec_id != cid:
+        raise ValueError("外部割顶层摘要 id 缺失或与规则内容不一致")
+    if "id" in rule and rule["id"] != cid:
+        raise ValueError("外部割 rule.id 与规则摘要不一致")
+    src_dict["engine"] = "CP-SAT"
+    return cid, clean_rule, evidence, src_dict
 
 
 def root_dims(q: dict) -> tuple[int, int]:
@@ -670,10 +881,28 @@ class CutLibrary:
         db_path: Path | str | None = None,
         *,
         jsonl_path: Path | str | None = None,
+        shared_jsonl_path: Path | str | None = None,
+        shard_id: int | None = None,
+        sync_interval_s: float = 0.20,
         load_existing: bool = True,
+        log_stderr: bool = False,
     ):
         self.db_path: Path | None = None
         self.jsonl_path: Path | None = Path(jsonl_path) if jsonl_path is not None else None
+        self.shared_jsonl_path: Path | None = (
+            Path(shared_jsonl_path) if shared_jsonl_path is not None else None
+        )
+        self.shard_id: int | None = int(shard_id) if shard_id is not None else None
+        self.sync_interval_s: float = max(0.0, float(sync_interval_s))
+        self.log_stderr: bool = bool(log_stderr)
+        self._last_sync_t: float = 0.0
+        self._external_cursors: dict[Path, tuple[int, int, int]] = {}
+        self._shared_exported_ids: set[str] = set()
+        self.external_stats: dict[str, int] = {
+            "imported": 0,
+            "duplicates": 0,
+            "rejected": 0,
+        }
         self.db: sqlite3.Connection | None = None
         self.rules: dict[str, dict] = {}
         self.evidence_map: dict[str, dict] = {}
@@ -707,6 +936,16 @@ class CutLibrary:
                     self._index_rule(cid, clean_rule, ev)
             elif not load_existing and self.jsonl_path.exists():
                 atomic_write_bytes(self.jsonl_path, b"")
+            if self.jsonl_path.is_file():
+                try:
+                    st_jl = self.jsonl_path.stat()
+                    self._external_cursors[self.jsonl_path.resolve()] = (
+                        int(st_jl.st_dev),
+                        int(st_jl.st_ino),
+                        int(st_jl.st_size),
+                    )
+                except OSError:
+                    pass
 
         if self.db_path is not None:
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -732,12 +971,181 @@ class CutLibrary:
                     clean_rule = {k: v for k, v in rule.items() if k != "id"}
                     self._index_rule(cid, clean_rule, ev)
 
+        if self.shared_jsonl_path is not None:
+            self.shared_jsonl_path.parent.mkdir(parents=True, exist_ok=True)
+            self.import_external_cuts(self.shared_jsonl_path, force=True)
+
     @classmethod
-    def from_run_dir(cls, run_dir: Path | str, *, resume: bool = True) -> "CutLibrary":
-        """从检查点运行目录构建或恢复完备永久宽割库（读写 run_dir/cuts.jsonl）。"""
+    def from_run_dir(
+        cls,
+        run_dir: Path | str,
+        *,
+        resume: bool = True,
+        shared_hub_dir: Path | str | None = None,
+        shard_id: int | None = None,
+        log_stderr: bool = False,
+    ) -> "CutLibrary":
+        """从检查点运行目录构建或恢复完备永久宽割库（读写 run_dir/cuts.jsonl，可选绑定 shared_hub_dir/shared_cuts.jsonl）。"""
         rdir = Path(run_dir)
         rdir.mkdir(parents=True, exist_ok=True)
-        return cls(jsonl_path=rdir / "cuts.jsonl", load_existing=resume)
+        shared_jl = (Path(shared_hub_dir) / "shared_cuts.jsonl") if shared_hub_dir is not None else None
+        return cls(
+            jsonl_path=rdir / "cuts.jsonl",
+            shared_jsonl_path=shared_jl,
+            shard_id=shard_id,
+            load_existing=resume,
+            log_stderr=log_stderr,
+        )
+
+    def attach_shared_hub(
+        self,
+        shared_hub_dir: Path | str,
+        *,
+        shard_id: int | None = None,
+        export_existing: bool = True,
+    ) -> dict[str, int]:
+        """动态绑定跨进程/跨机热共享目录（自动增量导入外部永久割并可选导出本机已有割）。"""
+        hdir = Path(shared_hub_dir)
+        hdir.mkdir(parents=True, exist_ok=True)
+        self.shared_jsonl_path = hdir / "shared_cuts.jsonl"
+        if shard_id is not None:
+            self.shard_id = int(shard_id)
+        stats = self.import_external_cuts(self.shared_jsonl_path, force=True)
+        if export_existing and self.rules:
+            same_file = (
+                self.jsonl_path is not None
+                and self.jsonl_path.resolve() == self.shared_jsonl_path.resolve()
+            )
+            if not same_file:
+                for cid, clean_rule in list(self.rules.items()):
+                    if cid in self._shared_exported_ids:
+                        continue
+                    ev = self.evidence_map.get(
+                        cid, {"engine": "CP-SAT", "status": "INFEASIBLE", "mode": "exported"}
+                    )
+                    src_meta: dict = {"engine": "CP-SAT"}
+                    if self.shard_id is not None:
+                        src_meta["shard_id"] = self.shard_id
+                    append_jsonl_durable(
+                        self.shared_jsonl_path,
+                        {
+                            "id": cid,
+                            "kind": clean_rule["kind"],
+                            "rule": clean_rule,
+                            "evidence": ev,
+                            "source": src_meta,
+                        },
+                    )
+                    self._shared_exported_ids.add(cid)
+        return stats
+
+    def import_external_cuts(
+        self,
+        external_path: Path | str | None = None,
+        *,
+        persist_to_local: bool = True,
+        force: bool = False,
+    ) -> dict[str, int]:
+        """按字节偏移游标无锁增量热加载外部永久割（逐条强校验全部前提签名与摘要，100% 零跨策略误杀）。"""
+        target = Path(external_path) if external_path is not None else self.shared_jsonl_path
+        if target is None:
+            return {"imported": 0, "duplicates": 0, "rejected": 0}
+        now = monotonic()
+        if not force and target == self.shared_jsonl_path and (now - self._last_sync_t) < self.sync_interval_s:
+            return {"imported": 0, "duplicates": 0, "rejected": 0}
+        if target == self.shared_jsonl_path:
+            self._last_sync_t = now
+
+        key_path = target.resolve()
+        rows, new_cursor = read_jsonl_incremental(key_path, self._external_cursors.get(key_path))
+        self._external_cursors[key_path] = new_cursor
+
+        imported = 0
+        duplicates = 0
+        rejected = 0
+        same_as_local = (
+            self.jsonl_path is not None and self.jsonl_path.resolve() == key_path
+        )
+
+        for rec in rows:
+            try:
+                cid, clean_rule, ev, src_dict = validate_external_cut_record(rec)
+            except ValueError:
+                rejected += 1
+                self.external_stats["rejected"] += 1
+                continue
+
+            if target == self.shared_jsonl_path:
+                self._shared_exported_ids.add(cid)
+
+            if cid in self.rules:
+                duplicates += 1
+                self.external_stats["duplicates"] += 1
+                continue
+
+            rec_payload = {
+                "id": cid,
+                "kind": clean_rule["kind"],
+                "rule": clean_rule,
+                "evidence": ev,
+                "source": src_dict,
+            }
+            if persist_to_local:
+                if self.jsonl_path is not None and not same_as_local:
+                    append_jsonl_durable(self.jsonl_path, rec_payload)
+                if (
+                    self.shared_jsonl_path is not None
+                    and cid not in self._shared_exported_ids
+                    and self.shared_jsonl_path.resolve() != key_path
+                ):
+                    same_local_shared = (
+                        self.jsonl_path is not None
+                        and self.jsonl_path.resolve() == self.shared_jsonl_path.resolve()
+                    )
+                    if not same_local_shared:
+                        append_jsonl_durable(self.shared_jsonl_path, rec_payload)
+                    self._shared_exported_ids.add(cid)
+                if self.db is not None:
+                    with self.db:
+                        self.db.execute(
+                            "INSERT OR IGNORE INTO cuts(id, kind, rule, evidence, source) VALUES(?,?,?,?,?)",
+                            (
+                                cid,
+                                clean_rule["kind"],
+                                json.dumps(clean_rule, ensure_ascii=False, sort_keys=True),
+                                json.dumps(ev, ensure_ascii=False, sort_keys=True),
+                                json.dumps(src_dict, ensure_ascii=False, sort_keys=True),
+                            ),
+                        )
+            self._index_rule(cid, clean_rule, ev)
+            imported += 1
+            self.external_stats["imported"] += 1
+
+        return {"imported": imported, "duplicates": duplicates, "rejected": rejected}
+
+    def detach_db_after_fork(self) -> None:
+        """在 fork 子进程中剥离父进程 SQLite 连接句柄，改走无锁 JSONL 追加并由父进程 sync_from_disk 汇总。"""
+        self.db = None
+
+    def sync_from_disk(self, extra_jsonl: Path | str | None = None) -> int:
+        """增量重读本地 cuts.jsonl、跨机 shared_cuts.jsonl 及多进程批次临时割文件，返回新增永久割条数。"""
+        added = 0
+        if self.jsonl_path is not None:
+            r_loc = self.import_external_cuts(
+                self.jsonl_path, persist_to_local=True, force=True
+            )
+            added += int(r_loc["imported"])
+        if self.shared_jsonl_path is not None:
+            r_shr = self.import_external_cuts(
+                self.shared_jsonl_path, persist_to_local=True, force=True
+            )
+            added += int(r_shr["imported"])
+        if extra_jsonl is not None:
+            r_ext = self.import_external_cuts(
+                extra_jsonl, persist_to_local=True, force=True
+            )
+            added += int(r_ext["imported"])
+        return added
 
     def close(self) -> None:
         if self.db is not None:
@@ -775,24 +1183,32 @@ class CutLibrary:
             self._active_variants.append((cid, var_with_id))
 
     def publish(self, rule: dict, evidence: dict, source: dict | None = None) -> str:
-        """经完备性门禁核验后发布一条永久宽割，返回 cut_id。"""
+        """经完备性门禁核验后发布一条永久宽割，返回 cut_id（自动同步写入本地割库与跨机 shared_cuts.jsonl）。"""
         self._validate_evidence(rule, evidence)
         clean_rule = {k: v for k, v in rule.items() if k != "id"}
         cid = canonical_digest(clean_rule)
         if cid in self.rules:
             return cid
         src = dict(source or {}, engine="CP-SAT")
+        if self.shard_id is not None and "shard_id" not in src:
+            src["shard_id"] = self.shard_id
+        record_doc = {
+            "id": cid,
+            "kind": clean_rule["kind"],
+            "rule": clean_rule,
+            "evidence": evidence,
+            "source": src,
+        }
         if self.jsonl_path is not None:
-            append_jsonl_durable(
-                self.jsonl_path,
-                {
-                    "id": cid,
-                    "kind": clean_rule["kind"],
-                    "rule": clean_rule,
-                    "evidence": evidence,
-                    "source": src,
-                },
+            append_jsonl_durable(self.jsonl_path, record_doc)
+        if self.shared_jsonl_path is not None and cid not in self._shared_exported_ids:
+            same_file = (
+                self.jsonl_path is not None
+                and self.jsonl_path.resolve() == self.shared_jsonl_path.resolve()
             )
+            if not same_file:
+                append_jsonl_durable(self.shared_jsonl_path, record_doc)
+            self._shared_exported_ids.add(cid)
         if self.db is not None:
             with self.db:
                 self.db.execute(
@@ -806,10 +1222,20 @@ class CutLibrary:
                     ),
                 )
         self._index_rule(cid, clean_rule, evidence)
+        if self.log_stderr:
+            print(
+                f"[solver] cut+1 id={cid[:10]} kind={clean_rule['kind']} "
+                f"size={clean_rule.get('w')}x{clean_rule.get('h')} "
+                f"mode={evidence.get('mode', 'cp')} total={len(self.rules)} pid={os.getpid()}",
+                file=sys.stderr,
+                flush=True,
+            )
         return cid
 
     def violated_by(self, q: dict) -> list[dict]:
-        """返回候选子块 q 命中的全部活跃宽割变体字典。"""
+        """返回候选子块 q 命中的全部活跃宽割变体字典（若绑定了 shared_hub，按节流周期自动增量热合并外部新割）。"""
+        if self.shared_jsonl_path is not None:
+            self.import_external_cuts(self.shared_jsonl_path, force=False)
         hits: list[dict] = []
         seen_ids: set[str] = set()
         for cid, var in self._active_variants:
