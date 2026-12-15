@@ -7,9 +7,10 @@
    或为纯保留空地隔离块，根除 0 机器纯空走线走廊废块（proof_mode 与 CORRIDOR_BUFFER 保持完备放行）；
 3. 零假割物理硬界：贴墙源口带 1 格净宽高扣除、《求解约束:84》LP 对偶传输格凸包下界 T_min
    （含活跃墙口与核心收出端口）、self_contained 模式《求解约束:102》加权供电桩下界 54*P >= 2s+3m+3l；
-4. 单模型精确上界词典序目标：
-   - 叶切分层（is_to_leaf=True）：基于 F_MIN_HONEST 的生存赤字词典序 Minimize(U_cross * max_def + cross_expr)；
-   - 根大区层（is_to_leaf=False）：M_C 纯物理定理保底词典序（加权桩份额 + 《求解约束:91》端口增量 + 子切缝走带）；
+4. 全层级统一零魔数内生 1:1 格配平词典序目标：
+   - 第一级物理定理保底赤字 max_def_var（加权桩份额 + 《求解约束:91》端口增量 + 非叶层子切缝走带）；
+   - 第二级 cross_expr + max_starve（1 格最差内生等比例余量饿死赤字 == 1 条跨缝带，移除 F_MIN_HONEST 次可加断崖）；
+   - 空矩形寻优层（optimize_empty_rect=True）：严格保持 (面积, 短边) -> -max_def_var -> -(cross_expr + max_starve) 三级词典序；
 5. 块级墙口配额：根层与子块层全程按块级 {"蓝铁矿": a, "源矿": b} 配额流转，绝不提前钉死单口矿种；
 6. 永久宽割全量单调编译 + 跨轮 active_cut_set 热继承 + 0ms 回调内实时验割 +
    25ms 后台守护线程对数中点（几何平均）自适应停滞看门狗。
@@ -266,13 +267,43 @@ class _StagnationWatchdogCallback(cp.CpSolverSolutionCallback):
             return True
         if self.last_improve_t is None:
             return False
+        tail_parity_cap = max(self.part.W, self.part.H) + (
+            self.part.total_machines // self.part.K
+            if self.part.max_starve_var is not None
+            else 0
+        )
+        above_tail = (
+            self.part.root_decide
+            and not self.part.optimize_empty_rect
+            and self.best_primary_sig is not None
+            and self.best_primary_sig[-1] > tail_parity_cap
+        )
         el_ref = (
             self.tier_el_s
-            if (self.lazy_round_idx > 0 and self.tier_el_s is not None and self.tier_el_s > 0.0)
+            if (
+                not above_tail
+                and self.lazy_round_idx > 0
+                and self.tier_el_s is not None
+                and self.tier_el_s > 0.0
+            )
             else max(_WATCHDOG_POLL_S, self.last_improve_t - self.t_build_start)
         )
+        tier_mult = 2 if self.caller_gave_est_verify else 4
         if self.est_verify_s is None or self.est_verify_s <= 0.0:
-            wait_w = el_ref
+            wait_w = (
+                max(el_ref, self.t_base_build * self.part.K)
+                if self.part.root_decide
+                else el_ref
+            )
+        elif above_tail:
+            wait_w = (
+                self.est_verify_s
+                if self.caller_gave_est_verify
+                else min(
+                    el_ref,
+                    max(self.est_verify_s, sqrt(el_ref * tier_mult * self.est_verify_s)),
+                )
+            )
         else:
             wait_w = min(
                 self.est_verify_s,
@@ -280,14 +311,9 @@ class _StagnationWatchdogCallback(cp.CpSolverSolutionCallback):
             )
         if (now - self.last_improve_t) >= wait_w:
             return True
-        tier_mult = 2 if self.caller_gave_est_verify else 4
         in_tail_drip = (
-            self.lazy_round_idx > 0
-            or (
-                not self.caller_gave_est_verify
-                and self.best_primary_sig is not None
-                and self.best_primary_sig[-1] <= max(self.part.W, self.part.H)
-            )
+            (self.part.optimize_empty_rect and self.lazy_round_idx > 0)
+            or (not self.part.optimize_empty_rect and not above_tail)
         )
         if (
             in_tail_drip
@@ -424,19 +450,29 @@ class _StagnationWatchdogCallback(cp.CpSolverSolutionCallback):
             for f in flows
             if f["src"] is not None and f["dst"] is not None
         )
+        mdef_v = (
+            int(self.value(self.part.max_def_var))
+            if self.part.max_def_var is not None
+            else 0
+        )
+        mstarve_v = (
+            int(self.value(self.part.max_starve_var))
+            if self.part.max_starve_var is not None
+            else 0
+        )
         if self.part.optimize_empty_rect:
             er_l = resolved_parent.get("空地", [])
             er_sc = empty_rect_score(er_l[0]) if (er_l and len(er_l[0]) == 4) else (0, 0)
             tier_sig: tuple[int, ...] = (-er_sc[0], -er_sc[1])
-            prim_sig: tuple[int, ...] = (-er_sc[0], -er_sc[1], cross_n)
-        else:
-            mdef_v = (
-                int(self.value(self.part.max_def_var))
-                if self.part.max_def_var is not None
-                else 0
+            prim_sig: tuple[int, ...] = (
+                -er_sc[0],
+                -er_sc[1],
+                mdef_v,
+                cross_n + mstarve_v,
             )
+        else:
             tier_sig = (mdef_v,)
-            prim_sig = (mdef_v, cross_n)
+            prim_sig = (mdef_v, cross_n + mstarve_v)
         with self._lock:
             t_active = max(
                 _WATCHDOG_POLL_S,
@@ -1022,14 +1058,21 @@ class FreeRectPartitioner:
                 self.cap = self.total_machines
             elif self.total_machines <= C_LEAF_MAX:
                 self.cap = self.total_machines - 1
-            elif self.total_machines <= self.K * C_LEAF_MAX:
-                self.cap = C_LEAF_MAX
             else:
-                # 鸽笼平均上界 + 1 个零生存赤字叶量子 (_N_ZERO_SURV=6)：例如 219 台 K=8 时 ceil(219/8)+6 = 34
+                # 全层级统一鸽笼平均上界 + 1 个零生存赤字叶量子 (_N_ZERO_SURV=6)：
+                # - d=0 (219 台, K=8): ceil(219/8)+6 = 34；
+                # - d=1 (25~34 台, K=8): min(16, ceil(M/8)+6) = 10~11，根除 d=1 92.7% 坍缩成 m=2 (14+14)！
                 pigeonhole_plus_quantum = (
                     ceil(self.total_machines / self.K) + _N_ZERO_SURV
                 )
-                self.cap = min(self.total_machines - 1, pigeonhole_plus_quantum)
+                if self.total_machines <= self.K * C_LEAF_MAX:
+                    self.cap = (
+                        min(C_LEAF_MAX, pigeonhole_plus_quantum)
+                        if self.optional_slots
+                        else C_LEAF_MAX
+                    )
+                else:
+                    self.cap = min(self.total_machines - 1, pigeonhole_plus_quantum)
 
         if not self.optional_slots:
             self.m_min = self.K
@@ -1153,6 +1196,11 @@ class FreeRectPartitioner:
         self.net_free_vars: list[Any] = []
         self.eff_net_free_vars: list[Any] = []
         self.deficits: list[Any] = []
+        self.starve_vars: list[Any] = []
+        self.max_def_var: Any = None
+        self.max_starve_var: Any = None
+        self.r_parent: int = 0
+        self.nf_ref: int = 0
 
         self._check_early_prune()
         if not self.pruned_by_bound:
@@ -2755,6 +2803,56 @@ class FreeRectPartitioner:
         s1_w, s1_h = SIZES3[1]
         s2_w, s2_h = SIZES3[2]
 
+        r_parent = sum(
+            SIZES3[SHAPE_INDEX[sp]][0] * SIZES3[SHAPE_INDEX[sp]][1] * int(cnt)
+            for sp, cnt in p_specs.items()
+        )
+        n_mach_parent = int(self.total_machines)
+        wall_port_area = UNIT_SIZES["仓库取货口"][0] * UNIT_SIZES["仓库取货口"][1]
+        if self.root_decide:
+            if self.optimize_empty_rect:
+                parent_empty_area = max(
+                    _MIN_EMPTY_SIDE * _MIN_EMPTY_SIDE, self.best_lower_bound[0]
+                )
+            elif self.target_empty_rect is not None:
+                parent_empty_area = (
+                    int(self.target_empty_rect[0]) * int(self.target_empty_rect[1])
+                    if len(self.target_empty_rect) == 2
+                    else int(self.target_empty_rect[2]) * int(self.target_empty_rect[3])
+                )
+            elif self.raw_parent.get("空地"):
+                er0_p = self.raw_parent["空地"][0]
+                parent_empty_area = (
+                    int(er0_p[0]) * int(er0_p[1])
+                    if len(er0_p) == 2
+                    else int(er0_p[2]) * int(er0_p[3])
+                )
+            else:
+                parent_empty_area = _MIN_EMPTY_SIDE * _MIN_EMPTY_SIDE
+        else:
+            parent_empty_area = sum(
+                int(rw_p) * int(rh_p)
+                for _, _, rw_p, rh_p in clip_empty_rect(
+                    self.raw_parent.get("空地", []), self.raw_parent["框"]
+                )
+            )
+        fixed_parent_area = (
+            (_CORE_AREA if "核心" in self.raw_parent else 0)
+            + wall_port_area * len(self.raw_parent.get("墙口", []))
+            + parent_empty_area
+            + s0_area * len(self.raw_parent.get("成品箱", []))
+        )
+        nf_ref = max(
+            0, self.W * self.H - fixed_parent_area - r_parent - n_mach_parent
+        )
+        eff_nf_ref = min(nf_ref, r_parent)
+        self.r_parent = r_parent
+        self.nf_ref = nf_ref
+        if not self.proof_mode and r_parent > 0:
+            self.max_starve_var = self._var(0, max(0, eff_nf_ref), "max_starve")
+        else:
+            self.max_starve_var = None
+
         for i in range(self.K):
             act = self.active[i]
             is_opt_slot = self.optional_slots and i >= self.m_min
@@ -2964,32 +3062,36 @@ class FreeRectPartitioner:
             self.net_free_vars.append(nf_i)
 
             if not self.proof_mode:
+                # 全层级统一真物理定理保底赤字（《求解约束:102》桩占格 + 《求解约束:91》181/876 端口增量 + 非叶层子切缝走带）
                 d_i = self._var(0, self.W * self.H, f"def_{i}")
+                extra_t91_i = self._var(0, self.W * self.H)
+                self.model.add(876 * extra_t91_i >= 181 * n_mach_i)
                 if self.is_to_leaf:
-                    max_idx = len(F_MIN_HONEST) - 1
-                    idx_v = self._var(0, max_idx)
-                    self.model.add_min_equality(idx_v, [n_mach_i, max_idx])
-                    req_surv_i = self._var(0, max(F_MIN_HONEST))
-                    self.model.add_element(idx_v, F_MIN_HONEST, req_surv_i)
-                    self.model.add(nf_i + d_i >= req_surv_i).only_enforce_if(
-                        [act, has_real_entity]
-                    )
+                    sub_seam_walk_i: Any = 0
                 else:
-                    # M_C 纯物理定理保底词典序（《求解约束:102》桩占格 + 《求解约束:91》181/876 端口增量 + 子切缝走带）
-                    extra_t91_i = self._var(0, self.W * self.H)
-                    self.model.add(876 * extra_t91_i >= 181 * n_mach_i)
                     sub_seam_walk_i = self._var(0, self.W * self.H)
                     self.model.add(sub_seam_walk_i >= n_units_i - _N_ZERO_SURV)
-                    theorem_floor_i = (
-                        _POLE_AREA * poles_share_i + extra_t91_i + sub_seam_walk_i
-                    )
-                    self.model.add(nf_i + d_i >= theorem_floor_i).only_enforce_if(
-                        [act, has_real_entity]
-                    )
+                theorem_floor_i = (
+                    _POLE_AREA * poles_share_i
+                    + extra_t91_i
+                    + (0 if self.is_to_leaf else sub_seam_walk_i)
+                )
+                self.model.add(nf_i + d_i >= theorem_floor_i).only_enforce_if(
+                    [act, has_real_entity]
+                )
                 if is_opt_slot:
                     self.model.add(d_i == 0).only_enforce_if(~act)
                 self.model.add(d_i == 0).only_enforce_if(~has_real_entity)
                 self.deficits.append(d_i)
+
+                # 零魔数内生 1:1 格等比例余量配平项（直接耦合单目标变量 max_starve_var，零辅助松弛变量防 LNS 锁死）：
+                if self.max_starve_var is not None:
+                    m0_i, m1_i, m2_i = self.shape[i]
+                    r_machine_i = s0_area * m0_i + s1_area * m1_i + s2_area * m2_i
+                    self.model.add(
+                        r_parent * (nf_i + self.max_starve_var)
+                        >= eff_nf_ref * r_machine_i
+                    ).only_enforce_if([act, has_real_entity])
 
                 if self.is_to_leaf and not self.optimize_empty_rect:
                     eff_nf_i = self._var(0, self.W * self.H, f"eff_nf_{i}")
@@ -3009,16 +3111,24 @@ class FreeRectPartitioner:
             return
 
         self.max_def_var = self._max_var(self.deficits, 0, self.W * self.H)
-        u_cross_bound = self.K * (self.K - 1) * max(self.W, self.H) + 1
+        if self.max_starve_var is not None:
+            parity_expr: Any = self.cross_expr + self.max_starve_var
+            u_parity_bound = (
+                self.K * (self.K - 1) * max(self.W, self.H) + eff_nf_ref + 1
+            )
+        else:
+            parity_expr = self.cross_expr
+            u_parity_bound = self.K * (self.K - 1) * max(self.W, self.H) + 1
+
         if self.is_to_leaf and not self.optimize_empty_rect:
             min_nf_var = self._min_var(self.eff_net_free_vars, 0, self.W * self.H)
             u_nf_bound = self.W * self.H + 1
             primary_partition_obj = (
-                u_nf_bound * (u_cross_bound * self.max_def_var + self.cross_expr)
+                u_nf_bound * (u_parity_bound * self.max_def_var + parity_expr)
                 - min_nf_var
             )
         else:
-            primary_partition_obj = u_cross_bound * self.max_def_var + self.cross_expr
+            primary_partition_obj = u_parity_bound * self.max_def_var + parity_expr
 
         self._has_periodic_wall_strip = False
         if not self.root_decide:
@@ -3072,7 +3182,11 @@ class FreeRectPartitioner:
         if self.optimize_empty_rect:
             u_short = min(self.W, self.H) + 1
             rect_lex = u_short * self.total_res_area + self.res_short_side
-            self.model.maximize(u_cross_bound * rect_lex - self.cross_expr)
+            u_rect_step = u_parity_bound * (self.W * self.H + 1)
+            self.model.maximize(
+                u_rect_step * rect_lex
+                - (u_parity_bound * self.max_def_var + parity_expr)
+            )
         else:
             self.model.minimize(primary_partition_obj)
 
@@ -3311,7 +3425,27 @@ class FreeRectPartitioner:
             ws.parameters.max_time_in_seconds = rem_w / rem_cands
             wst = ws.solve(warm)
             if ws.status_name(wst) in OK_STATUS:
-                self._warm_hint_values = [int(val) for val in ws.response_proto.solution]
+                sol_w = [int(val) for val in ws.response_proto.solution]
+                if self.max_starve_var is not None and self.r_parent > 0:
+                    eff_nfr_w = min(self.nf_ref, self.r_parent)
+                    s0_a = SIZES3[0][0] * SIZES3[0][1]
+                    s1_a = SIZES3[1][0] * SIZES3[1][1]
+                    s2_a = SIZES3[2][0] * SIZES3[2][1]
+                    ms_tight = 0
+                    for i_w in range(m_b):
+                        nf_w = sol_w[self.net_free_vars[i_w].index]
+                        rm_w = (
+                            s0_a * sol_w[self.shape[i_w][0].index]
+                            + s1_a * sol_w[self.shape[i_w][1].index]
+                            + s2_a * sol_w[self.shape[i_w][2].index]
+                        )
+                        num_w = eff_nfr_w * rm_w - self.r_parent * nf_w
+                        if num_w > 0:
+                            st_req = (num_w + self.r_parent - 1) // self.r_parent
+                            if st_req > ms_tight:
+                                ms_tight = st_req
+                    sol_w[self.max_starve_var.index] = min(eff_nfr_w, ms_tight)
+                self._warm_hint_values = sol_w
                 self.model.clear_hints()
                 for v_idx, val in enumerate(self._warm_hint_values):
                     self.model.add_hint(
@@ -4889,21 +5023,41 @@ class FreeRectPartitioner:
                 and cal_verify_s is not None
                 and cal_verify_s > 0.0
             ):
+                t_mult = 2 if caller_gave_est_verify else 4
+                tail_cap_r = max(self.W, self.H) + (
+                    self.total_machines // self.K
+                    if self.max_starve_var is not None
+                    else 0
+                )
+                above_tail_r = (
+                    self.root_decide
+                    and not self.optimize_empty_rect
+                    and best_primary_sig is not None
+                    and best_primary_sig[-1] > tail_cap_r
+                )
                 el_ref = (
                     tier_el_s
-                    if (tier_el_s is not None and tier_el_s > 0.0)
+                    if (not above_tail_r and tier_el_s is not None and tier_el_s > 0.0)
                     else max(_WATCHDOG_POLL_S, last_improve_t - self.t_build_start)
                 )
-                w_win = min(
-                    cal_verify_s,
-                    max(el_ref, sqrt(el_ref * cal_verify_s)),
-                )
+                if above_tail_r:
+                    w_win = (
+                        cal_verify_s
+                        if caller_gave_est_verify
+                        else min(
+                            el_ref,
+                            max(cal_verify_s, sqrt(el_ref * t_mult * cal_verify_s)),
+                        )
+                    )
+                else:
+                    w_win = min(
+                        cal_verify_s,
+                        max(el_ref, sqrt(el_ref * cal_verify_s)),
+                    )
                 rem_stag = (last_improve_t + w_win) - now
-                t_mult = 2 if caller_gave_est_verify else 4
-                in_tail_r = lazy_rounds > 0 or (
-                    not caller_gave_est_verify
-                    and best_primary_sig is not None
-                    and best_primary_sig[-1] <= max(self.W, self.H)
+                in_tail_r = (
+                    (self.optimize_empty_rect and lazy_rounds > 0)
+                    or (not self.optimize_empty_rect and not above_tail_r)
                 )
                 rem_tier = (
                     ((tier_anchor_t + t_mult * cal_verify_s) - now)

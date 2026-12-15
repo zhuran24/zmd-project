@@ -371,19 +371,14 @@ def _structural_max_slots() -> int:
 
 
 def is_atomic_leaf(q: dict[str, Any]) -> bool:
-    """判定子块契约是否为一步直解的原子叶（`n_units <= C_LEAF_MAX` 且满足 `F_MIN_HONEST`，或不可再几何切分）。"""
+    """判定子块契约是否为一步直解的叶子候选（`total_units <= C_LEAF_MAX`，或不可再几何切分）。"""
     qn = normalize_contract(q)
     total_machines = sum(int(v) for v in (qn.get("规格") or {}).values())
     total_units = total_machines + len(qn.get("成品箱") or [])
     w, h = int(qn["框"][2]), int(qn["框"][3])
     if total_machines < _MIN_PARTITION_SLOTS or (w * h < _MIN_PARTITION_SLOTS):
         return True
-    if total_units > C_LEAF_MAX:
-        return False
-    if total_machines <= _N_ZERO_SURV_MACHINES:
-        return True
-    nf = int(compute_true_net_free(qn)["net_free"])
-    return total_machines < len(F_MIN_HONEST) and nf >= int(F_MIN_HONEST[total_machines])
+    return total_units <= C_LEAF_MAX
 
 
 def estimate_composite_leaf_count(q: dict[str, Any]) -> int:

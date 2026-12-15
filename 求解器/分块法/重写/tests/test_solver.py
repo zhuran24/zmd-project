@@ -165,7 +165,7 @@ class TestUnifiedZeroMagicNodeTreeAndCompleteness(unittest.TestCase):
         self.assertNotIn(18, called_machine_counts)
 
         # 3) <= 16 台但 net_free < F_MIN_HONEST[8] (113) 的紧块（8 台精炼炉装入 12x12，net_free < 113）：
-        #    同样 0s 跳过父块直解，直接进入切分！
+        #    先按量子比 rem / ceil(8 / 6) = rem / 2 直探 solve_leaf，UNKNOWN 后才真下切至 <=6 台（绝无 8->7+1 假剥皮）！
         q_tight_8 = _make_sub_q(
             [10, 10, 12, 12],
             {"炼蓝铁块": 8},
@@ -192,13 +192,158 @@ class TestUnifiedZeroMagicNodeTreeAndCompleteness(unittest.TestCase):
             q_tight_8,
             config=SolverConfig(workers=2, max_plans_per_stage=1),
             cut_library=CutLibrary(),
-            deadline=9e12,
+            deadline=monotonic() + 12,
             solve_leaf_fn=_track_tight_leaf,
             prove_relaxed_fn=lambda *_a, **_kw: False,
         )
         self.assertEqual(out_tight.status, "UNKNOWN")
-        self.assertNotIn(8, tight_leaf_counts)
-        self.assertTrue(all(c < 8 for c in tight_leaf_counts))
+        self.assertGreaterEqual(len(tight_leaf_counts), 2)
+        self.assertEqual(tight_leaf_counts[0], 8)
+        self.assertTrue(all(c <= 6 for c in tight_leaf_counts[1:]))
+
+    def test_tight_7_to_16_leaf_direct_probe_feasible_wide_cut_and_quantum_anti_peeling(
+        self,
+    ) -> None:
+        from 重写.bare_table import check_arith_l1_plus_infeasible, solve_l1_plus_cpsat
+        from 重写.leaf import prove_relaxation_infeasible, solve_leaf as real_solve_leaf
+        import 重写.solver as solver_mod
+
+        # 1) 8 台紧叶 (24x3, nf == 0 << F_MIN_HONEST[8] = 113) 直探 E3_HybridRace 秒出真解，0 次切分！
+        q_feas_8 = _make_sub_q(
+            [10, 10, 24, 3],
+            {"炼蓝铁块": 8},
+            pins=[
+                {"id": i, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 33], "格": None}
+                for i in range(8)
+            ]
+            + [
+                {"id": 8 + i, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 33], "格": None}
+                for i in range(8)
+            ],
+            power_mode="relaxed_shared_pool",
+        )
+        self.assertLess(compute_true_net_free(q_feas_8)["net_free"], F_MIN_HONEST[8])
+        hist_f8: list[dict[str, Any]] = []
+        out_f8 = solve_node(
+            q_feas_8,
+            config=SolverConfig(workers=2),
+            cut_library=CutLibrary(),
+            deadline=monotonic() + 10,
+            solve_leaf_fn=real_solve_leaf,
+            prove_relaxed_fn=prove_relaxation_infeasible,
+            history=hist_f8,
+        )
+        self.assertEqual(out_f8.status, "FEASIBLE")
+        self.assertIsNotNone(out_f8.witness)
+        self.assertTrue(any(e.get("event") == "direct_leaf_feasible" for e in hist_f8))
+        self.assertFalse(any(e.get("event") == "partition_proposed" for e in hist_f8))
+
+        # 2) 7 台紧叶 (9x9, nf == 11 << F_MIN_HONEST[7] = 104, direct_mode="none")：
+        #    过 Step 1 L1+ 筛后，在 Step 2 由 relax 直探秒证死并录入 7 台宽割，绝不压入 d=2 剁碎！
+        q_inf_7 = normalize_contract(
+            {
+                "根框": [70, 70],
+                "框": [10, 10, 9, 9],
+                "规格": {"炼蓝铁块": 7},
+                "成品箱": [],
+                "墙口": [],
+                "空地": [],
+                "过界带": [
+                    {"id": i, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 18], "格": None}
+                    for i in range(7)
+                ]
+                + [
+                    {"id": 7 + i, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 18], "格": None}
+                    for i in range(7)
+                ],
+                "供电": {"mode": "relaxed_shared_pool", "fixed_poles": [], "forbidden_poles": []},
+                "边界规则": {
+                    "direct_mode": "none",
+                    "allow_boundary_bridge": False,
+                    "allow_product_merge": True,
+                    "half_leaf_three_way": True,
+                    "forbid_mouth_cells": [],
+                },
+            }
+        )
+        self.assertLess(compute_true_net_free(q_inf_7)["net_free"], F_MIN_HONEST[7])
+        self.assertFalse(check_arith_l1_plus_infeasible(q_inf_7)[0])
+        self.assertNotEqual(solve_l1_plus_cpsat(q_inf_7, budget_s=2, workers=1)[0], "INFEASIBLE")
+
+        lib_inf7 = CutLibrary()
+        hist_inf7: list[dict[str, Any]] = []
+        out_inf7 = solve_node(
+            q_inf_7,
+            config=SolverConfig(workers=2),
+            cut_library=lib_inf7,
+            deadline=monotonic() + 12,
+            solve_leaf_fn=real_solve_leaf,
+            prove_relaxed_fn=prove_relaxation_infeasible,
+            history=hist_inf7,
+        )
+        self.assertEqual(out_inf7.status, "INFEASIBLE")
+        self.assertTrue(out_inf7.proven_infeasible)
+        self.assertGreaterEqual(len(lib_inf7), 1)
+        self.assertTrue(lib_inf7.violated_by(q_inf_7))
+        self.assertTrue(
+            any(
+                e.get("event") == "direct_leaf_infeasible" and e.get("cut_recorded")
+                for e in hist_inf7
+            )
+        )
+        self.assertFalse(any(e.get("event") == "partition_proposed" for e in hist_inf7))
+
+        # 3) 16 台紧叶 (14x16, nf < F_MIN_HONEST[16] = 138)：
+        #    Step 2 探针预算严格为 rem / ceil(16 / 6) == rem / 3，UNKNOWN 后 Step 3 收紧 max_machines == 8 杜绝 16->15+1！
+        q_tight_16 = _make_sub_q(
+            [10, 10, 14, 16],
+            {"炼蓝铁块": 16},
+            pins=[
+                {"id": i, "边": "左", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 25], "格": None}
+                for i in range(16)
+            ]
+            + [
+                {"id": 16 + i, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 25], "格": None}
+                for i in range(16)
+            ],
+            power_mode="relaxed_shared_pool",
+        )
+        self.assertLess(compute_true_net_free(q_tight_16)["net_free"], F_MIN_HONEST[16])
+
+        probe_calls_16: list[tuple[int, float]] = []
+        seen_max_mach_16: list[int | None] = []
+        orig_prop_16 = solver_mod.propose_partition
+
+        def _spy_leaf_16(q_in: dict[str, Any], bud_s: float, **_kw: Any) -> _StubLeafOut:
+            probe_calls_16.append(
+                (sum(int(v) for v in (q_in.get("规格") or {}).values()), float(bud_s))
+            )
+            return _StubLeafOut("UNKNOWN")
+
+        def _spy_prop_16(q_arg: dict[str, Any], **kw: Any) -> Any:
+            seen_max_mach_16.append(kw.get("max_machines"))
+            return orig_prop_16(q_arg, **kw)
+
+        try:
+            solver_mod.propose_partition = _spy_prop_16  # type: ignore[assignment]
+            out_16 = solve_node(
+                q_tight_16,
+                config=SolverConfig(workers=2, max_plans_per_stage=1, max_recursion_depth=1),
+                cut_library=CutLibrary(),
+                deadline=monotonic() + 12,
+                solve_leaf_fn=_spy_leaf_16,
+                prove_relaxed_fn=lambda *_a, **_kw: False,
+            )
+        finally:
+            solver_mod.propose_partition = orig_prop_16  # type: ignore[assignment]
+
+        self.assertEqual(out_16.status, "UNKNOWN")
+        self.assertGreaterEqual(len(probe_calls_16), 2)
+        self.assertEqual(probe_calls_16[0][0], 16)
+        self.assertGreater(probe_calls_16[0][1], 3)
+        self.assertLessEqual(probe_calls_16[0][1], 4)
+        self.assertEqual(seen_max_mach_16, [8])
+        self.assertTrue(all(cnt <= 8 for cnt, _ in probe_calls_16[1:]))
 
     def test_partitioner_infeasible_never_marks_parent_proven_infeasible_and_single_child_attribution(
         self,

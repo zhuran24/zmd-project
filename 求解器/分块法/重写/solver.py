@@ -9,6 +9,7 @@ import copy
 from dataclasses import dataclass, field, replace as dc_replace
 import inspect
 import json
+from math import ceil
 import multiprocessing
 from multiprocessing.connection import Connection, wait as wait_connections
 import os
@@ -1115,7 +1116,7 @@ def solve_node(
                 status="INFEASIBLE", proven_infeasible=True, resolved_q=norm_q
             )
 
-    # Step 2：<= C_LEAF_MAX (16) 且满足 F_MIN_HONEST 叶门禁（否则 0s 停留直入 Step 3 切分）
+    # Step 2：<= C_LEAF_MAX (16) 一律允许进入 E3_HybridRace 直解（7..16 台紧叶按量子整数商分配探针预算，超时才下切）
     can_subdivide = (
         (config.max_recursion_depth is None or depth < config.max_recursion_depth)
         and total_machines >= 2
@@ -1148,15 +1149,9 @@ def solve_node(
             )
 
     nf = compute_true_net_free(norm_q)["net_free"]
-    honest_leaf_ok = (total_units <= C_LEAF_MAX) and (
-        total_machines <= _N_ZERO_SURV_MACHINES
-        or (
-            total_machines < len(F_MIN_HONEST)
-            and nf >= F_MIN_HONEST[total_machines]
-        )
-    )
     run_direct_leaf = (not force_partition) and (
-        (not can_subdivide) or ((not skip_direct_leaf) and honest_leaf_ok)
+        (not can_subdivide)
+        or ((not skip_direct_leaf) and (total_units <= C_LEAF_MAX))
     )
 
     if run_direct_leaf:
@@ -1164,12 +1159,22 @@ def solve_node(
         if rem <= 0.0:
             return _NodeOutcome(status="UNKNOWN", resolved_q=norm_q)
 
+        full_leaf_budget = (
+            (not can_subdivide)
+            or (total_machines <= _N_ZERO_SURV_MACHINES)
+        )
+        leaf_budget = (
+            rem
+            if full_leaf_budget
+            else (rem / max(2, ceil(total_units / _N_ZERO_SURV_MACHINES)))
+        )
+
         t_leaf0 = monotonic()
         eff_cores = core_ids if core_ids is not None else (hw_lane.allowed_cores or None)
         leaf_res = _call_leaf_solver(
             solve_leaf_fn,
             norm_q,
-            rem,
+            leaf_budget,
             max_witnesses=1,
             workers=hw_lane.cores_per_lane,
             seed=config.seed + depth,
@@ -1258,6 +1263,11 @@ def solve_node(
     else:
         m_arg = _DEFAULT_MAX_SLOTS
         opt_slots = True
+    sub_max_machines = (
+        max(_N_ZERO_SURV_MACHINES, ceil(total_machines / 2))
+        if (total_units <= C_LEAF_MAX and total_machines > _N_ZERO_SURV_MACHINES)
+        else None
+    )
 
     hard_avoid_plans: list[dict[str, Any]] = []
     timeout_avoid_plans: list[tuple[float, dict[str, Any]]] = []
@@ -1422,6 +1432,7 @@ def solve_node(
                 norm_q,
                 m=m_arg,
                 optional_slots=opt_slots,
+                max_machines=sub_max_machines,
                 cut_library=cut_library,
                 avoid_plans=cur_avoid,
                 facility_policy=config.facility_policy,
@@ -1662,7 +1673,7 @@ def solve_node(
                     and tau_verify is not None
                     and obs_verify >= tau_verify
                 ):
-                    tau_verify = max(tau_verify, obs_verify)
+                    tau_verify = max(tau_verify, obs_verify) * 2
 
             if join_res.status == "FEASIBLE" and join_res.witness is not None:
                 p_bundle = _extract_bundle_from_join(

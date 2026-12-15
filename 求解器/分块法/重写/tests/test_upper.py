@@ -1513,6 +1513,131 @@ class TestStrictLinearInequalitiesD0WallCutsAndColorProjection(unittest.TestCase
         self.assertEqual(lib_er.find_violations(plan_sh.blocks), [])
 
 
+class TestEndogenousSpaceParityAndUnifiedTheoremFloor(unittest.TestCase):
+    def setUp(self) -> None:
+        upper.clear_warm_cut_cache()
+
+    def test_219_d0_endogenous_space_parity_no_starved_district_below_1_22x(self) -> None:
+        """回归验证 219 (6,6) d=0 零魔数内生 1:1 格配平：精确计算 R_parent/NF_ref，消除 <1.22x 饿死大区与 >2.2x 囤空区。"""
+        q219 = spec.make_problem("219", empty_rect=[6, 6])
+        part = upper.FreeRectPartitioner(
+            q219,
+            m=8,
+            optional_slots=True,
+            power_policy=spec.PowerPolicy.SHARED_RELAXED_CUT,
+            root_decide_facilities=True,
+            target_empty_rect=[6, 6],
+            optimize_empty_rect=False,
+        )
+        expected_r_parent = sum(
+            spec.UNIT_SIZES[spec.SPECS[sp]["机型"]][0]
+            * spec.UNIT_SIZES[spec.SPECS[sp]["机型"]][1]
+            * int(cnt)
+            for sp, cnt in q219["规格"].items()
+        )
+        expected_nf_ref = 70 * 70 - (81 + 3 * 46 + 36) - expected_r_parent - 219
+        self.assertEqual(part.r_parent, expected_r_parent)
+        self.assertEqual(part.nf_ref, expected_nf_ref)
+        self.assertIsNotNone(part.max_starve_var)
+
+        plan = part.solve(
+            budget_s=45.0,
+            est_verify_s=15.0,
+            seed=317,
+            workers=6,
+        )
+        self.assertEqual(plan.status, "FEASIBLE")
+        self.assertEqual(len(plan.blocks), 8)
+        for idx, blk in enumerate(plan.blocks):
+            spec.validate_subblock_contract(blk)
+            info = spec.compute_true_net_free(blk)
+            usable = info["area"] - info["fixed_area"]
+            req_non_fixed = max(1, usable - info["net_free"])
+            density_ratio = usable / req_non_fixed
+            self.assertGreaterEqual(
+                density_ratio,
+                1.22,
+                f"District {idx} starved below 1.22x: ratio={density_ratio:.3f}, nf={info['net_free']}, mach={sum(blk['规格'].values())}",
+            )
+
+    def test_is_to_leaf_unified_theorem_floor_and_watchdog_prim_sig_parity(self) -> None:
+        """回归验证 is_to_leaf 移除 F_MIN_HONEST 断崖并启用内生配平，且 optimize_empty_rect 与看门狗 prim_sig 严格保三级词典序。"""
+        q_sub_16 = {
+            "根框": [70, 70],
+            "框": [10, 10, 14, 18],
+            "规格": {"炼蓝铁块": 16},
+            "成品箱": [],
+            "墙口": [],
+            "空地": [],
+            "过界带": [
+                {"id": i, "边": "左", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 27], "格": None}
+                for i in range(16)
+            ]
+            + [
+                {"id": 16 + i, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 27], "格": None}
+                for i in range(16)
+            ],
+            "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
+            "边界规则": spec.default_boundary_rules(direct_mode="both"),
+        }
+        part_leaf = upper.FreeRectPartitioner(
+            q_sub_16,
+            m=2,
+            optional_slots=False,
+            max_machines=10,
+            is_to_leaf=True,
+        )
+        cb_leaf = upper._StagnationWatchdogCallback(
+            part_leaf,
+            None,
+            part_leaf.t_build_start,
+            2.0,
+            part_leaf.t_build_start + 4.0,
+            workers=2,
+        )
+        solver_leaf = upper.cp.CpSolver()
+        solver_leaf.parameters.num_workers = 2
+        solver_leaf.parameters.max_time_in_seconds = 3.0
+        code_l = solver_leaf.solve(part_leaf.model, cb_leaf)
+        self.assertIn(solver_leaf.status_name(code_l), upper.OK_STATUS)
+        # 8+8 子块每块 nf ~ 50 < F_MIN_HONEST[8] (113)，移除断崖后物理定理赤字 max_def_var 精确归 0！
+        self.assertEqual(int(solver_leaf.value(part_leaf.max_def_var)), 0)
+        self.assertIsNotNone(cb_leaf.best_primary_sig)
+        assert cb_leaf.best_primary_sig is not None
+        self.assertEqual(len(cb_leaf.best_primary_sig), 2)
+        self.assertEqual(cb_leaf.best_primary_sig[0], 0)
+
+        # optimize_empty_rect=True 时看门狗 prim_sig 严格为 (-area, -short, mdef_v, cross_n + mstarve_v) 4 元组
+        q219 = spec.make_problem("219")
+        part_er = upper.FreeRectPartitioner(
+            q219,
+            m=4,
+            max_machines=80,
+            optimize_empty_rect=True,
+            best_lower_bound=(600, 20),
+        )
+        part_er._populate_warm_hints(317, 5.0, workers=4, est_verify_s=3.0)
+        cb_er = upper._StagnationWatchdogCallback(
+            part_er,
+            None,
+            part_er.t_build_start,
+            3.0,
+            part_er.t_build_start + 5.0,
+            workers=4,
+            maximize_obj=True,
+        )
+        solver_er = upper.cp.CpSolver()
+        solver_er.parameters.num_workers = 4
+        solver_er.parameters.max_time_in_seconds = 4.0
+        code_er = solver_er.solve(part_er.model, cb_er)
+        self.assertIn(solver_er.status_name(code_er), upper.OK_STATUS)
+        self.assertIsNotNone(cb_er.best_primary_sig)
+        assert cb_er.best_primary_sig is not None
+        self.assertEqual(len(cb_er.best_primary_sig), 4)
+        self.assertLess((-cb_er.best_primary_sig[0], -cb_er.best_primary_sig[1]), (4900, 70))
+        self.assertGreater((-cb_er.best_primary_sig[0], -cb_er.best_primary_sig[1]), (600, 20))
+
+
 class TestOwnedFilesHygieneAndZeroLegacyCoupling(unittest.TestCase):
     def test_public_exports_and_zero_banned_strings(self) -> None:
         for sym in (
