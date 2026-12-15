@@ -1316,6 +1316,58 @@ class TestStrictLinearInequalitiesD0WallCutsAndColorProjection(unittest.TestCase
         }
         self.assertTrue(bare_table.check_arith_l1_plus_infeasible(q_b1_bad)[0])
 
+        # 4) D4 4x6 / 6x4 含闲置墙口跨缝居中可行反例（self_contained + direct_mode="none"，严禁误杀！）
+        q_d4_left = {
+            "根框": [70, 70],
+            "框": [0, 0, 4, 6],
+            "规格": {"炼蓝铁块": 1},
+            "成品箱": [],
+            "空地": [],
+            "墙口": [
+                {"边": "左", "起": 0, "矿": "蓝铁矿"},
+                {"边": "左", "起": 3, "矿": None},
+            ],
+            "墙口配额": {"蓝铁矿": 1, "源矿": 0},
+            "过界带": [
+                {"id": 0, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [0, 5], "格": None}
+            ],
+            "供电": {"mode": "self_contained", "fixed_poles": [], "forbidden_poles": []},
+            "边界规则": {
+                "direct_mode": "none",
+                "allow_boundary_bridge": False,
+                "allow_product_merge": False,
+                "half_leaf_three_way": False,
+                "墙口配额": {"蓝铁矿": 1, "源矿": 0},
+            },
+        }
+        q_d4_bot = {
+            "根框": [70, 70],
+            "框": [0, 66, 6, 4],
+            "规格": {"炼蓝铁块": 1},
+            "成品箱": [],
+            "空地": [],
+            "墙口": [
+                {"边": "下", "起": 0, "矿": "蓝铁矿"},
+                {"边": "下", "起": 3, "矿": None},
+            ],
+            "墙口配额": {"蓝铁矿": 1, "源矿": 0},
+            "过界带": [
+                {"id": 0, "边": "上", "向": "出", "货": "蓝铁块", "速": 20, "段": [0, 5], "格": None}
+            ],
+            "供电": {"mode": "self_contained", "fixed_poles": [], "forbidden_poles": []},
+            "边界规则": {
+                "direct_mode": "none",
+                "allow_boundary_bridge": False,
+                "allow_product_merge": False,
+                "half_leaf_three_way": False,
+                "墙口配额": {"蓝铁矿": 1, "源矿": 0},
+            },
+        }
+        for lbl_d4, q_d4_ok in (("D4_4x6_left", q_d4_left), ("D4_6x4_bot", q_d4_bot)):
+            self.assertEqual(bare_table.check_arith_l1_plus_infeasible(q_d4_ok), (False, ""), lbl_d4)
+            res_d4 = leaf.solve_leaf(q_d4_ok, budget_s=10.0, workers=1)
+            self.assertEqual(res_d4.status, "FEASIBLE", lbl_d4)
+
         # (iii) C1 真违例：[0, 6, 4, 6] 贴满 2 座活跃左墙 + 1 台 3x3 -> 1 + 4 + 2 = 7 > 6
         q_c1_bad = {
             "根框": [70, 70],

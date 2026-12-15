@@ -4244,8 +4244,9 @@ class CutLibrary:
 
                 else:
                     self._cp_nospec_buckets[(has_core, v_nw)][anc_fk][v_wh][v_obj_id] = (cid, var_with_id)
-                self._hg_fp_raw[fp_var][v_obj_id] = (cid, var_with_id)
-                self._hg_fp_by_obj_id[v_obj_id] = fp_var
+                if not bool(evidence.get("custom_oracle", False)):
+                    self._hg_fp_raw[fp_var][v_obj_id] = (cid, var_with_id)
+                    self._hg_fp_by_obj_id[v_obj_id] = fp_var
                 self._variants_by_cid[cid][v_obj_id] = var_with_id
                 self._preinstall_cache = None
             else:
@@ -4985,6 +4986,19 @@ class CutLibrary:
             else None
         )
 
+        is_custom_oracle = (
+            prove_fn is not None
+            and getattr(prove_fn, "__name__", "")
+            not in (
+                "prove_relaxation_infeasible",
+                "_prove_l1_plus_for_cut_ablation",
+                "_seam_l1p_prover",
+            )
+        )
+
+        def _tag_ev(ev_d: dict[str, Any]) -> dict[str, Any]:
+            return dict(ev_d, custom_oracle=True) if is_custom_oracle else ev_d
+
         if prove_fn is None:
             try:
                 from .leaf import prove_relaxation_infeasible  # type: ignore
@@ -5079,12 +5093,12 @@ class CutLibrary:
         }
         cid = self.publish(
             base_rule,
-            {
+            _tag_ev({
                 "engine": "CP-SAT",
                 "status": "INFEASIBLE",
                 "mode": f"exact_{power_scope}_baseline",
                 "pinned": pin_windows is not None,
-            },
+            }),
             source,
         )
         best_rule = dict(self.rules[cid], id=cid)
@@ -5119,12 +5133,12 @@ class CutLibrary:
                         t_prove = dt if t_prove is None else max(t_prove, dt)
                     cid_q = self.publish(
                         cand_quota_rule,
-                        {
+                        _tag_ev({
                             "engine": "CP-SAT",
                             "status": "INFEASIBLE",
                             "mode": f"exact_{power_scope}_quota_ablated",
                             "pinned": best_rule.get("pinned_segments") is not None,
-                        },
+                        }),
                         source,
                     )
                     best_rule = dict(self.rules[cid_q], id=cid_q)
@@ -5157,12 +5171,12 @@ class CutLibrary:
                         t_prove = dt if t_prove is None else max(t_prove, dt)
                     cid2 = self.publish(
                         wide_face_rule,
-                        {
+                        _tag_ev({
                             "engine": "CP-SAT",
                             "status": "INFEASIBLE",
                             "mode": "exact_relaxed_full_face_ablated",
                             "pinned": False,
-                        },
+                        }),
                         source,
                     )
                     best_rule = dict(self.rules[cid2], id=cid2)
@@ -5294,12 +5308,12 @@ class CutLibrary:
                 if mis_changed:
                     cid_mis = self.publish(
                         cand_mis,
-                        {
+                        _tag_ev({
                             "engine": "CP-SAT",
                             "status": "INFEASIBLE",
                             "mode": f"exact_{power_scope}_mis_passthrough",
                             "pinned": cand_mis.get("pinned_segments") is not None,
-                        },
+                        }),
                         source,
                     )
                     best_rule = dict(self.rules[cid_mis], id=cid_mis)
@@ -5315,12 +5329,12 @@ class CutLibrary:
                         if _try_mis_cand(unpin_after_mis):
                             cid_up = self.publish(
                                 unpin_after_mis,
-                                {
+                                _tag_ev({
                                     "engine": "CP-SAT",
                                     "status": "INFEASIBLE",
                                     "mode": "exact_relaxed_mis_full_face_ablated",
                                     "pinned": False,
-                                },
+                                }),
                                 source,
                             )
                             best_rule = dict(self.rules[cid_up], id=cid_up)
@@ -5378,12 +5392,12 @@ class CutLibrary:
                         wide_w = dict(cand_base, w=None, h=h)
                         cid_w = self.publish(
                             wide_w,
-                            {
+                            _tag_ev({
                                 "engine": "CP-SAT",
                                 "status": "INFEASIBLE",
                                 "mode": "exact_relaxed_ablate_w",
                                 "tested_size": [w_sb, h],
-                            },
+                            }),
                             source,
                         )
                         best_rule = dict(self.rules[cid_w], id=cid_w)
@@ -5411,12 +5425,12 @@ class CutLibrary:
                             wide_pw = dict(cand_pw, w=None, h=h)
                             cid_pw = self.publish(
                                 wide_pw,
-                                {
+                                _tag_ev({
                                     "engine": "CP-SAT",
                                     "status": "INFEASIBLE",
                                     "mode": "exact_relaxed_ablate_w_periodic",
                                     "tested_size": [w_sb, h],
-                                },
+                                }),
                                 source,
                             )
                             best_rule = dict(self.rules[cid_pw], id=cid_pw)
@@ -5446,12 +5460,12 @@ class CutLibrary:
                         wide_h = dict(cand_base, w=w, h=None)
                         cid_h = self.publish(
                             wide_h,
-                            {
+                            _tag_ev({
                                 "engine": "CP-SAT",
                                 "status": "INFEASIBLE",
                                 "mode": "exact_relaxed_ablate_h",
                                 "tested_size": [w, h_sb],
-                            },
+                            }),
                             source,
                         )
                         if not (w < w_sb and w_ablated):
@@ -5480,12 +5494,12 @@ class CutLibrary:
                             wide_ph = dict(cand_ph, w=w, h=None)
                             cid_ph = self.publish(
                                 wide_ph,
-                                {
+                                _tag_ev({
                                     "engine": "CP-SAT",
                                     "status": "INFEASIBLE",
                                     "mode": "exact_relaxed_ablate_h_periodic",
                                     "tested_size": [w, h_sb],
-                                },
+                                }),
                                 source,
                             )
                             if not (w < w_sb and w_ablated):
@@ -5520,12 +5534,12 @@ class CutLibrary:
                     wide_wh = dict(cand_base, w=None, h=None)
                     cid_wh = self.publish(
                         wide_wh,
-                        {
+                        _tag_ev({
                             "engine": "CP-SAT",
                             "status": "INFEASIBLE",
                             "mode": "exact_relaxed_ablate_wh",
                             "tested_size": [w_sb, h_sb],
-                        },
+                        }),
                         source,
                     )
                     best_rule = dict(self.rules[cid_wh], id=cid_wh)

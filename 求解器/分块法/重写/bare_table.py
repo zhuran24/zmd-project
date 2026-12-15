@@ -1111,23 +1111,16 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
             if 4 * n0 + 12 * n1 + 10 * n2 + 2 * oh_full > 2 * h_eff + 2 * v5 + d_top + d_bot:
                 return True, "D3_strict_w5_5x5_track_rows"
 
-        # D4: 贴满墙 w==4, h==3*nw_left (对称 h==4, w==3*nw_bot) 零墙隙封死 3x3 制造机横向朝向
-        if n_mach3 > 0 and w == 4 and nw_left_in >= 1 and h == 3 * nw_left_in:
-            if h == 3:
-                v_m, _ = _max_direct_oriented_3x3_on_q(specs_d, boxes_l, flow, direct_mode, half_three, "上", "下")
-                if n_mach3 > v_m:
-                    return True, "D4_left_wall_w4_h3_no_horiz"
-            elif h == 6 and act_left_lb >= 1:
-                if direct_mode == "none" or (side_pin_cnt["上"] + side_pin_cnt["下"]) == 0:
-                    return True, "D4_left_wall_w4_h6_no_horiz"
-        if n_mach3 > 0 and h == 4 and nw_bot_in >= 1 and w == 3 * nw_bot_in:
-            if w == 3:
-                v_m, _ = _max_direct_oriented_3x3_on_q(specs_d, boxes_l, flow, direct_mode, half_three, "左", "右")
-                if n_mach3 > v_m:
-                    return True, "D4_bot_wall_h4_w3_no_horiz"
-            elif w == 6 and act_bot_lb >= 1:
-                if direct_mode == "none" or (side_pin_cnt["左"] + side_pin_cnt["右"]) == 0:
-                    return True, "D4_bot_wall_h4_w6_no_horiz"
+        # D4: 贴单座墙 w==4, h==3 (对称 h==4, w==3) 零墙隙封死 3x3 制造机横向朝向
+        # （注：h==6 / w==6 含闲置墙口时 3x3 可跨缝放置于 y=1..3 / x=1..3 并借内部行拐带，不可判死）
+        if n_mach3 > 0 and w == 4 and nw_left_in == 1 and h == 3:
+            v_m, _ = _max_direct_oriented_3x3_on_q(specs_d, boxes_l, flow, direct_mode, half_three, "上", "下")
+            if n_mach3 > v_m:
+                return True, "D4_left_wall_w4_h3_no_horiz"
+        if n_mach3 > 0 and h == 4 and nw_bot_in == 1 and w == 3:
+            v_m, _ = _max_direct_oriented_3x3_on_q(specs_d, boxes_l, flow, direct_mode, half_three, "左", "右")
+            if n_mach3 > v_m:
+                return True, "D4_bot_wall_h4_w3_no_horiz"
 
     direct_out_ok = direct_mode in ("out_only", "both")
     # w==1 左墙取货口中格朝右直出、h==1 下墙取货口中格朝上直出（仅限 direct_out_ok 且该侧有出矿过界带）
