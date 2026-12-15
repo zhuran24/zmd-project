@@ -3,6 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdlib>
+#ifdef __linux__
+#include <csignal>
+#include <sys/prctl.h>
+#include <unistd.h>
+#endif
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -785,6 +791,14 @@ struct Search{
 };
 #ifndef ROUTE_GENERATOR
 int main(int argc,char**argv){
+#ifdef __linux__
+    // A cancelled solver must not leave a router writing into its former work directory.
+    if (const char* parent = std::getenv("ZMD_ROUTER_PARENT_PID")) {
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != std::strtol(parent, nullptr, 10)) {
+            return 1;
+        }
+    }
+#endif
     if(argc<5){cerr<<"joint STATE OUTPUT_PREFIX SEED SECONDS [temperature] [restart seconds] [right pad]\n";return 2;}
     intensive=getenv("REAL_REPAIR")!=nullptr;
     bendPins=getenv("REAL_PIN_TURNS")!=nullptr;

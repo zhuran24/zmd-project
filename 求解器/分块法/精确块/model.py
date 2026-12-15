@@ -5,9 +5,9 @@ from functools import lru_cache
 from ortools.sat.python import cp_model as cp
 from config import SPECS, SIZES
 from irregular import FIELDS, interfaces
-from common import SIDES, step, edge, rect_cells, demand_rows
+from common import PRODUCTS, SIDES, step, edge, rect_cells, demand_rows
 from problem import geometry, core_options, normalize_core, normalize_boxes
-
+from role_groups import role_groups
 
 def loads(rows):
     return [(item, rate) for item, _, rates in rows for rate in rates]
@@ -24,260 +24,64 @@ def _wall_ore_quota(p):
     return {str(k): int(v) for k, v in raw.items() if int(v) > 0}
 
 
-def _synthesize_junctions(balance):
-    """Deterministically synthesize minimal 1x1 分流器 / 汇流器 roles for residual tags."""
-    by_item = defaultdict(list)
-    for (item, rate), cnt in sorted(balance.items()):
-        if cnt != 0:
-            by_item[item].append((rate, cnt))
-    junction_roles = []
-    jid = 0
-    for item in sorted(by_item):
-        total = sum(rate * cnt for rate, cnt in by_item[item])
-        if total != 0:
-            raise ValueError(f"物料收支不守恒 {item}: {total}")
-        rem = []
-        dst = []
-        for rate, cnt in sorted(by_item[item], reverse=True):
-            if cnt > 0:
-                rem.extend([rate] * cnt)
-            elif cnt < 0:
-                dst.extend([rate] * (-cnt))
-        parts = []
-        bysrc = defaultdict(list)
-        bydst = defaultdict(list)
-        a = b = 0
-        left = rem[0]
-        right = dst[0]
-        while a < len(rem):
-            q = min(left, right)
-            idx = len(parts)
-            parts.append([f"s{a}", f"d{b}", q])
-            bysrc[a].append(idx)
-            bydst[b].append(idx)
-            left -= q
-            right -= q
-            if not left:
-                a += 1
-                if a < len(rem):
-                    left = rem[a]
-            if not right:
-                b += 1
-                if b < len(dst):
-                    right = dst[b]
-
-        def make_tree(end, ids, in_or_out_rate):
-            nonlocal jid
-            kind = "分流器" if end == 0 else "汇流器"
-            tag_prefix = "分流" if end == 0 else "汇流"
-            name = f"{tag_prefix}{jid}"
-            jid += 1
-            if len(ids) <= 3:
-                branch_rates = [(item, parts[n][2]) for n in ids]
-                if end == 0:
-                    junction_roles.append(
-                        (name, 1, [(item, in_or_out_rate)], branch_rates, dict(kind=kind, item=item))
-                    )
-                else:
-                    junction_roles.append(
-                        (name, 1, branch_rates, [(item, in_or_out_rate)], dict(kind=kind, item=item))
-                    )
-            else:
-                first_two = [(item, parts[n][2]) for n in ids[:2]]
-                rem_rate = sum(parts[n][2] for n in ids[2:])
-                branches = [*first_two, (item, rem_rate)]
-                if end == 0:
-                    junction_roles.append(
-                        (name, 1, [(item, in_or_out_rate)], branches, dict(kind=kind, item=item))
-                    )
-                else:
-                    junction_roles.append(
-                        (name, 1, branches, [(item, in_or_out_rate)], dict(kind=kind, item=item))
-                    )
-                make_tree(end, ids[2:], rem_rate)
-
-        for lane, ids in sorted(bysrc.items()):
-            if len(ids) >= 2:
-                make_tree(0, ids, rem[lane])
-        for lane, ids in sorted(bydst.items()):
-            if len(ids) >= 2:
-                make_tree(1, ids, dst[lane])
-    return junction_roles
+def _role_groups(p):
+    br = p.get("边界规则", {})
+    units = []
+    balance = Counter()
+    for key, n in p["规格"].items():
+        if n:
+            r = SPECS[key]
+            units.append(
+                (key, n, loads(r["进货"]), loads(r["出货"]), dict(kind=r["机型"], spec=key))
+            )
+    for r in interfaces(p):
+        balance[r["货"], r["速"]] += 1 if r["向"] == "进" else -1
+    core = normalize_core(p)
+    wall_quota = _wall_ore_quota(p)
+    if wall_quota is not None:
+        for ore_name, cnt in wall_quota.items():
+            balance[ore_name, 20] += cnt
+    else:
+        for r in p.get("墙口", []):
+            if r.get("矿") is not None:
+                balance[r["矿"], 20] += r.get("数", 1)
+    for r in (core or {}).get("出矿", []):
+        balance[r["矿"], 20] += r["数"]
+    for i, box in enumerate(normalize_boxes(p)):
+        ins = demand_rows(box["收货"])
+        units.append((f"箱{i}", 1, ins, [], dict(kind="协议储存箱", box=i)))
+    if core:
+        balance.subtract(demand_rows(core.get("收货", [])))
+    return role_groups(
+        units,
+        balance,
+        PRODUCTS,
+        half_three=br.get("half_leaf_three_way", False),
+        allow_product_merge=br.get("allow_product_merge", True),
+        allow_junctions=bool(br) or p.get("允许分汇", False),
+    )
 
 
 def roles(p):
-    """计算逐标签收支。每株半圈种植可任选满口或双半口；可选开启半载粉碎三口与局部分汇。"""
-    br = p.get("边界规则", {})
-    half_three = bool(br.get("half_leaf_three_way", False))
-    allow_junctions = bool(br) or bool(p.get("允许分汇", False))
-    units = []
-    balance = Counter()
-    half = Counter()
-    half_crusher = 0
-    for key, n in p["规格"].items():
-        if not n:
-            continue
-        r = SPECS[key]
-        ins, outs = loads(r["进货"]), loads(r["出货"])
-        if "半圈种植" in key:
-            half[outs[0][0]] += n
-        elif half_three and key == "砂叶半载粉碎":
-            half_crusher += n
-        for _ in range(n):
-            balance.update(outs)
-            balance.subtract(ins)
-        units.append((key, n, ins, outs, dict(kind=r["机型"], spec=key)))
-    for r in interfaces(p):
-        balance[r["货"], r["速"]] += 1 if r["向"] == "进" else -1
-    core = normalize_core(p)
-    wall_quota = _wall_ore_quota(p)
-    if wall_quota is not None:
-        for ore_name, cnt in wall_quota.items():
-            balance[ore_name, 20] += cnt
-    else:
-        for r in p.get("墙口", []):
-            if r.get("矿") is not None:
-                balance[r["矿"], 20] += r.get("数", 1)
-    for r in (core or {}).get("出矿", []):
-        balance[r["矿"], 20] += r["数"]
-    for i, box in enumerate(normalize_boxes(p)):
-        ins = demand_rows(box["收货"])
-        units.append((f"箱{i}", 1, ins, [], dict(kind="协议储存箱", box=i)))
-        balance.subtract(ins)
-    if core:
-        balance.subtract(demand_rows(core.get("收货", [])))
-    split = {}
-    for item, count in half.items():
-        n = min(count, max(0, balance[item, 20]))
-        split[item] = n
-        balance[item, 20] -= n
-        balance[item, 10] += 2 * n
-    split_crusher = 0
-    if half_crusher:
-        split_crusher = min(half_crusher, max(0, balance["砂叶粉末", 20]))
-        balance["砂叶粉末", 20] -= split_crusher
-        balance["砂叶粉末", 10] += 2 * split_crusher
-    extra_junctions = []
-    if any(balance.values()):
-        if not allow_junctions:
-            raise ValueError(f"需要分汇，逐标签余量 {dict(balance)}")
-        extra_junctions = _synthesize_junctions(balance)
-    for key, n, ins, outs, fields in units:
-        if "半圈种植" in key:
-            item = outs[0][0]
-            k = split[item]
-            if k:
-                yield key + "双口", k, ins, [(item, 10)] * 2, fields
-            n -= k
-        elif half_three and key == "砂叶半载粉碎" and split_crusher:
-            yield key + "三口", split_crusher, ins, [("砂叶粉末", 10)] * 3, fields
-            n -= split_crusher
-        if n:
-            yield key, n, ins, outs, fields
-    yield from extra_junctions
+    """不附加可选分流器、优先一次汇入的基础角色，供旧题及占格下界使用。"""
+    for mode, payload in _role_groups(p):
+        if mode == "fixed":
+            yield payload
+        elif mode == "merge_options":
+            yield payload[0]
+        else:
+            base, multi, _, n, k = payload
+            yield multi[0], k, *multi[1:]
+            if n > k:
+                yield base[0], n - k, *base[1:]
 
 
 def _flexible_role_groups(p):
-    """为 Block.machines() 生成完备角色组：allow_junctions=True 时允许半圈种植/半载粉碎在多口直出与少口+1x1分流器之间自由择优。"""
-    br = p.get("边界规则", {})
-    half_three = bool(br.get("half_leaf_three_way", False))
-    allow_junctions = bool(br) or bool(p.get("允许分汇", False))
-    if not allow_junctions:
-        for row in roles(p):
-            yield ("fixed", row)
-        return
-
-    units = []
-    balance = Counter()
-    half = Counter()
-    half_crusher = 0
-    for key, n in p["规格"].items():
-        if not n:
-            continue
-        r = SPECS[key]
-        ins, outs = loads(r["进货"]), loads(r["出货"])
-        if "半圈种植" in key:
-            half[outs[0][0]] += n
-        elif half_three and key == "砂叶半载粉碎":
-            half_crusher += n
-        for _ in range(n):
-            balance.update(outs)
-            balance.subtract(ins)
-        units.append((key, n, ins, outs, dict(kind=r["机型"], spec=key)))
-    for r in interfaces(p):
-        balance[r["货"], r["速"]] += 1 if r["向"] == "进" else -1
-    core = normalize_core(p)
-    wall_quota = _wall_ore_quota(p)
-    if wall_quota is not None:
-        for ore_name, cnt in wall_quota.items():
-            balance[ore_name, 20] += cnt
+    if p.get("边界规则") or p.get("允许分汇"):
+        yield from _role_groups(p)
     else:
-        for r in p.get("墙口", []):
-            if r.get("矿") is not None:
-                balance[r["矿"], 20] += r.get("数", 1)
-    for r in (core or {}).get("出矿", []):
-        balance[r["矿"], 20] += r["数"]
-    for i, box in enumerate(normalize_boxes(p)):
-        ins = demand_rows(box["收货"])
-        units.append((f"箱{i}", 1, ins, [], dict(kind="协议储存箱", box=i)))
-        balance.subtract(ins)
-    if core:
-        balance.subtract(demand_rows(core.get("收货", [])))
-
-    split = {}
-    for item, count in half.items():
-        k = min(count, max(0, balance[item, 20]))
-        split[item] = k
-        balance[item, 20] -= k
-        balance[item, 10] += 2 * k
-    split_crusher = 0
-    if half_crusher:
-        split_crusher = min(half_crusher, max(0, balance["砂叶粉末", 20]))
-        balance["砂叶粉末", 20] -= split_crusher
-        balance["砂叶粉末", 10] += 2 * split_crusher
-
-    extra_junctions = _synthesize_junctions(balance) if any(balance.values()) else []
-
-    for key, n, ins, outs, fields in units:
-        if "半圈种植" in key and split.get(outs[0][0], 0) > 0:
-            item = outs[0][0]
-            k = split[item]
-            yield (
-                "flex_split",
-                (
-                    (key, ins, outs, fields),
-                    (key + "双口", ins, [(item, 10)] * 2, fields),
-                    (
-                        f"选分流_{key}",
-                        [(item, 20)],
-                        [(item, 10)] * 2,
-                        dict(kind="分流器", item=item),
-                    ),
-                    n,
-                    k,
-                ),
-            )
-        elif half_three and key == "砂叶半载粉碎" and split_crusher > 0:
-            yield (
-                "flex_split",
-                (
-                    (key, ins, outs, fields),
-                    (key + "三口", ins, [("砂叶粉末", 10)] * 3, fields),
-                    (
-                        f"选分流_{key}",
-                        [("砂叶粉末", 20)],
-                        [("砂叶粉末", 10)] * 2,
-                        dict(kind="分流器", item="砂叶粉末"),
-                    ),
-                    n,
-                    split_crusher,
-                ),
-            )
-        else:
-            yield ("fixed", (key, n, ins, outs, fields))
-
-    for jrow in extra_junctions:
-        yield ("fixed", jrow)
+        for row in roles(p):
+            yield "fixed", row
 
 
 class Block:
@@ -354,6 +158,11 @@ class Block:
                 m.new_bool_var("") for _ in range(3)
             ]
             m.add(self.track[c] == self.belt[c] + self.bridge[c])
+
+        for cell in br.get("forbid_bridge_cells", ()):
+            bridge = self.bridge.get(tuple(cell))
+            if bridge is not None:
+                m.add(bridge == 0)
 
         raw_existing = (
             []
@@ -886,6 +695,14 @@ class Block:
                 key, count, ins, outs, fields = payload
                 vs = build_role_poses(key, ins, outs, fields)
                 m.add(sum(vs) == count)
+            elif mode == "merge_options":
+                _, choices = payload
+                modes = [m.new_bool_var("") for _ in choices]
+                m.add_exactly_one(modes)
+                for use, roles_for_choice in zip(modes, choices):
+                    for role in roles_for_choice:
+                        m.add(sum(build_role_poses(*role)) == use)
+                self.max_optional_junctions += max((len(row) - 1 for row in choices), default=0)
             else:
                 base_r, multi_r, split_r, total_count, split_k = payload
                 vs_base = build_role_poses(*base_r)

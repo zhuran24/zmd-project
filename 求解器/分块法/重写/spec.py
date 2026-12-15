@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 import json
 import math
@@ -35,6 +35,7 @@ MAX_DEDICATED_BOXES: int = 6
 
 # Stage A 实测标定叶规模上限与零魔数后缀池化单调生存净余格阶梯（下标 0..16 对应块内制造台数）：
 # n<=6 -> 0, n=7 -> 104, n=8..13 -> 113, n=14..16 -> 138（n>16 禁止一步作叶）
+DEFAULT_MAX_SLOTS = 8
 C_LEAF_MAX: int = 16
 F_MIN_HONEST: tuple[int, ...] = (
     0,
@@ -55,6 +56,8 @@ F_MIN_HONEST: tuple[int, ...] = (
     138,
     138,
 )
+
+SMALL_LEAF_MACHINES = max(i for i, value in enumerate(F_MIN_HONEST) if value == 0)
 
 SIDES: tuple[str, ...] = ("上", "右", "下", "左")
 OPPOSITE_SIDE: dict[str, str] = {"上": "下", "下": "上", "左": "右", "右": "左"}
@@ -167,6 +170,16 @@ class FacilityPolicy:
         object.__setattr__(self, "wall_policy", wp)
         object.__setattr__(self, "half_leaf_three_way", bool(self.half_leaf_three_way))
         object.__setattr__(self, "allow_product_merge", bool(self.allow_product_merge))
+
+    def restricted_by(self, rules: dict[str, Any]) -> FacilityPolicy:
+        """上层可关闭可选接法。子题或重试已明确关闭的接法不能由默认配置重新启用。"""
+        return replace(
+            self,
+            allow_product_merge=self.allow_product_merge
+            and rules.get("allow_product_merge", True),
+            half_leaf_three_way=self.half_leaf_three_way
+            and rules.get("half_leaf_three_way", True),
+        )
 
 
 @dataclass(frozen=True)
@@ -322,6 +335,35 @@ def spec_io_variants(
         if triple != outs:
             variants.append((ins, triple))
     return variants
+
+
+def product_merger_inputs(q: dict[str, Any]) -> list[tuple[str, tuple[int, ...]]]:
+    """由本块自产、外部传入的成品带速，列出可能的二入、三入汇流器。
+    取若干条来源，逐条分给至多三个输入。一个输入也可由前级汇流而来。
+    """
+    sources: dict[str, list[int]] = {item: [] for item in PRODUCTS}
+    for sp, n in q["规格"].items():
+        for item, rate in spec_loads(SPECS[sp]["出货"]):
+            if item in sources:
+                sources[item].extend([rate] * n)
+    for pin in q.get("过界带", []):
+        if pin["向"] == "进" and pin["货"] in sources:
+            sources[pin["货"]].append(pin["速"])
+    choices = []
+    for item, rates in sources.items():
+        if len(rates) < 2:
+            continue
+        states = {()}
+        for rate in rates:
+            for prev in tuple(states):
+                if sum(prev) + rate > RATE_UNIT:
+                    continue
+                if len(prev) < 3:
+                    states.add(tuple(sorted((*prev, rate))))
+                for idx, old in enumerate(prev):
+                    states.add(tuple(sorted((*prev[:idx], old + rate, *prev[idx + 1 :]))))
+        choices.extend((item, row) for row in sorted(states) if len(row) >= 2)
+    return choices
 
 
 def enumerate_product_lanes(allow_product_merge: bool = False) -> dict[str, list[tuple[int, ...]]]:
@@ -861,14 +903,14 @@ def core_bound_valid(q: dict[str, Any]) -> bool:
             ):
                 continue
             if _side_strip_feasible(
-                q, s0, c0, usable_out_coords[s0], gaps[s0], cross_out_on_side, (w_root, h_root), cell_blocked
+                q, s0, c0, usable_out_coords[s0], gaps[s0], cross_out_on_side, cell_blocked
             ) and _side_strip_feasible(
-                q, s1, c1, usable_out_coords[s1], gaps[s1], cross_out_on_side, (w_root, h_root), cell_blocked
+                q, s1, c1, usable_out_coords[s1], gaps[s1], cross_out_on_side, cell_blocked
             ):
                 # 同时检查存货边若朝向左墙/底墙时的墙口窄走廊界（k_core_side == 0）
                 if all(
                     _side_strip_feasible(
-                        q, sin, Counter(), [], gaps[sin], cross_out_on_side, (w_root, h_root), cell_blocked
+                        q, sin, Counter(), [], gaps[sin], cross_out_on_side, cell_blocked
                     )
                     for sin in in_sides
                 ):
@@ -898,11 +940,9 @@ def _side_strip_feasible(
     usable_coords: list[int],
     gap: int,
     cross_out_on_side: dict[str, list[tuple[str, int, int]]],
-    root_size: tuple[int, int],
     cell_blocked: Any,
 ) -> bool:
     """核验核心某一侧（含 `gap == 0` 跨缝直出与 `1 <= w_corr <= 2` 窄走廊）的出矿逃逸容量。"""
-    w_root, h_root = root_size
     x0, y0, w, h = map(int, q["框"])
     cx, cy = map(int, q["核心"]["左上"])
     k_core = sum(side_ores.values())
@@ -926,129 +966,62 @@ def _side_strip_feasible(
         ]
         return _max_interval_matching(usable_coords, total_ivs) >= k_core
 
-    # B) 计算该侧与子块边（或左/底墙口列/行）之间的真实净走廊厚度 w_corr 及跨度内墙口出矿数
-    wall_ores_in_span: Counter[str] = Counter()
-    has_wall_strip = False
-    quota_cfg = extract_wall_ore_quota(q)
-    all_walls = q.get("墙口", [])
-    all_walls_active = (
-        quota_cfg is None
-        or sum(quota_cfg.values()) >= len(all_walls)
-    )
-    if side == "左" and x0 == 0:
-        for wp in all_walls:
-            if wp["边"] == "左":
-                has_wall_strip = True
-                port_y = int(wp["起"]) + 1
-                if cy <= port_y < cy + 9:
-                    if quota_cfg is not None:
-                        if all_walls_active:
-                            wall_ores_in_span["源矿"] += 1
-                    elif wp.get("矿") in ORES:
-                        wall_ores_in_span[str(wp["矿"])] += 1
-                elif rects_overlap((cx, cy, 9, 9), [0, int(wp["起"]), 1, 3]):
-                    return False
-    elif side == "下" and y0 + h == h_root:
-        for wp in all_walls:
-            if wp["边"] == "下":
-                has_wall_strip = True
-                port_x = int(wp["起"]) + 1
-                if cx <= port_x < cx + 9:
-                    if quota_cfg is not None:
-                        if all_walls_active:
-                            wall_ores_in_span["源矿"] += 1
-                    elif wp.get("矿") in ORES:
-                        wall_ores_in_span[str(wp["矿"])] += 1
-                elif rects_overlap((cx, cy, 9, 9), [int(wp["起"]), h_root - 1, 3, 1]):
-                    return False
+    # 沿核心的坐标记作 along，垂直于这条边的坐标记作 across。
+    # 机身需要连续宽度，走带只需要某一格可通，两者分别计算。
+    vertical = side in ("左", "右")
+    along = cy if vertical else cx
+    lo, hi = (y0, y0 + h) if vertical else (x0, x0 + w)
+    lateral = ("上", "下") if vertical else ("左", "右")
+    across = {
+        "左": range(x0, cx),
+        "右": range(cx + 9, x0 + w),
+        "上": range(y0, cy),
+        "下": range(cy + 9, y0 + h),
+    }[side]
 
-    # 若跨度内有墙口，其正对首格必须不撞核心（即 w_corr = gap - 1 >= 1）
-    w_corr = gap - (1 if has_wall_strip else 0)
-    m_wall = sum(wall_ores_in_span.values())
-    if m_wall > 0 and w_corr <= 0:
+    walls = [wp for wp in q.get("墙口", []) if wp["边"] == side]
+    if gap > 3:
+        return True
+    if gap == 3:
+        # 贴墙一列有连续三格能放机身，就不能要求矿一定从走廊逃出。
+        occupied = {int(wp["起"]) + j for wp in walls for j in range(3)}
+        if any(
+            all(k not in occupied for k in range(start, start + 3))
+            for start in range(max(lo, along - 2), min(hi - 2, along + 9))
+        ):
+            return True
+
+    quota = extract_wall_ore_quota(q)
+    active = quota is None or sum(quota.values()) == len(q["墙口"])
+    span_ports = sum(along <= wp["起"] + 1 < along + 9 for wp in walls) if active else 0
+    if span_ports and gap == 1:
         return False
-
-    # C) 当净走廊宽度 1 <= w_corr <= 2 时，放不下任何 >=3x3 机器/储存箱，所有矿必须从走廊两端或面对的子块边流出
-    total_into_corr = k_core + m_wall
-    if total_into_corr == 0 or w_corr > 2:
+    required = k_core + span_ports
+    if not required:
         return True
 
-    # 面对子块边（非贴墙侧）上的同跨度出矿过界带容量
-    face_exits: Counter[str] = Counter()
-    if not has_wall_strip:
-        span_lo, span_hi = (cx, cx + 8) if side in ("上", "下") else (cy, cy + 8)
-        for it, lo, hi in cross_out_on_side[side]:
-            if it in ORES and max(lo, span_lo) <= min(hi, span_hi):
-                face_exits[it] += 1
+    def open_at(a: int, b: int) -> bool:
+        return not cell_blocked((b, a) if vertical else (a, b))
 
-    # 走廊两端开口格数（落在本块内部未被固定障碍堵住，或虽贴本块侧边但有原矿出界过界带）
-    if side in ("左", "右"):
-        cols = (
-            range(x0 + (1 if has_wall_strip else 0), cx)
-            if side == "左"
-            else range(cx + 9, x0 + w)
-        )
-        end_cap = 0
-        # 上端 y = cy - 1
-        if cy > y0:
-            end_cap += sum(1 for c in cols if not cell_blocked((c, cy - 1)))
-        elif cy == y0 and cy > 0:
-            end_cap += min(
-                len(cols),
-                sum(
-                    1
-                    for it, lo, hi in cross_out_on_side["上"]
-                    if it in ORES and max(lo, cols.start) <= min(hi, cols.stop - 1)
-                ),
-            )
-        # 下端 y = cy + 9
-        if cy + 9 < y0 + h:
-            end_cap += sum(1 for c in cols if not cell_blocked((c, cy + 9)))
-        elif cy + 9 == y0 + h and cy + 9 < h_root:
-            end_cap += min(
-                len(cols),
-                sum(
-                    1
-                    for it, lo, hi in cross_out_on_side["下"]
-                    if it in ORES and max(lo, cols.start) <= min(hi, cols.stop - 1)
-                ),
-            )
-    else:
-        rows = (
-            range(y0, cy)
-            if side == "上"
-            else range(cy + 9, y0 + h - (1 if has_wall_strip else 0))
-        )
-        end_cap = 0
-        # 左端 x = cx - 1
-        if cx > x0:
-            end_cap += sum(1 for r in rows if not cell_blocked((cx - 1, r)))
-        elif cx == x0 and cx > 0:
-            end_cap += min(
-                len(rows),
-                sum(
-                    1
-                    for it, lo, hi in cross_out_on_side["左"]
-                    if it in ORES and max(lo, rows.start) <= min(hi, rows.stop - 1)
-                ),
-            )
-        # 右端 x = cx + 9
-        if cx + 9 < x0 + w:
-            end_cap += sum(1 for r in rows if not cell_blocked((cx + 9, r)))
-        elif cx + 9 == x0 + w and cx + 9 < w_root:
-            end_cap += min(
-                len(rows),
-                sum(
-                    1
-                    for it, lo, hi in cross_out_on_side["右"]
-                    if it in ORES and max(lo, rows.start) <= min(hi, rows.stop - 1)
-                ),
-            )
+    def end_capacity(edge: str, inner: int, outer: int) -> int:
+        # 只有穿过该端实际需要的格可用，才计一条带。远处墙口不会占掉此处。
+        positions = [b for b in across if open_at(inner, b)]
+        if lo <= outer < hi:
+            return sum(open_at(outer, b) for b in positions)
+        windows = [(a, b) for item, a, b in cross_out_on_side[edge] if item in ORES]
+        return _max_interval_matching(positions, windows)
 
-    direct_used = sum(
-        min(side_ores[it] + wall_ores_in_span[it], face_exits[it]) for it in ORES
+    end_cap = end_capacity(lateral[0], along, along - 1) + end_capacity(
+        lateral[1], along + 8, along + 9
     )
-    return total_into_corr <= end_cap + direct_used
+    # 同侧正对分界线时，部分核心矿可以走面上的出带。墙口只在基地外墙，
+    # 该侧没有过界带，因而这里不需要给自由墙口配额提前指定矿种。
+    exits = Counter(
+        item
+        for item, a, b in cross_out_on_side[side]
+        if item in ORES and max(a, along) <= min(b, along + 8)
+    )
+    return required <= end_cap + sum(min(side_ores[ore], exits[ore]) for ore in ORES)
 
 
 def shape_counts(q: dict[str, Any], *, include_boxes: bool = True) -> tuple[int, int, int]:
@@ -1060,6 +1033,20 @@ def shape_counts(q: dict[str, Any], *, include_boxes: bool = True) -> tuple[int,
     if include_boxes:
         counts[0] += len(q.get("成品箱", []))
     return (counts[0], counts[1], counts[2])
+
+
+def empty_score_upper_bound(q: dict[str, Any]) -> tuple[int, int]:
+    """只扣必占机身、核心及墙口。预留框是要保住的下限，不能算作占地。"""
+    _, _, width, height = q["框"]
+    compulsory = machine_body_area(q)
+    for kind, count in (
+        ("协议核心", int(q.get("核心") is not None)),
+        ("仓库取货口", len(q.get("墙口") or [])),
+    ):
+        w, h = UNIT_SIZES[kind]
+        compulsory += count * w * h
+    area = max(0, width * height - compulsory)
+    return area, min(width, height, math.isqrt(area))
 
 
 def machine_body_area(q: dict[str, Any], *, include_boxes: bool = False) -> int:
@@ -1092,6 +1079,7 @@ def default_boundary_rules(
     direct_mode: str = "both",
     allow_boundary_bridge: bool = True,
     forbid_mouth_cells: Iterable[Iterable[Any]] = (),
+    forbid_bridge_cells: Iterable[Iterable[int]] = (),
 ) -> dict[str, Any]:
     fp = facility_policy or FacilityPolicy()
     if direct_mode not in DIRECT_MODES:
@@ -1104,16 +1092,44 @@ def default_boundary_rules(
         "forbid_mouth_cells": [
             [int(gx), int(gy), str(sd)] for gx, gy, sd in forbid_mouth_cells
         ],
+        "forbid_bridge_cells": [[int(x), int(y)] for x, y in forbid_bridge_cells],
+    }
+
+
+def local_boundary_bans(frame: Iterable[int], *rules: dict[str, Any]) -> dict[str, list]:
+    """拆块与合块共用全局坐标。禁口只跟随对应外边，禁桥始终跟随所在格。"""
+    x, y, w, h = frame
+    edges = {"左": x, "右": x + w - 1, "上": y, "下": y + h - 1}
+    mouths = {
+        (gx, gy, side)
+        for rule in rules
+        for gx, gy, side in rule.get("forbid_mouth_cells", ())
+        if x <= gx < x + w
+        and y <= gy < y + h
+        and (gx if side in ("左", "右") else gy) == edges[side]
+    }
+    bridges = {
+        (gx, gy)
+        for rule in rules
+        for gx, gy in rule.get("forbid_bridge_cells", ())
+        if x <= gx < x + w and y <= gy < y + h
+    }
+    return {
+        "forbid_mouth_cells": [list(cell) for cell in sorted(mouths)],
+        "forbid_bridge_cells": [list(cell) for cell in sorted(bridges)],
     }
 
 
 def extract_wall_ore_quota(q: dict[str, Any]) -> dict[str, int] | None:
     """提取块级墙口矿种总配额 `{"蓝铁矿": a, "源矿": b}`；若未启用块级配额则返回 `None`。"""
-    raw = q.get("墙口配额")
-    if raw is None:
-        br = q.get("边界规则")
-        if isinstance(br, dict):
-            raw = br.get("墙口配额")
+    outer = _normalize_wall_quota(q.get("墙口配额"))
+    inner = _normalize_wall_quota((q.get("边界规则") or {}).get("墙口配额"))
+    if outer is not None and inner is not None and outer != inner:
+        raise ValueError("顶层 墙口配额 与 边界规则.墙口配额 不一致")
+    return outer if outer is not None else inner
+
+
+def _normalize_wall_quota(raw: Any) -> dict[str, int] | None:
     if raw is None:
         return None
     if not isinstance(raw, dict):
@@ -1130,7 +1146,9 @@ def extract_wall_ore_quota(q: dict[str, Any]) -> dict[str, int] | None:
     return quota
 
 
-def normalize_contract(q: dict[str, Any]) -> dict[str, Any]:
+def normalize_contract(
+    q: dict[str, Any], *, facility_policy: FacilityPolicy | None = None
+) -> dict[str, Any]:
     """返回拷贝并规范化后的子块契约 `q`（剔除 0 台规格，统一列表与整数类型，同步 `墙口配额`）。"""
     out = dict(q)
     out["根框"] = [int(v) for v in q.get("根框", [70, 70])]
@@ -1230,24 +1248,43 @@ def normalize_contract(q: dict[str, Any]) -> dict[str, Any]:
         "forbidden_poles": [[int(a), int(b)] for a, b in pwr.get("forbidden_poles", [])],
     }
     br = q.get("边界规则", {})
-    br_out: dict[str, Any] = {
-        "direct_mode": str(br.get("direct_mode", "both")),
-        "allow_boundary_bridge": bool(br.get("allow_boundary_bridge", True)),
-        "allow_product_merge": bool(
-            br.get("allow_product_merge", FacilityPolicy.allow_product_merge)
-        ),
-        "half_leaf_three_way": bool(
-            br.get("half_leaf_three_way", FacilityPolicy.half_leaf_three_way)
-        ),
-        "forbid_mouth_cells": [
-            [int(gx), int(gy), str(sd)]
-            for gx, gy, sd in br.get("forbid_mouth_cells", [])
-        ],
-    }
+    br_out = default_boundary_rules(
+        (facility_policy or FacilityPolicy()).restricted_by(br),
+        direct_mode=str(br.get("direct_mode", "both")),
+        allow_boundary_bridge=br.get("allow_boundary_bridge", True),
+        forbid_mouth_cells=br.get("forbid_mouth_cells", ()),
+        forbid_bridge_cells=br.get("forbid_bridge_cells", ()),
+    )
     if quota is not None:
         br_out["墙口配额"] = dict(quota)
     out["边界规则"] = br_out
     return out
+
+
+def relaxed_contract(
+    q: dict[str, Any],
+    *,
+    power_scope: str = "relaxed_ignore",
+    drop_pin_slots: bool = False,
+    drop_seam_forbids: bool = True,
+) -> dict[str, Any]:
+    """构造回割所依据的题目。去掉暂选桩位和局部禁令，只有单独重证才放开口位。"""
+    if power_scope not in ("relaxed_ignore", "self_contained"):
+        raise ValueError(f"非法回割供电模式 {power_scope}")
+    result = dict(q)
+    result["供电"] = {"mode": power_scope, "fixed_poles": [], "forbidden_poles": []}
+    if drop_seam_forbids:
+        result["边界规则"] = dict(
+            q.get("边界规则") or {}, forbid_mouth_cells=[], forbid_bridge_cells=[]
+        )
+    if drop_pin_slots:
+        x, y, w, h = q["框"]
+        pins = []
+        for pin in q.get("过界带") or []:
+            start, length = (y, h) if pin["边"] in ("左", "右") else (x, w)
+            pins.append(dict(pin, 格=None, 段=[start, start + length - 1]))
+        result["过界带"] = pins
+    return result
 
 
 def check_material_balance(q: dict[str, Any]) -> Counter[str]:
@@ -1554,10 +1591,13 @@ def _pole_covers_rect(pole_xy: Iterable[int], rect: Iterable[int]) -> bool:
     return rx <= px + 6 and rx + rw > px - 5 and ry <= py + 6 and ry + rh > py - 5
 
 
-def validate_subblock_contract(q: dict[str, Any]) -> None:
-    """严格校验统一子块契约 `q` 的几何合法性、单品专收箱边界、核心边界及物料守恒。
+def validate_subblock_contract(
+    q: dict[str, Any], *, check_fit: bool = True, virtual_edges: bool = False
+) -> None:
+    """检查契约格式、设施、边界和物料收支。
 
-    校验不通过时抛出 `ValueError`（绝不将非法契约误交给下层产假几何割）。
+    叶求解可将放不下、口位冲突等留给精确模型证明。回割重证时允许在
+    原框四边各外扩一个虚拟邻格，供最大跨度的过界带使用。
     """
     required_keys = {
         "根框",
@@ -1583,7 +1623,8 @@ def validate_subblock_contract(q: dict[str, Any]) -> None:
     ):
         raise ValueError(f"非法根框: {root_box}")
     w_root, h_root = root_box
-    if not (1 <= w_root <= 70 and 1 <= h_root <= 70):
+    limit = 72 if virtual_edges else 70
+    if not (1 <= w_root <= limit and 1 <= h_root <= limit):
         raise ValueError(f"根框尺寸越界: {root_box}")
 
     if (
@@ -1593,7 +1634,7 @@ def validate_subblock_contract(q: dict[str, Any]) -> None:
     ):
         raise ValueError(f"非法子块框: {frame}")
     x0, y0, w, h = frame
-    if x0 < 0 or y0 < 0 or w < 1 or h < 1 or x0 + w > w_root or y0 + h > h_root:
+    if not (0 <= x0 <= w_root - w and 0 <= y0 <= h_root - h and 1 <= w <= 70 and 1 <= h <= 70):
         raise ValueError(f"子块框越出根框: 框={frame}, 根框={root_box}")
 
     # 边界规则
@@ -1615,6 +1656,12 @@ def validate_subblock_contract(q: dict[str, Any]) -> None:
             and 0 <= gy < h_root
         ):
             raise ValueError(f"forbid_mouth_cells 坐标越界: {entry}")
+
+    for entry in br.get("forbid_bridge_cells", []):
+        if len(entry) != 2 or not all(isinstance(v, int) for v in entry):
+            raise ValueError(f"非法 forbid_bridge_cells 项: {entry}")
+        if not (0 <= entry[0] < w_root and 0 <= entry[1] < h_root):
+            raise ValueError(f"forbid_bridge_cells 坐标越界: {entry}")
 
     # 供电
     pwr = q["供电"]
@@ -1645,7 +1692,7 @@ def validate_subblock_contract(q: dict[str, Any]) -> None:
         if not isinstance(count, int) or count <= 0:
             raise ValueError(f"规格台数须为正整数: {spec_name}={count}")
         a, b = UNIT_SIZES[SPECS[spec_name]["机型"]]
-        if not ((a <= w and b <= h) or (b <= w and a <= h)):
+        if check_fit and not ((a <= w and b <= h) or (b <= w and a <= h)):
             raise ValueError(f"机型 {spec_name} ({a}x{b}) 两种朝向均放不进框 {w}x{h}")
 
     # 成品箱（0..6 座单品专收无线箱，每箱 1..3 口）
@@ -1664,7 +1711,7 @@ def validate_subblock_contract(q: dict[str, Any]) -> None:
                 raise ValueError(f"严禁单箱混收异种成品: 品={prod}, 带={(it, rate)}")
             if not isinstance(rate, int) or not (1 <= rate <= RATE_UNIT):
                 raise ValueError(f"非法成品带速率: {(it, rate)}")
-        if w < 3 or h < 3:
+        if check_fit and (w < 3 or h < 3):
             raise ValueError(f"3x3 协议储存箱放不进框 {w}x{h}")
 
     is_root_unsplit = (
@@ -1673,13 +1720,6 @@ def validate_subblock_contract(q: dict[str, Any]) -> None:
 
     # 墙口配额校验（支持块级配额或旧版逐口定矿）
     quota = extract_wall_ore_quota(q)
-    if (
-        q.get("墙口配额") is not None
-        and br.get("墙口配额") is not None
-        and extract_wall_ore_quota({"墙口配额": q["墙口配额"]})
-        != extract_wall_ore_quota({"墙口配额": br["墙口配额"]})
-    ):
-        raise ValueError("顶层 墙口配额 与 边界规则.墙口配额 不一致")
     if quota is not None and sum(quota.values()) > len(q["墙口"]):
         raise ValueError(
             f"墙口配额总数 {sum(quota.values())} 超出物理墙口槽位数 {len(q['墙口'])}"
@@ -1739,6 +1779,20 @@ def validate_subblock_contract(q: dict[str, Any]) -> None:
             crect = [cpos[0], cpos[1], 9, 9]
             if not rect_inside(crect, frame):
                 raise ValueError(f"核心 9x9 {crect} 超出子块框 {frame}")
+            axis = core.get("取货轴")
+            if axis not in ("上下", "左右"):
+                raise ValueError(f"非法核心取货轴: {axis}")
+            ores = parse_core_ores(core.get("出矿", []))
+            if sum(n for _, _, n in ores) > CORE_OUTLET_TOTAL or any(
+                n < 1 or ore not in ORES or (side is not None and side not in axis)
+                for side, ore, n in ores
+            ):
+                raise ValueError(f"非法核心出矿契约: {core}")
+            sinks = parse_core_sinks(core.get("收货", []))
+            if len(sinks) > CORE_INLET_TOTAL or any(
+                item not in ITEMS or not (1 <= rate <= RATE_UNIT) for item, rate in sinks
+            ):
+                raise ValueError(f"非法核心收货契约: {core}")
             fixed_rects.append(("核心", crect))
 
     for i in range(len(fixed_rects)):
@@ -1752,13 +1806,13 @@ def validate_subblock_contract(q: dict[str, Any]) -> None:
     for px, py in fixed_poles:
         prect = [px, py, 2, 2]
         for kind_name, frect in fixed_rects:
-            if rects_overlap(prect, frect):
+            if check_fit and rects_overlap(prect, frect):
                 raise ValueError(f"固定供电桩 {prect} 与 {kind_name} {frect} 重叠")
         for gx in range(max(x0, px), min(x0 + w, px + 2)):
             for gy in range(max(y0, py), min(y0 + h, py + 2)):
                 fixed_pole_cells_in_block.add((gx, gy))
 
-    if core is not None and not core_bound_valid(q):
+    if check_fit and core is not None and not core_bound_valid(q):
         raise ValueError("核心违反端口可用性或窄走廊流量守恒界 (core_bound_valid)")
 
     # 过界带校验
@@ -1813,12 +1867,19 @@ def validate_subblock_contract(q: dict[str, Any]) -> None:
             if not isinstance(slot, int) or not (lo <= slot <= hi):
                 raise ValueError(f"过界带指定格 {slot} 不在段 [{lo}, {hi}] 内: {pin}")
             bcell = boundary_cell(frame, side, slot)
-            if bcell in empty_cells or bcell in fixed_pole_cells_in_block:
+            if check_fit and (bcell in empty_cells or bcell in fixed_pole_cells_in_block):
                 raise ValueError(f"过界带指定格 {bcell} 落在空地或固定桩上: {pin}")
             key_sc = (side, bcell)
-            if key_sc in pinned_by_side_cell:
+            if check_fit and key_sc in pinned_by_side_cell:
                 raise ValueError(f"同边同一格重复绑定多条过界带: {key_sc}")
             pinned_by_side_cell[key_sc] = fid
+
+    # 19 种物品精确收支守恒
+    residual = check_material_balance(q)
+    if residual:
+        raise ValueError(f"子块物料收支不守恒，余量: {dict(residual)}")
+    if not check_fit:
+        return
 
     # 契约级零误杀最低占格下界（兼容待切分紧父框 q_6x3_shared、3x3 紧框、w=1 贴墙条与 1x1 分汇/桥；
     # 叶求解与 L1+ 筛则调用含内部设备通道对偶界的 compute_true_net_free / compute_exact_t_min）
@@ -1878,11 +1939,6 @@ def validate_subblock_contract(q: dict[str, Any]) -> None:
         raise ValueError(
             f"刚体与必占格面积超框: 需要至少 {min_required_area} > {w * h}"
         )
-
-    # 19 种物品精确收支守恒
-    residual = check_material_balance(q)
-    if residual:
-        raise ValueError(f"子块物料收支不守恒，余量: {dict(residual)}")
 
 
 def make_problem(

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 import copy
-import gc
+from functools import partial
 from hashlib import sha256
 import itertools
 import json
@@ -29,6 +29,10 @@ from time import monotonic
 from typing import Any, Callable
 
 from ortools.sat.python import cp_model as cp
+
+from .bare_table import prove_l1_plus_infeasible
+from 精确块.role_groups import UnbalancedFlow, role_groups
+from .spec import PRODUCTS, relaxed_contract
 
 SIZES3: tuple[tuple[int, int], ...] = ((3, 3), (5, 5), (6, 4))
 SIDES: tuple[str, ...] = ("上", "右", "下", "左")
@@ -774,6 +778,18 @@ def _validate_fixture_structure(fixture: object, kind: str) -> None:
                 raise ValueError(f"非法 fixed_wall_ores 项: {f_row}")
 
 
+def sqlite_cut_record(row: tuple) -> dict:
+    cid, rule_text, evidence_text, source_text = row
+    rule = json.loads(rule_text)
+    return {
+        "id": cid,
+        "kind": rule.get("kind"),
+        "rule": rule,
+        "evidence": json.loads(evidence_text),
+        "source": json.loads(source_text) if source_text else {},
+    }
+
+
 def validate_external_cut_record(rec: dict) -> tuple[str, dict, dict, dict]:
     """跨进程/跨机器外部永久割入库强门禁校验：先校验原始 SHA-256 摘要零拒收历史割，再自动归一化升级。"""
     if not isinstance(rec, dict):
@@ -1264,11 +1280,8 @@ def extract_boundary_assumptions(q: dict) -> dict:
         "allow_boundary_bridge": bool(boundary.get("allow_boundary_bridge", False)),
         "allow_product_merge": bool(boundary.get("allow_product_merge", False)),
         "half_leaf_three_way": bool(boundary.get("half_leaf_three_way", False)),
-        "has_forbid_mouths": bool(
-            boundary.get("forbid_mouth_cells")
-            or boundary.get("forbid_bridge_cells")
-            or q.get("禁用格")
-        ),
+        "has_forbid_mouths": bool(boundary.get("forbid_mouth_cells") or q.get("禁用格")),
+        "has_forbid_bridges": bool(boundary.get("forbid_bridge_cells")),
     }
 
 
@@ -1714,117 +1727,14 @@ def symmetric_variants(rule: dict, *, _already_normalized: bool = False) -> list
 variants = symmetric_variants
 
 
-def _synthesize_junction_roles_pure(
-    balance: Counter[tuple[str, int]],
-) -> list[tuple[str, int, tuple[tuple[str, int], ...], tuple[tuple[str, int], ...], dict[str, str]]]:
-    """纯 Python 精确复现 精确块/model.py:_synthesize_junctions，合成必选 1x1 分流器/汇流器角色。"""
-    by_item: dict[str, list[tuple[int, int]]] = defaultdict(list)
-    for (item, rate), cnt in sorted(balance.items()):
-        if cnt != 0:
-            by_item[item].append((int(rate), int(cnt)))
-    junction_roles: list[
-        tuple[str, int, tuple[tuple[str, int], ...], tuple[tuple[str, int], ...], dict[str, str]]
-    ] = []
-    jid = 0
-    for item in sorted(by_item):
-        total = sum(rate * cnt for rate, cnt in by_item[item])
-        if total != 0:
-            return []
-        rem: list[int] = []
-        dst: list[int] = []
-        for rate, cnt in sorted(by_item[item], reverse=True):
-            if cnt > 0:
-                rem.extend([rate] * cnt)
-            elif cnt < 0:
-                dst.extend([rate] * (-cnt))
-        if not rem or not dst:
-            continue
-        parts: list[list[Any]] = []
-        bysrc: dict[int, list[int]] = defaultdict(list)
-        bydst: dict[int, list[int]] = defaultdict(list)
-        a_i = b_i = 0
-        left = rem[0]
-        right = dst[0]
-        while a_i < len(rem):
-            q_v = min(left, right)
-            idx = len(parts)
-            parts.append([a_i, b_i, q_v])
-            bysrc[a_i].append(idx)
-            bydst[b_i].append(idx)
-            left -= q_v
-            right -= q_v
-            if left == 0:
-                a_i += 1
-                if a_i < len(rem):
-                    left = rem[a_i]
-            if right == 0:
-                b_i += 1
-                if b_i < len(dst):
-                    right = dst[b_i]
-
-        def make_tree(end: int, ids: list[int], in_or_out_rate: int) -> None:
-            nonlocal jid
-            kind = "分流器" if end == 0 else "汇流器"
-            name = f"{kind}{jid}"
-            jid += 1
-            if len(ids) <= 3:
-                branch_rates = tuple((item, int(parts[n_i][2])) for n_i in ids)
-                if end == 0:
-                    junction_roles.append(
-                        (name, 1, ((item, in_or_out_rate),), branch_rates, {"kind": kind, "item": item})
-                    )
-                else:
-                    junction_roles.append(
-                        (name, 1, branch_rates, ((item, in_or_out_rate),), {"kind": kind, "item": item})
-                    )
-            else:
-                first_two = [(item, int(parts[n_i][2])) for n_i in ids[:2]]
-                rem_rate = sum(int(parts[n_i][2]) for n_i in ids[2:])
-                branches = tuple([*first_two, (item, int(rem_rate))])
-                if end == 0:
-                    junction_roles.append(
-                        (name, 1, ((item, in_or_out_rate),), branches, {"kind": kind, "item": item})
-                    )
-                else:
-                    junction_roles.append(
-                        (name, 1, branches, ((item, in_or_out_rate),), {"kind": kind, "item": item})
-                    )
-                make_tree(end, ids[2:], int(rem_rate))
-
-        for lane, ids in sorted(bysrc.items()):
-            if len(ids) >= 2:
-                make_tree(0, ids, rem[lane])
-        for lane, ids in sorted(bydst.items()):
-            if len(ids) >= 2:
-                make_tree(1, ids, dst[lane])
-    return junction_roles
-
-
-def _flexible_role_groups_from_rule(rule: dict) -> list[tuple[str, Any]]:
-    """从归一化 exact_relaxed 割提取与 精确块/model.py:_flexible_role_groups 完全一致的物理角色超边（100% 保留 flex_split 特权）。"""
+def _flexible_role_groups_from_rule(rule: dict):
     cat = _spec_catalog()
-    half_three = bool(rule.get("half_leaf_three_way", False))
-    units: list[tuple[str, int, tuple[tuple[str, int], ...], tuple[tuple[str, int], ...], dict[str, Any]]] = []
-    balance: Counter[tuple[str, int]] = Counter()
-    half: Counter[str] = Counter()
-    half_crusher = 0
-
-    for sp, raw_n in sorted((rule.get("specs") or {}).items()):
-        n = int(raw_n)
-        if n <= 0:
-            continue
-        info = cat[sp]
-        ins = info["ins"]
-        outs = info["outs"]
-        if "半圈种植" in sp:
-            half[outs[0][0]] += n
-        elif half_three and sp == "砂叶半载粉碎":
-            half_crusher += n
-        for t in outs:
-            balance[t] += n
-        for t in ins:
-            balance[t] -= n
-        units.append((sp, n, ins, outs, {"kind": info["kind"], "spec": sp}))
+    units = []
+    balance = Counter()
+    for sp, n in sorted((rule.get("specs") or {}).items()):
+        if n > 0:
+            info = cat[sp]
+            units.append((sp, n, info["ins"], info["outs"], {"kind": info["kind"], "spec": sp}))
 
     pseg = rule.get("pinned_segments")
     if pseg is not None:
@@ -1858,85 +1768,49 @@ def _flexible_role_groups_from_rule(rule: dict) -> list[tuple[str, Any]]:
     for b_idx, (_b_item, lanes) in enumerate(rule.get("boxes") or []):
         b_ins = tuple((str(it), int(rt)) for it, rt in lanes)
         units.append((f"箱{b_idx}", 1, b_ins, (), {"kind": "协议储存箱", "box": b_idx}))
-        for t in b_ins:
-            balance[t] -= 1
+    return role_groups(
+        units,
+        balance,
+        PRODUCTS,
+        half_three=bool(rule.get("half_leaf_three_way")),
+        allow_product_merge=bool(rule.get("allow_product_merge")),
+    )
 
-    split: dict[str, int] = {}
-    for item, count in half.items():
-        k = min(count, max(0, balance[(item, 20)]))
-        split[item] = k
-        if k > 0:
-            balance[(item, 20)] -= k
-            balance[(item, 10)] += 2 * k
-    split_crusher = 0
-    if half_crusher > 0:
-        split_crusher = min(half_crusher, max(0, balance[("砂叶粉末", 20)]))
-        if split_crusher > 0:
-            balance[("砂叶粉末", 20)] -= split_crusher
-            balance[("砂叶粉末", 10)] += 2 * split_crusher
 
-    extra_junctions = _synthesize_junction_roles_pure(balance) if any(balance.values()) else []
-    out_groups: list[tuple[str, Any]] = []
-    for key, n, ins, outs, fields in units:
-        if "半圈种植" in key and split.get(outs[0][0], 0) > 0:
-            item = outs[0][0]
-            k = split[item]
-            out_groups.append(
-                (
-                    "flex_split",
-                    (
-                        (key, ins, outs, fields),
-                        (key + "双口", ins, ((item, 10), (item, 10)), fields),
-                        (f"选分流_{key}", ((item, 20),), ((item, 10), (item, 10)), {"kind": "分流器", "item": item}),
-                        n,
-                        k,
-                    ),
-                )
-            )
-        elif half_three and key == "砂叶半载粉碎" and split_crusher > 0:
-            out_groups.append(
-                (
-                    "flex_split",
-                    (
-                        (key, ins, outs, fields),
-                        (key + "三口", ins, (("砂叶粉末", 10), ("砂叶粉末", 10), ("砂叶粉末", 10)), fields),
-                        ("选分流_砂叶半载粉碎", (("砂叶粉末", 20),), (("砂叶粉末", 10), ("砂叶粉末", 10)), {"kind": "分流器", "item": "砂叶粉末"}),
-                        n,
-                        split_crusher,
-                    ),
-                )
-            )
-        else:
-            out_groups.append(("fixed", (key, n, ins, outs, fields)))
-    for jrow in extra_junctions:
-        out_groups.append(("fixed", jrow))
-    return out_groups
+def _physical_role(mode, payload):
+    """保留同时生效的端口和接法分组。重命名只作用于货物标签。"""
+    if mode == "fixed":
+        name, count, ins, outs, fields = payload
+        members = [(name, ins, outs, fields)]
+        counts = ()
+    elif mode == "flex_split":
+        base, multi, split, total, need = payload
+        members = [base, multi, split]
+        count, counts = 1, (total, need)
+    else:
+        junction, choices = payload
+        members = [member for choice in choices for member in choice]
+        if not choices:
+            name, _, ins, outs, fields = junction
+            members = [(name, ins, outs, fields)]
+        count, counts = 1, tuple(map(len, choices))
+    kinds = tuple(PHYS_KIND_MAP[fields["kind"]] for _, _, _, fields in members)
+    ports = tuple(
+        tuple(sorted(Counter(channels).items()))
+        for _, ins, outs, _ in members
+        for channels in (ins, outs)
+    )
+    return ((mode, kinds, counts), ports), count
 
 
 def extract_colored_hypergraph(rule: dict) -> dict[str, Any]:
-    """提取彩色物理角色超图（严守 tag=(item,rate) 严格双射与 flex_split 超边结构，绝不抹色混同）。"""
+    """按精确模型允许的接法建图，包括串联合流的中间带和禁止合流的情形。"""
     fix = rule["fixture"]
     agg_roles: Counter[tuple] = Counter()
     for mode, payload in _flexible_role_groups_from_rule(rule):
-        if mode == "fixed":
-            _key, count, ins, outs, fields = payload
-            pkind = PHYS_KIND_MAP[str(fields["kind"])]
-            ins_m = tuple(sorted(Counter((str(x[0]), int(x[1])) for x in ins).items()))
-            outs_m = tuple(sorted(Counter((str(x[0]), int(x[1])) for x in outs).items()))
-            agg_roles[("fixed", pkind, ins_m, outs_m)] += int(count)
-        else:
-            base_r, multi_r, split_r, total_count, split_k = payload
-            pkind = PHYS_KIND_MAP[str(base_r[3]["kind"])]
-            ins_b = tuple(sorted(Counter((str(x[0]), int(x[1])) for x in base_r[1]).items()))
-            outs_b = tuple(sorted(Counter((str(x[0]), int(x[1])) for x in base_r[2]).items()))
-            ins_m = tuple(sorted(Counter((str(x[0]), int(x[1])) for x in multi_r[1]).items()))
-            outs_m = tuple(sorted(Counter((str(x[0]), int(x[1])) for x in multi_r[2]).items()))
-            ins_s = tuple(sorted(Counter((str(x[0]), int(x[1])) for x in split_r[1]).items()))
-            outs_s = tuple(sorted(Counter((str(x[0]), int(x[1])) for x in split_r[2]).items()))
-            agg_roles[
-                ("flex_split", pkind, ins_b, outs_b, ins_m, outs_m, ins_s, outs_s, int(total_count), int(split_k))
-            ] += 1
-    role_items = tuple(sorted((rk, cnt) for rk, cnt in agg_roles.items()))
+        role, count = _physical_role(mode, payload)
+        agg_roles[role] += count
+    role_items = tuple(sorted(agg_roles.items()))
 
     pwa = tuple(rule.get("periodic_wall_axes") or ())
     if pwa:
@@ -2005,16 +1879,8 @@ def extract_colored_hypergraph(rule: dict) -> dict[str, Any]:
 
 def _collect_tags_in_hg(hg: dict[str, Any]) -> list[tuple[str, int]]:
     tags: set[tuple[str, int]] = set()
-    for rk, _ in hg["roles"]:
-        if rk[0] == "fixed":
-            for t, _ in rk[2]:
-                tags.add(t)
-            for t, _ in rk[3]:
-                tags.add(t)
-        else:
-            for idx in (2, 3, 4, 5, 6, 7):
-                for t, _ in rk[idx]:
-                    tags.add(t)
+    for (_, ports), _ in hg["roles"]:
+        tags.update(tag for group in ports for tag, _ in group)
     wmode, wpayload = hg["wall_colors"]
     if wmode == "fixed_wall_ores":
         for _, t in wpayload:
@@ -2040,21 +1906,9 @@ def _collect_tags_in_hg(hg: dict[str, Any]) -> list[tuple[str, int]]:
 
 def _apply_tag_renaming_hg(hg: dict[str, Any], mapping: dict[tuple[str, int], int]) -> tuple:
     new_roles = []
-    for rk, cnt in hg["roles"]:
-        if rk[0] == "fixed":
-            _, pkind, ins_m, outs_m = rk
-            n_ins = tuple(sorted((mapping[t], c) for t, c in ins_m))
-            n_outs = tuple(sorted((mapping[t], c) for t, c in outs_m))
-            new_roles.append((("fixed", pkind, n_ins, n_outs), cnt))
-        else:
-            _, pkind, ib, ob, im, om, is_, os_, tc, sk = rk
-            nib = tuple(sorted((mapping[t], c) for t, c in ib))
-            nob = tuple(sorted((mapping[t], c) for t, c in ob))
-            nim = tuple(sorted((mapping[t], c) for t, c in im))
-            nom = tuple(sorted((mapping[t], c) for t, c in om))
-            nis = tuple(sorted((mapping[t], c) for t, c in is_))
-            nos = tuple(sorted((mapping[t], c) for t, c in os_))
-            new_roles.append((("flex_split", pkind, nib, nob, nim, nom, nis, nos, tc, sk), cnt))
+    for (shape, ports), cnt in hg["roles"]:
+        mapped = tuple(tuple(sorted((mapping[t], c) for t, c in group)) for group in ports)
+        new_roles.append(((shape, mapped), cnt))
     new_roles.sort()
 
     wmode, wpayload = hg["wall_colors"]
@@ -2085,13 +1939,9 @@ def _apply_tag_renaming_hg(hg: dict[str, Any], mapping: dict[tuple[str, int], in
 
 def _project_hg_to_tags(hg: dict[str, Any], keep_tags: set[tuple[str, int]]) -> dict[str, Any]:
     roles_sub = []
-    for rk, cnt in hg["roles"]:
-        if rk[0] == "fixed":
-            tset = {t for t, _ in rk[2]} | {t for t, _ in rk[3]}
-        else:
-            tset = {t for idx in range(2, 8) for t, _ in rk[idx]}
-        if tset & keep_tags:
-            roles_sub.append((rk, cnt))
+    for (shape, ports), cnt in hg["roles"]:
+        if any(tag in keep_tags for group in ports for tag, _ in group):
+            roles_sub.append(((shape, ports), cnt))
     wmode, wpayload = hg["wall_colors"]
     if wmode == "fixed_wall_ores":
         wc_sub = (wmode, tuple((w3, (t if t in keep_tags else None)) for w3, t in wpayload))
@@ -2148,22 +1998,11 @@ def _canonicalize_tag_subset_with_order(
     exact_inc_by_tag: dict[tuple[str, int], tuple] = {}
     for t in sub_tags:
         role_occ = []
-        for idx_r, (rk, cnt) in enumerate(hg_sub["roles"]):
-            if rk[0] == "fixed":
-                in_c = sum(c for x_t, c in rk[2] if x_t == t)
-                out_c = sum(c for x_t, c in rk[3] if x_t == t)
-                if in_c or out_c:
-                    other_in = tuple(sorted((x_t, c) for x_t, c in rk[2] if x_t != t))
-                    other_out = tuple(sorted((x_t, c) for x_t, c in rk[3] if x_t != t))
-                    role_occ.append((idx_r, in_c, out_c, other_in, other_out, cnt))
-            else:
-                vec = tuple(sum(c for x_t, c in rk[pos] if x_t == t) for pos in range(2, 8))
-                if any(vec):
-                    others = tuple(
-                        tuple(sorted((x_t, c) for x_t, c in rk[pos] if x_t != t))
-                        for pos in range(2, 8)
-                    )
-                    role_occ.append((idx_r, vec, others, cnt))
+        for idx_r, ((_, ports), cnt) in enumerate(hg_sub["roles"]):
+            vec = tuple(sum(n for label, n in group if label == t) for group in ports)
+            if any(vec):
+                others = tuple(tuple(pair for pair in group if pair[0] != t) for group in ports)
+                role_occ.append((idx_r, vec, others, cnt))
         exact_inc_by_tag[t] = (base_color[t], tuple(role_occ))
 
     best_sig: tuple | None = None
@@ -2249,39 +2088,18 @@ def canonicalize_hypergraph(hg: dict[str, Any]) -> tuple:
     role_hyperedges: list[tuple[Any, set[tuple[str, int]]]] = []
     adj: dict[tuple[str, int], set[tuple[str, int]]] = {t: set() for t in tags}
 
-    for rk, cnt in hg["roles"]:
-        if rk[0] == "fixed":
-            _, pkind, ins_m, outs_m = rk
-            r_shape: tuple = (
-                "fixed",
-                pkind,
-                tuple(sorted(c for _, c in ins_m)),
-                tuple(sorted(c for _, c in outs_m)),
-                cnt,
-            )
-            tset: set[tuple[str, int]] = set()
-            for t, c in ins_m:
-                tag_inc[t].append(("r_in", r_shape, c))
+    for (shape, ports), cnt in hg["roles"]:
+        multiplicities = tuple(tuple(sorted(n for _, n in group)) for group in ports)
+        r_shape = (shape, multiplicities, cnt)
+        tset = set()
+        for pos, group in enumerate(ports):
+            for t, c in group:
+                tag_inc[t].append(("role", r_shape, pos, c))
                 tset.add(t)
-            for t, c in outs_m:
-                tag_inc[t].append(("r_out", r_shape, c))
-                tset.add(t)
-            if tset:
-                role_hyperedges.append((r_shape, tset))
-                for u in tset:
-                    adj[u].update(tset - {u})
-        else:
-            _, pkind, ib, ob, im, om, is_, os_, tc, sk = rk
-            r_shape = ("flex_split", pkind, len(ib), len(ob), len(im), len(om), tc, sk, cnt)
-            tset = set()
-            for lbl, arr in (("ib", ib), ("ob", ob), ("im", im), ("om", om), ("is", is_), ("os", os_)):
-                for t, c in arr:
-                    tag_inc[t].append((lbl, r_shape, c))
-                    tset.add(t)
-            if tset:
-                role_hyperedges.append((r_shape, tset))
-                for u in tset:
-                    adj[u].update(tset - {u})
+        if tset:
+            role_hyperedges.append((r_shape, tset))
+            for u in tset:
+                adj[u].update(tset - {u})
 
     wmode, wpayload = hg["wall_colors"]
     if wmode == "fixed_wall_ores":
@@ -2405,7 +2223,11 @@ def _hg_fast_fingerprint(rule: dict, *, inv_cache: tuple | None = None) -> tuple
 def rule_canonical_hypergraph_key(rule: dict) -> tuple | None:
     if rule.get("kind") != "exact_relaxed":
         return None
-    return canonicalize_hypergraph(extract_colored_hypergraph(rule))
+    try:
+        graph = extract_colored_hypergraph(rule)
+    except UnbalancedFlow:
+        return None
+    return canonicalize_hypergraph(graph)
 
 
 def rule_involved_items(rule: dict) -> set[str]:
@@ -3180,20 +3002,10 @@ def _is_zero_cost_arith_kill(q_chk: dict, *, drop_pin_slots: bool = False) -> bo
         )
     except Exception:
         return False
-    x0, y0, bw_c, bh_c = (int(v) for v in q_chk["框"])
+    _, _, bw_c, bh_c = (int(v) for v in q_chk["框"])
     if is_bare_impossible(rigid_counts(q_chk), bw_c, bh_c):
         return True
-    q_eval = q_chk
-    if drop_pin_slots and q_chk.get("过界带"):
-        q_eval = copy.deepcopy(q_chk)
-        for pin in q_eval.get("过界带") or []:
-            pin["格"] = None
-            sd = str(pin["边"])
-            pin["段"] = (
-                [y0, y0 + bh_c - 1]
-                if sd in ("左", "右")
-                else [x0, x0 + bw_c - 1]
-            )
+    q_eval = relaxed_contract(q_chk, drop_pin_slots=drop_pin_slots)
     return bool(check_arith_l1_plus_infeasible(q_eval)[0])
 
 
@@ -3460,6 +3272,45 @@ def _eligible_periodic_wall_axis(fixture: dict, w: int, h: int) -> str | None:
     return None
 
 
+PROOF_VERSION = 2
+
+
+def reusable_proof(rule: dict, evidence: dict) -> bool:
+    """旧版少算墙边运输格，也没有枚举三股成品的串联合流。
+
+    规则本身的摘要和几何对称与证明版本无关。旧结论只在其依赖的模型
+    没有放宽时继承。未经重证的受影响记录仍留在原文件，不可用于排除。
+    """
+    version = evidence.get("proof_version", 1)
+    if version == PROOF_VERSION:
+        return True
+    if version != 1:
+        return False
+    if rule["kind"] == "L1":
+        return True
+    fix = rule["fixture"]
+    walls = fix.get("walls", [])
+    if walls and (
+        sum(fix.get("wall_ore_quota") or ()) < len(walls)
+        or rule["shapes"][1]
+        and any(rule.get(k) in (None, 5) for k in ("w", "h"))
+    ):
+        return False
+    if not rule.get("allow_product_merge", False):
+        return True
+
+    inputs = Counter()
+    for _, io, item, _, count in rule.get("face", ()):
+        if io == "进" and item in PRODUCTS:
+            inputs[item] += count
+    catalog = _spec_catalog()
+    for name, count in rule.get("specs", {}).items():
+        for item, _ in catalog.get(name, {}).get("outs", ()):
+            if item in PRODUCTS:
+                inputs[item] += count
+    return all(n < 3 for n in inputs.values())
+
+
 class CutLibrary:
     """全层级直通共享的完备永久宽割库（二级桶索引、反链消冗余、JSONL 原子增量落盘与 SQLite 持久化）。"""
 
@@ -3489,6 +3340,7 @@ class CutLibrary:
         self._external_cursors: dict[Path, tuple[int, int, int]] = {}
         self._shared_exported_ids: set[str] = set()
         self._known_cut_ids: set[str] = set()
+        self.superseded_ids: set[str] = set()
         self.external_stats: dict[str, int] = {
             "imported": 0,
             "duplicates": 0,
@@ -3551,15 +3403,9 @@ class CutLibrary:
             if load_existing and self.jsonl_path.is_file():
                 for rec in load_jsonl_resilient(self.jsonl_path, repair_torn_tail=True):
                     try:
-                        raw_id = rec.get("id")
-                        norm_cid, norm_rule, ev, _ = validate_external_cut_record(rec)
+                        self.restore_record(rec)
                     except ValueError:
                         continue
-                    if isinstance(raw_id, str):
-                        self._known_cut_ids.add(raw_id)
-                    self._known_cut_ids.add(norm_cid)
-                    if norm_cid not in self.rules:
-                        self._index_rule(norm_cid, norm_rule, ev, allow_arith_skip=True)
             elif not load_existing and self.jsonl_path.exists():
                 atomic_write_bytes(self.jsonl_path, b"")
             if self.jsonl_path.is_file():
@@ -3588,17 +3434,10 @@ class CutLibrary:
                 """
             )
             if load_existing:
-                for raw_cid, r_txt, ev_txt in self.db.execute(
-                    "SELECT id, rule, evidence FROM cuts ORDER BY rowid"
+                for row in self.db.execute(
+                    "SELECT id, rule, evidence, source FROM cuts ORDER BY rowid"
                 ):
-                    rule = json.loads(r_txt)
-                    ev = json.loads(ev_txt)
-                    self._validate_evidence(rule, ev)
-                    clean_rule = normalize_cut_rule(rule)
-                    norm_cid = canonical_digest(clean_rule)
-                    self._known_cut_ids.update({str(raw_cid), norm_cid})
-                    if norm_cid not in self.rules:
-                        self._index_rule(norm_cid, clean_rule, ev, allow_arith_skip=True)
+                    self.restore_record(sqlite_cut_record(row))
 
         if self.shared_jsonl_path is not None:
             self.shared_jsonl_path.parent.mkdir(parents=True, exist_ok=True)
@@ -3695,14 +3534,50 @@ class CutLibrary:
         rows, new_cursor = read_jsonl_incremental(key_path, self._external_cursors.get(key_path))
         self._external_cursors[key_path] = new_cursor
 
-        imported = 0
-        duplicates = 0
-        rejected = 0
         same_as_local = (
             self.jsonl_path is not None and self.jsonl_path.resolve() == key_path
         )
 
         return self._import_rows_inner(rows, target=target, key_path=key_path, persist_to_local=persist_to_local, same_as_local=same_as_local)
+
+    def _accept_proof(self, cid: str, rule: dict, evidence: dict) -> bool:
+        if not reusable_proof(rule, evidence):
+            if cid not in self.rules:
+                self.superseded_ids.add(cid)
+            return False
+        self.superseded_ids.discard(cid)
+        return True
+
+    def _prepare_import(self, record: dict) -> tuple[str, dict, dict, dict] | None:
+        cid, rule, evidence, source = validate_external_cut_record(record)
+        if not self._accept_proof(cid, rule, evidence):
+            return None
+        self._known_cut_ids.update((record["id"], cid))
+        return cid, rule, evidence, source
+
+    def restore_record(self, record: dict) -> None:
+        """只加载历史证明，不写文件、不提升证明版本。"""
+        parsed = self._prepare_import(record)
+        if parsed is not None:
+            cid, rule, evidence, _ = parsed
+            if cid not in self.rules:
+                self._index_rule(cid, rule, evidence, allow_arith_skip=True)
+
+    def _save_sqlite_record(self, record: dict) -> None:
+        if self.db is None:
+            return
+        with self.db:
+            self.db.execute(
+                "INSERT OR REPLACE INTO cuts(id, kind, rule, evidence, source) VALUES(?,?,?,?,?)",
+                (
+                    record["id"],
+                    record["kind"],
+                    *(
+                        json.dumps(record[key], ensure_ascii=False, sort_keys=True)
+                        for key in ("rule", "evidence", "source")
+                    ),
+                ),
+            )
 
     def _import_rows_inner(
         self,
@@ -3726,15 +3601,15 @@ class CutLibrary:
                 continue
 
             try:
-                cid, clean_rule, ev, src_dict = validate_external_cut_record(rec)
+                parsed = self._prepare_import(rec)
             except ValueError:
                 rejected += 1
                 self.external_stats["rejected"] += 1
                 continue
 
-            if isinstance(raw_id, str):
-                self._known_cut_ids.add(raw_id)
-            self._known_cut_ids.add(cid)
+            if parsed is None:
+                continue
+            cid, clean_rule, ev, src_dict = parsed
 
             if target == self.shared_jsonl_path:
                 self._shared_exported_ids.add(cid)
@@ -3768,18 +3643,7 @@ class CutLibrary:
                     if not same_local_shared:
                         append_jsonl_durable(self.shared_jsonl_path, rec_payload)
                     self._shared_exported_ids.add(cid)
-                if self.db is not None:
-                    with self.db:
-                        self.db.execute(
-                            "INSERT OR IGNORE INTO cuts(id, kind, rule, evidence, source) VALUES(?,?,?,?,?)",
-                            (
-                                cid,
-                                clean_rule["kind"],
-                                json.dumps(clean_rule, ensure_ascii=False, sort_keys=True),
-                                json.dumps(ev, ensure_ascii=False, sort_keys=True),
-                                json.dumps(src_dict, ensure_ascii=False, sort_keys=True),
-                            ),
-                        )
+                self._save_sqlite_record(rec_payload)
             if self.skip_arith_redundant and is_rule_covered_by_static_arith(clean_rule):
                 self.arith_filtered_count += 1
                 duplicates += 1
@@ -3836,7 +3700,7 @@ class CutLibrary:
         return len(self.rules)
 
     def export_antichain_records(self, *, drop_arith_covered: bool = True) -> list[dict]:
-        """导出当前割库经 D4 双射、颜色投影反链消重及 14 条恒真线性不等式过滤后的无损精简永久割记录列表。"""
+        """导出活跃规则。默认省略可以由静态筛代替的规则。"""
         active_cids: set[str] = {cid_v for cid_v, _ in self.active_variants()}
         out_recs: list[dict] = []
         for cid, clean_rule in self.rules.items():
@@ -3868,7 +3732,7 @@ class CutLibrary:
     def preinstall_candidates(
         self, *, root_decide: bool, warm_ids: set[str]
     ) -> list[tuple[str, dict]]:
-        """O(1) 缓存返回未被 14 条线性式覆盖的纯无墙 L1 小核 + (子层) 周期外墙割 + 真命中热活跃割。"""
+        """缓存可预装的几何规则、子层周期墙口规则和近期命中的活跃规则。"""
         if self._preinstall_cache is None:
             root_list: list[tuple[str, dict]] = []
             sub_list: list[tuple[str, dict]] = []
@@ -4375,10 +4239,12 @@ class CutLibrary:
                 top_group[total_rigids][v_obj_id] = (cid, var_with_id)
 
     def publish(self, rule: dict, evidence: dict, source: dict | None = None) -> str:
-        """经完备性门禁核验与归一化后发布一条永久宽割，返回 cut_id。"""
+        """发布本次求解新证明的规则。已有记录使用 restore_record，保留原证明版本。"""
         self._validate_evidence(rule, evidence)
         clean_rule = normalize_cut_rule(rule)
         cid = canonical_digest(clean_rule)
+        evidence = dict(evidence, proof_version=PROOF_VERSION)
+        self.superseded_ids.discard(cid)
         self._known_cut_ids.add(cid)
         if cid in self.rules:
             return cid
@@ -4402,18 +4268,7 @@ class CutLibrary:
             if not same_file:
                 append_jsonl_durable(self.shared_jsonl_path, record_doc)
             self._shared_exported_ids.add(cid)
-        if self.db is not None:
-            with self.db:
-                self.db.execute(
-                    "INSERT OR IGNORE INTO cuts(id, kind, rule, evidence, source) VALUES(?,?,?,?,?)",
-                    (
-                        cid,
-                        clean_rule["kind"],
-                        json.dumps(clean_rule, ensure_ascii=False, sort_keys=True),
-                        json.dumps(evidence, ensure_ascii=False, sort_keys=True),
-                        json.dumps(src, ensure_ascii=False, sort_keys=True),
-                    ),
-                )
+        self._save_sqlite_record(record_doc)
         self._index_rule(cid, clean_rule, evidence)
         if self.log_stderr:
             print(
@@ -4986,26 +4841,20 @@ class CutLibrary:
             else None
         )
 
+        from .leaf import prove_relaxation_infeasible
+
+        if prove_fn is None:
+            prove_fn = prove_relaxation_infeasible
         is_custom_oracle = (
-            prove_fn is not None
-            and getattr(prove_fn, "__name__", "")
-            not in (
-                "prove_relaxation_infeasible",
-                "_prove_l1_plus_for_cut_ablation",
-                "_seam_l1p_prover",
-            )
+            prove_fn is not prove_relaxation_infeasible
+            and prove_fn is not prove_l1_plus_infeasible
         )
+
+        if prove_fn is prove_relaxation_infeasible:
+            prove_fn = partial(prove_fn, outer_deadline=deadline)
 
         def _tag_ev(ev_d: dict[str, Any]) -> dict[str, Any]:
             return dict(ev_d, custom_oracle=True) if is_custom_oracle else ev_d
-
-        if prove_fn is None:
-            try:
-                from .leaf import prove_relaxation_infeasible  # type: ignore
-
-                prove_fn = prove_relaxation_infeasible
-            except Exception:
-                prove_fn = None
 
         asm = extract_boundary_assumptions(q)
         if power_scope not in ("relaxed_ignore", "self_contained"):
@@ -5015,36 +4864,19 @@ class CutLibrary:
         ):
             return None
 
-        if power_scope == "relaxed_ignore":
-            clean_proven = (
-                already_proven_relaxed
-                and not asm["has_forbid_mouths"]
-                and not asm.get("has_forbid_bridges", False)
-                and not asm["has_fixed_poles"]
-                and not asm["has_forbidden_poles"]
-                and asm["power_mode"] == "relaxed_ignore"
-            )
-        else:
-            clean_proven = (
-                already_proven_relaxed
-                and not asm["has_forbid_mouths"]
-                and not asm.get("has_forbid_bridges", False)
-                and not asm["has_fixed_poles"]
-                and not asm["has_forbidden_poles"]
-                and asm["power_mode"] == power_scope
-            )
+        clean_proven = (
+            already_proven_relaxed
+            and not asm["has_forbid_mouths"]
+            and not asm["has_forbid_bridges"]
+            and not asm["has_fixed_poles"]
+            and not asm["has_forbidden_poles"]
+            and asm["power_mode"] == power_scope
+        )
         if not clean_proven:
-            if prove_fn is None:
-                return None
             sub_b = _next_subtest_budget(deadline, t_prove)
             if sub_b is None or sub_b <= 0.0:
                 return None
-            q_prove = copy.deepcopy(q)
-            q_prove["供电"] = {
-                "mode": power_scope,
-                "fixed_poles": [],
-                "forbidden_poles": [],
-            }
+            q_prove = relaxed_contract(q, power_scope=power_scope)
             t0 = monotonic()
             if not prove_fn(
                 q_prove, sub_b, workers=1, drop_pin_slots=False, drop_seam_forbids=True
@@ -5055,8 +4887,9 @@ class CutLibrary:
                 t_prove = dt if t_prove is None else max(t_prove, dt)
 
         # 先检查是否 L1 刚体装箱本身即无解（若是，直接提炼更宽的 L1 MIS + 三步消融割）
-        rem_l1 = _next_subtest_budget(deadline, t_prove)
-        if rem_l1 is not None and rem_l1 > 0.0:
+        # L1 自己给每次缩减和消轴分配时间，不能把单次估时再当成整组的时限。
+        rem_l1 = deadline - monotonic()
+        if rem_l1 > 0.0:
             st_l1, l1_rule = self.l1_screen(
                 q,
                 budget_s=rem_l1,
@@ -5104,7 +4937,7 @@ class CutLibrary:
         best_rule = dict(self.rules[cid], id=cid)
 
         # 消融 0：若原契约是固定混合矿种，测自由 "墙口配额" 亦证死时升级为不带 fixed_wall_ores 的通用配额宽割
-        if "fixed_wall_ores" in best_rule["fixture"] and prove_fn is not None:
+        if "fixed_wall_ores" in best_rule["fixture"]:
             sub_b = _next_subtest_budget(deadline, t_prove)
             if sub_b is not None and sub_b > 0.0:
                 free_fix = {
@@ -5146,7 +4979,6 @@ class CutLibrary:
         # 消融 1：若有真受限窄段或钉格，测试整边自由落位（pinned_segments -> None）
         if (
             best_rule.get("pinned_segments") is not None
-            and prove_fn is not None
             and power_scope == "relaxed_ignore"
         ):
             sub_b = _next_subtest_budget(deadline, t_prove)
@@ -5183,7 +5015,7 @@ class CutLibrary:
 
         # 消融 1.5：按实测 t_prove 尺度贪心剥离纯借道过路物料与同 (item, rate) 一进一出借道带对（MIS）
         cand_mis = {k: v for k, v in best_rule.items() if k not in ("id", "_hg_key")}
-        if prove_fn is not None and cand_mis.get("face"):
+        if cand_mis.get("face"):
             dev_its = _internal_device_items(cand_mis)
             cur_pins = _rule_to_unit_pins(cand_mis)
             tags_in_chk: Counter[tuple[str, int]] = Counter()
@@ -5341,7 +5173,7 @@ class CutLibrary:
 
         # 消融 2：当满足单调充要条件 is_rule_dim_monotone 时，在虚拟外邻边沙盒内执行统一三步轴消融格（含贴单侧外墙周期墙口沙盒消融！）
         cand_base = {k: v for k, v in best_rule.items() if k not in ("id", "_hg_key")}
-        if prove_fn is not None and is_rule_dim_monotone(cand_base):
+        if is_rule_dim_monotone(cand_base):
             rw_root, rh_root = root_dims(q)
             w_sb, h_sb = int(rw_root), int(rh_root)
             per_axis = _eligible_periodic_wall_axis(cand_base["fixture"], w, h)
@@ -5547,6 +5379,35 @@ class CutLibrary:
         return best_rule
 
 
+def record_l1_plus_failure(
+    library: CutLibrary | None,
+    q: dict,
+    deadline: float,
+    elapsed_s: float,
+    stage: str,
+    reason: str,
+    *,
+    depth: int | None = None,
+) -> int:
+    """求解和拼接共用的回割入口。L1+ 不使用供电桩及局部禁令。"""
+    if library is None or monotonic() >= deadline or library.violated_by(q):
+        return 0
+    source = {"stage": stage, "reason": reason}
+    if depth is not None:
+        source["depth"] = depth
+    before = len(library)
+    library.record_infeasible(
+        relaxed_contract(q),
+        already_proven_relaxed=True,
+        prove_fn=prove_l1_plus_infeasible,
+        power_scope="relaxed_ignore",
+        budget_s=max(0.0, deadline - monotonic()),
+        prove_elapsed_s=elapsed_s,
+        source=source,
+    )
+    return max(0, len(library) - before)
+
+
 def _is_rule_covered_by_arith_fast(rule: dict) -> bool:
     """O(1) 零沙盒分配快判永久割是否已被刚体包络表与 A1..A5/C1..C2/B1 静态算术不等式 100% 覆盖。"""
     w = rule.get("w")
@@ -5596,7 +5457,7 @@ def _is_rule_covered_by_arith_fast(rule: dict) -> bool:
 
 
 def is_rule_covered_by_static_arith(rule: dict) -> bool:
-    """判断一条永久割是否已被裸刚体包络表 + 14 条严格恒真线性不等式在颜色投影单调意义下 100% 静态覆盖。"""
+    """按规则实际提供的条件检查静态筛是否已覆盖。纯装箱规则不带生产条件。"""
     from .bare_table import check_arith_l1_plus_infeasible, is_bare_impossible
 
     kind = rule.get("kind")
@@ -5617,7 +5478,7 @@ def is_rule_covered_by_static_arith(rule: dict) -> bool:
     if kind == "exact_relaxed" and rule.get("pinned_segments") is not None:
         return False
     q_sb = _build_sandbox_contract(rule)
-    killed, reason = check_arith_l1_plus_infeasible(q_sb)
+    killed, reason = check_arith_l1_plus_infeasible(q_sb, geometry_only=kind == "L1")
     if not killed or not reason:
         return False
     if kind == "L1":

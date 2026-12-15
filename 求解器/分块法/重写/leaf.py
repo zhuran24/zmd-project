@@ -1,17 +1,7 @@
-"""零比例魔数单块并发竞速求解器（E3_HybridRace）与无试箱纯内存契约检验器。
+"""单块求解与内存核验。
 
-设计要点：
-1. 0ms 入口算术 / L1+ / 四边区间 Hall 容量快筛（`check_arith_l1_plus_infeasible`），无解直接返回 `proven_infeasible=True, power_mode="relaxed_ignore"`；
-2. `E3_HybridRace` 零比例魔数并发竞速：
-   - 核槽 >= 3 核时：`1E 核 C++ router.cpp`（支持 `forbidden_poles / forbid_mouth_cells / forbid_bridge_cells` 净化过滤）
-     || `1E 核 L1+ + 逐格 relaxed_ignore 严密证死`
-     || `其余核带桩精确 CP-SAT（支持局部 forbid_bridge_cells）`，任一路先出确定结论毫秒级整组回收其余进程；
-   - 核槽 == 2 核（或核槽 == 1 核且块内刚体数 >= 3）时：`C++ router.cpp` || `带桩精确 CP-SAT` 双路零预扣并发竞速（严格绑在当前分配核集内分时/双核调度，0 越界偷核）；
-   - 核槽 == 1 核且刚体数 <= 2 的极小块：进程内干净精确 CP-SAT；
-3. 解码期两项 <2ms 保真几何净化（均过 `verify_leaf_contract_in_memory` 兜底）：
-   - `_clean_raw_nets_bfs`：内陆优先 BFS 最短路拉直蛇形绕圈走带；
-   - `_relocate_exterior_poles_to_free_interior`：按精确上界词典序权 `1 / (P_ub+1) / (P_ub+1)^2` 将框外或禁位桩零重解迁回框内空闲 `2x2` 格；
-4. 严守完备性红线：唯有零多样化排除约束的完备模型严格证无解时 `proven_infeasible=True`；超时或启发式未搜出一律 `UNKNOWN`。
+小块可以在当前进程直接求解。并发时用原生搜索找摆法，精确模型检查给定契约，
+必要时另跑忽略供电的放宽模型。搜索超时不写无解证明。所有解码结果都要按原题复核。
 """
 
 from __future__ import annotations
@@ -19,31 +9,25 @@ from __future__ import annotations
 from collections import Counter, defaultdict, deque
 from collections.abc import Sequence
 import copy
-import ctypes
 from dataclasses import dataclass, field
 import multiprocessing
 from multiprocessing.connection import Connection, wait as wait_connections
 import os
 from pathlib import Path
 import re
-import signal
 import subprocess
 import sys
-import tempfile
-import threading
 from time import monotonic, sleep
 from typing import Any
 
 from ortools.sat.python import cp_model as cp
 
-from .accept import safe_tmpdir
+from .workers import enter_worker, stop_worker, worker_directory, writer_fds
 from .spec import (
     BOX_MAX_INLETS,
     CORE_INLET_TOTAL,
     CORE_OUTLET_OFFSETS,
     CORE_OUTLET_TOTAL,
-    ITEMS,
-    MAX_DEDICATED_BOXES,
     OPPOSITE_SIDE,
     ORES,
     PRODUCTS,
@@ -53,14 +37,12 @@ from .spec import (
     STEP_DELTA,
     UNIT_SIZES,
     boundary_cell,
-    check_material_balance,
     core_port_cells,
     machine_body_area,
     normalize_contract,
+    relaxed_contract,
     parse_core_ores,
     parse_core_sinks,
-    rect_inside,
-    rects_overlap,
     step_cell,
     validate_subblock_contract,
     wall_port_rect,
@@ -169,162 +151,6 @@ def _direction_name(a: tuple[int, int], b: tuple[int, int]) -> str:
         if delta == (dx, dy):
             return sd
     raise ValueError(f"非四邻接步进: {a} -> {b}")
-
-
-_GEOM_TIGHT_MARKERS: tuple[str, ...] = (
-    "刚体与必占格面积超框",
-    "两种朝向均放不进框",
-    "3x3 协议储存箱放不进框",
-    "固定供电桩",
-    "core_bound_valid",
-    "落在空地或固定桩上",
-    "同边同一格重复绑定多条过界带",
-)
-
-
-def _check_material_balance_compat(qn: dict[str, Any]) -> Counter[str]:
-    """校验子块物料收支守恒（直接委托 `spec.check_material_balance` 统一处理 `墙口配额` 与单口固定 `矿`）。"""
-    return check_material_balance(qn)
-
-
-def _validate_contract_allow_tight_geom(qn: dict[str, Any]) -> None:
-    """校验子块契约模式合法性与物料守恒，放行仅几何紧度超框的合法契约交由完备引擎严格证死。"""
-    has_quota = isinstance(qn.get("墙口配额"), dict)
-    if not has_quota:
-        try:
-            validate_subblock_contract(qn)
-            return
-        except ValueError as exc:
-            msg = str(exc)
-            if not any(m in msg for m in _GEOM_TIGHT_MARKERS):
-                raise
-
-    w_root, h_root = qn["根框"]
-    x0, y0, w, h = qn["框"]
-    frame = [x0, y0, w, h]
-    for spec_name, count in qn["规格"].items():
-        if spec_name not in SPECS or not isinstance(count, int) or count <= 0:
-            raise ValueError(f"非法制造规格: {spec_name}={count}")
-
-    boxes = qn["成品箱"]
-    if len(boxes) > MAX_DEDICATED_BOXES:
-        raise ValueError(f"成品箱座数超上限 {MAX_DEDICATED_BOXES}: {len(boxes)}")
-    for box in boxes:
-        prod = box.get("品")
-        lanes = box.get("带", [])
-        if prod not in PRODUCTS or not (1 <= len(lanes) <= BOX_MAX_INLETS):
-            raise ValueError(f"非法协议储存箱契约: {box}")
-        for it, rate in lanes:
-            if it != prod or not isinstance(rate, int) or not (1 <= rate <= RATE_UNIT):
-                raise ValueError(f"非法协议储存箱收货带: {box}")
-
-    fixed_rects: list[tuple[str, list[int]]] = []
-    for wp in qn["墙口"]:
-        side, ore, pos = wp.get("边"), wp.get("矿"), wp.get("起")
-        ore_ok = (ore in ORES) or (has_quota and ore in (None, ""))
-        if side not in ("左", "下") or not ore_ok or not isinstance(pos, int):
-            raise ValueError(f"非法墙口项: {wp}")
-        if (side == "左" and x0 != 0) or (side == "下" and y0 + h != h_root):
-            raise ValueError(f"墙口未贴基地外墙: {wp}")
-        wrect = wall_port_rect(wp, (w_root, h_root))
-        if not rect_inside(wrect, frame):
-            raise ValueError(f"墙口占格超出子块框: {wrect}")
-        fixed_rects.append(("墙口", wrect))
-
-    if has_quota:
-        q_dict = qn["墙口配额"]
-        tot_q = 0
-        for ore_k, cnt_v in q_dict.items():
-            if ore_k not in ORES or not isinstance(cnt_v, int) or cnt_v < 0:
-                raise ValueError(f"非法墙口配额项: {q_dict}")
-            tot_q += cnt_v
-        if tot_q > len(qn["墙口"]):
-            raise ValueError(f"墙口配额总数 {tot_q} 超过块内墙口槽位数 {len(qn['墙口'])}")
-
-    for er in qn["空地"]:
-        if len(er) != 4 or not all(isinstance(v, int) for v in er):
-            raise ValueError(f"非法空地子矩形: {er}")
-        if er[2] < 1 or er[3] < 1 or not rect_inside(er, frame):
-            raise ValueError(f"空地子矩形超出子块框: {er}")
-        fixed_rects.append(("空地", list(er)))
-
-    if (core := qn.get("核心")) is not None:
-        cpos = core.get("左上")
-        if (
-            not isinstance(cpos, (list, tuple))
-            or len(cpos) != 2
-            or not all(isinstance(v, int) for v in cpos)
-        ):
-            raise ValueError(f"非法核心左上坐标: {cpos}")
-        cw, ch = UNIT_SIZES["协议核心"]
-        crect = [cpos[0], cpos[1], cw, ch]
-        if not rect_inside(crect, frame):
-            raise ValueError(f"核心 9x9 超出子块框: {crect}")
-        axis = core.get("取货轴")
-        if axis not in ("上下", "左右"):
-            raise ValueError(f"非法核心取货轴: {axis}")
-        out_sides = ("上", "下") if axis == "上下" else ("左", "右")
-        ore_reqs = parse_core_ores(core.get("出矿", []))
-        if (
-            sum(n for _, _, n in ore_reqs) > CORE_OUTLET_TOTAL
-            or any(n < 1 or ore not in ORES for _, ore, n in ore_reqs)
-            or any(sd is not None and sd not in out_sides for sd, _, _ in ore_reqs)
-        ):
-            raise ValueError(f"非法核心出矿契约: {core}")
-        sinks = parse_core_sinks(core.get("收货", []))
-        if len(sinks) > CORE_INLET_TOTAL or any(it not in ITEMS or not (1 <= rt <= RATE_UNIT) for it, rt in sinks):
-            raise ValueError(f"非法核心收货契约: {core}")
-        fixed_rects.append(("核心", crect))
-
-    for i in range(len(fixed_rects)):
-        for j in range(i + 1, len(fixed_rects)):
-            if rects_overlap(fixed_rects[i][1], fixed_rects[j][1]):
-                raise ValueError(f"固定设施重叠: {fixed_rects[i]} vs {fixed_rects[j]}")
-
-    seen_ids: set[int] = set()
-    half_rate = RATE_UNIT // 2
-    for pin in qn["过界带"]:
-        fid, side, io, item, rate, seg, slot = (
-            pin.get("id"),
-            pin.get("边"),
-            pin.get("向"),
-            pin.get("货"),
-            pin.get("速"),
-            pin.get("段"),
-            pin.get("格"),
-        )
-        if not isinstance(fid, int) or fid in seen_ids:
-            raise ValueError(f"过界带 id 缺失或重复: {pin}")
-        seen_ids.add(fid)
-        if side not in SIDES or io not in ("进", "出") or item not in ITEMS:
-            raise ValueError(f"过界带边/向/货非法: {pin}")
-        if not isinstance(rate, int) or not (1 <= rate <= RATE_UNIT):
-            raise ValueError(f"过界带速率越界: {pin}")
-        if item not in PRODUCTS and rate not in (half_rate, RATE_UNIT):
-            raise ValueError(f"非成品过界带速率须为 {half_rate} 或 {RATE_UNIT}: {pin}")
-        if (
-            (side == "左" and x0 == 0)
-            or (side == "右" and x0 + w == w_root)
-            or (side == "上" and y0 == 0)
-            or (side == "下" and y0 + h == h_root)
-        ):
-            raise ValueError(f"过界带朝向根框外边界: {pin}")
-        if (
-            not isinstance(seg, (list, tuple))
-            or len(seg) != 2
-            or not all(isinstance(v, int) for v in seg)
-        ):
-            raise ValueError(f"过界带段须为闭区间 [lo, hi]: {pin}")
-        lo, hi = seg
-        ax_lo, ax_hi = (y0, y0 + h - 1) if side in ("左", "右") else (x0, x0 + w - 1)
-        if not (ax_lo <= lo <= hi <= ax_hi):
-            raise ValueError(f"过界带段 [{lo}, {hi}] 超出本块边范围 [{ax_lo}, {ax_hi}]: {pin}")
-        if slot is not None and (not isinstance(slot, int) or not (lo <= slot <= hi)):
-            raise ValueError(f"过界带指定格 {slot} 不在段 [{lo}, {hi}] 内: {pin}")
-
-    residual = _check_material_balance_compat(qn)
-    if residual:
-        raise ValueError(f"子块物料收支不守恒，余量: {dict(residual)}")
 
 
 def _hall_boundary_intervals_infeasible(qn: dict[str, Any]) -> bool:
@@ -546,13 +372,6 @@ def q_to_block_problem(q: dict[str, Any]) -> dict[str, Any]:
             row_p["格"] = int(pin["格"]) - axis0
         pins_p.append(row_p)
 
-    br_copy = copy.deepcopy(qn["边界规则"])
-    if "forbid_bridge_cells" in (q.get("边界规则") or {}):
-        br_copy["forbid_bridge_cells"] = [
-            [int(c[0]), int(c[1])]
-            for c in (q["边界规则"].get("forbid_bridge_cells") or [])
-        ]
-
     p: dict[str, Any] = {
         "版本": 1,
         "根框": [w_root, h_root],
@@ -560,10 +379,8 @@ def q_to_block_problem(q: dict[str, Any]) -> dict[str, Any]:
         "规格": dict(qn["规格"]),
         "过界带": pins_p,
         "供电": copy.deepcopy(qn["供电"]),
-        "边界规则": br_copy,
+        "边界规则": qn["边界规则"],
     }
-    if quota_norm is not None:
-        p["边界规则"]["墙口配额"] = dict(quota_norm)
     if walls_p:
         p["墙口"] = walls_p
     if core_p is not None:
@@ -865,14 +682,7 @@ def verify_leaf_contract_in_memory(
 ) -> dict[str, Any]:
     """纯内存单块契约核验器（0 框外 3x3 试箱，支持块级 `墙口配额` 与局部 `forbid_bridge_cells`）。"""
     qn = normalize_contract(q)
-    if "墙口配额" in q and "墙口配额" not in qn:
-        qn["墙口配额"] = copy.deepcopy(q["墙口配额"])
-    if "forbid_bridge_cells" in (q.get("边界规则") or {}):
-        qn["边界规则"]["forbid_bridge_cells"] = [
-            [int(c[0]), int(c[1])]
-            for c in (q["边界规则"].get("forbid_bridge_cells") or [])
-        ]
-    _validate_contract_allow_tight_geom(qn)
+    validate_subblock_contract(qn, check_fit=False)
 
     if isinstance(witness, dict):
         manifest = witness["manifest"]
@@ -1253,6 +1063,12 @@ def verify_leaf_contract_in_memory(
             items_out = {it for it, _ in out_f}
             if len(items_in) != 1 or items_in != items_out:
                 raise ValueError(f"{uk} 货种不单一或不守恒: {um['name']}")
+            if (
+                uk == "汇流器"
+                and items_in.intersection(PRODUCTS)
+                and not qn["边界规则"]["allow_product_merge"]
+            ):
+                raise ValueError("此合同禁用成品合流")
             tot_in = sum(rt * n for (_, rt), n in in_f.items())
             tot_out = sum(rt * n for (_, rt), n in out_f.items())
             if tot_in <= 0 or tot_in != tot_out:
@@ -1538,8 +1354,8 @@ def _terminate_popen_safely(proc: subprocess.Popen[bytes]) -> None:
             pass
 
 
-def _prepare_lower_problem_for_trial(p_block: dict[str, Any], seed: int) -> dict[str, Any]:
-    """为 C++ `下层` 预处理固定跨缝桩占格与块级墙口配额回退映射。"""
+def _prepare_lower_problem(p_block: dict[str, Any]) -> dict[str, Any]:
+    """将固定跨缝桩占格转成下层布局使用的禁放区。"""
     p_use = copy.deepcopy(p_block)
     x0, y0, w, h = (int(v) for v in p_use["框"])
     frame_cells = _rect_cells_set((x0, y0, w, h))
@@ -1553,30 +1369,17 @@ def _prepare_lower_problem_for_trial(p_block: dict[str, Any], seed: int) -> dict
                 reserves.append([gx, gy, 1, 1])
         p_use["空地"] = reserves
 
-    # 若墙口项未绑定具体矿种且 `network.py` 尚未原生处理 `墙口配额`，按配额确定性轮转绑定激活槽位
-    walls = p_use.get("墙口") or []
-    quota = p_use.get("墙口配额")
-    if isinstance(quota, dict) and any(w_row.get("矿") not in ORES for w_row in walls):
-        net_src = (_LOWER_SRC / "network.py")
-        net_supports_quota = net_src.is_file() and ("墙口配额" in net_src.read_text(encoding="utf-8", errors="ignore"))
-        if not net_supports_quota:
-            ore_tokens: list[str] = []
-            for ore_name in ORES:
-                ore_tokens.extend([ore_name] * max(0, int(quota.get(ore_name, 0))))
-            n_w = len(walls)
-            shift = seed % max(1, n_w)
-            active_walls = []
-            reserves = list(p_use.get("空地") or [])
-            for idx_w in range(n_w):
-                w_item = dict(walls[(idx_w + shift) % n_w])
-                if len(active_walls) < len(ore_tokens):
-                    w_item["矿"] = ore_tokens[len(active_walls)]
-                    active_walls.append(w_item)
-                else:
-                    # 闲置墙口槽位不发射矿流
-                    pass
-            p_use["墙口"] = active_walls
     return p_use
+
+
+def native_router_binary() -> Path:
+    """优先复用已编译的程序，源码更新后调用下层带互斥锁的编译入口。"""
+    build_dir = Path(os.environ.get("LOWER_BUILD_DIR", Path.home() / "zmd-work/build/下层"))
+    binary = build_dir / "bin/router"
+    source = _LOWER_SRC / "router.cpp"
+    if not binary.is_file() or binary.stat().st_mtime_ns < source.stat().st_mtime_ns:
+        subprocess.run([str(_LOWER_DIR / "编译")], check=True, capture_output=True)
+    return binary
 
 
 def _try_heuristic_lower(
@@ -1590,6 +1393,9 @@ def _try_heuristic_lower(
     per_seed_cap_s: float | None = None,
 ) -> list[LeafWitness]:
     """调用原生 C++ `router.cpp` 抢正例见证（支持 `forbidden_poles / forbid_mouth_cells / forbid_bridge_cells` 净化过滤，超时/失败 0 假割）。"""
+    deadline = monotonic() + max(0.0, budget_s)
+    if budget_s <= 0:
+        return []
     pmode = q_norm["供电"]["mode"]
 
     if str(_LOWER_SRC) not in sys.path:
@@ -1597,20 +1403,9 @@ def _try_heuristic_lower(
     from placement import positions  # type: ignore
     from network import network, save_state, solution  # type: ignore
 
-    build_dir = Path(
-        os.environ.get("LOWER_BUILD_DIR", Path.home() / "zmd-work/build/下层")
-    )
-    router_bin = build_dir / "bin/router"
-    if not router_bin.is_file():
-        subprocess.run([str(_LOWER_DIR / "编译")], check=True, capture_output=True)
-    if not router_bin.is_file():
+    router_bin = native_router_binary()
+    if deadline <= monotonic():
         return []
-
-    tmp_base = safe_tmpdir()
-    eff_budget = float(budget_s)
-    if eff_budget <= 0.0:
-        return []
-    deadline = monotonic() + eff_budget
     par_lanes = max(1, int(workers))
     want_w = max(1, int(max_witnesses))
 
@@ -1626,16 +1421,15 @@ def _try_heuristic_lower(
         MKL_NUM_THREADS="1",
         NUMEXPR_NUM_THREADS="1",
         REAL_REPAIR="1",
+        ZMD_ROUTER_PARENT_PID=str(os.getpid()),
         REAL_DIRECT_MODE=q_norm["边界规则"]["direct_mode"],
-        REAL_BOUNDARY_BRIDGE=(
-            "1" if q_norm["边界规则"]["allow_boundary_bridge"] else "0"
-        ),
+        REAL_BOUNDARY_BRIDGE=("1" if q_norm["边界规则"]["allow_boundary_bridge"] else "0"),
     )
     if pmode in ("relaxed_ignore", "fixed_shared"):
         base_env["REAL_IGNORE_POWER"] = "1"
 
-    with tempfile.TemporaryDirectory(prefix="leaf-heur-", dir=str(tmp_base)) as td:
-        tdir = Path(td)
+    p_trial = _prepare_lower_problem(p_block)
+    with worker_directory("leaf-heur-") as tdir:
         active: list[dict[str, Any]] = []
         trial_idx = 0
 
@@ -1648,9 +1442,8 @@ def _try_heuristic_lower(
                 rem_now = deadline - monotonic()
                 if rem_now <= 0.0:
                     return False
-                p_trial = _prepare_lower_problem_for_trial(p_block, seed)
                 try:
-                    units, nets, fixed = network(p_trial, False, seed, (seed + cur_trial) % 2)
+                    units, nets, fixed = network(p_trial, False, seed)
                     positions(
                         {"plot": [x0, y0, x0 + w - 1, y0 + h - 1]},
                         units,
@@ -1705,6 +1498,7 @@ def _try_heuristic_lower(
                             stdout=subprocess.DEVNULL,
                             stderr=err_fh,
                             env=trial_env,
+                            pass_fds=writer_fds(),
                         )
                 except Exception:
                     continue
@@ -1808,10 +1602,6 @@ def _solve_leaf_exact_inproc(
     pmode = qn["供电"]["mode"]
     dmode = qn["边界规则"]["direct_mode"]
     allow_bridge = qn["边界规则"]["allow_boundary_bridge"]
-    forbid_bridge_cells = {
-        (int(c[0]), int(c[1])) for c in (qn["边界规则"].get("forbid_bridge_cells") or [])
-    }
-
     exact_model, exact_driver = _load_exact_engine()
     b = exact_model.Block(
         p_block,
@@ -1820,9 +1610,6 @@ def _solve_leaf_exact_inproc(
         allow_boundary_bridge=allow_bridge,
         power_mode=pmode,
     )
-    for bc in forbid_bridge_cells:
-        if bc in b.bridge:
-            b.m.add(b.bridge[bc] == 0)
 
     rem = deadline - monotonic()
     if rem <= 0.0:
@@ -1930,56 +1717,6 @@ def _solve_leaf_exact_inproc(
     )
 
 
-def _install_racer_pgrp_guard(expected_ppid: int, cores: list[int]) -> None:
-    try:
-        os.setpgrp()
-    except OSError:
-        pass
-    os.environ["OMP_NUM_THREADS"] = "1"
-    os.environ["OPENBLAS_NUM_THREADS"] = "1"
-    os.environ["MKL_NUM_THREADS"] = "1"
-    os.environ["NUMEXPR_NUM_THREADS"] = "1"
-    if cores and hasattr(os, "sched_setaffinity"):
-        try:
-            cur_aff = os.sched_getaffinity(0)
-            valid = {int(c) for c in cores if int(c) in cur_aff}
-            if valid:
-                os.sched_setaffinity(0, valid)
-        except OSError:
-            pass
-    if sys.platform.startswith("linux") and threading.current_thread() is threading.main_thread():
-        try:
-            libc = ctypes.CDLL("libc.so.6")
-            libc.prctl(1, int(signal.SIGTERM), 0, 0, 0)
-            if os.getppid() != int(expected_ppid):
-                os._exit(143)
-        except Exception:
-            pass
-
-
-def _kill_racer_pgrp(proc: multiprocessing.Process) -> None:
-    pid = proc.pid
-    if pid is None or not proc.is_alive():
-        return
-    try:
-        os.killpg(pid, signal.SIGTERM)
-    except OSError:
-        try:
-            proc.terminate()
-        except OSError:
-            pass
-    proc.join(timeout=0.08)
-    if proc.is_alive():
-        try:
-            os.killpg(pid, signal.SIGKILL)
-        except OSError:
-            try:
-                proc.kill()
-            except OSError:
-                pass
-        proc.join(timeout=0.08)
-
-
 def _racer_cpp_heur_entry(
     conn: Connection,
     ppid: int,
@@ -1991,7 +1728,7 @@ def _racer_cpp_heur_entry(
     max_w: int,
     seed: int,
 ) -> None:
-    _install_racer_pgrp_guard(ppid, cores)
+    enter_worker(ppid, cores)
     try:
         wits = _try_heuristic_lower(
             qn, p_block, budget_s, max_w, workers=n_threads, base_seed=seed
@@ -2017,7 +1754,7 @@ def _racer_relax_prover_entry(
     qn: dict[str, Any],
     budget_s: float,
 ) -> None:
-    _install_racer_pgrp_guard(ppid, cores)
+    enter_worker(ppid, cores)
     try:
         t0 = monotonic()
         # 1) 先跑 L1+ 刚体二维不重叠（`bare_table.solve_l1_plus_cpsat`）
@@ -2078,7 +1815,7 @@ def _racer_exact_entry(
     budget_s: float,
     max_w: int,
 ) -> None:
-    _install_racer_pgrp_guard(ppid, cores)
+    enter_worker(ppid, cores)
     try:
         t0 = monotonic()
         res = _solve_leaf_exact_inproc(
@@ -2120,24 +1857,10 @@ def solve_leaf(
     seed: int = 17,
     core_ids: Sequence[int] | None = None,
 ) -> LeafResult:
-    """`E3_HybridRace` 零比例魔数单块并发竞速求解器（支持 `墙口配额` 与 `forbid_bridge_cells`）。
-
-    - 入口 0ms 跑 `check_arith_l1_plus_infeasible`（无解即 `status="INFEASIBLE", proven_infeasible=True, power_mode="relaxed_ignore"`）；
-    - `pmode != "relaxed_ignore"` 且启用并发竞速（核槽 >= 2 核，或核槽 == 1 核且刚体总数 >= 3）时：`C++ router.cpp` || `L1+ + 逐格 relaxed_ignore 无桩快速证死器` || `带桩精确 CP-SAT` 三路零预扣并发竞速（>=3 核独占分核；2 核槽 [c0, c1] 下 exact 独占首核 P 核 [c0]、cpp_heur 与 relax 共享次核 [c1] 分时竞速；1 核槽 [c0] 下三路同绑 [c0]，绝不越界偷核，确保无桩证死器 100% 在场）；
-    - `pmode == "relaxed_ignore"` 且启用并发竞速时：`C++ router.cpp` || `无桩精确 CP-SAT` 双路零预扣并发竞速；
-    - 核槽 == 1 核且刚体总数 <= 2 时：进程内干净精确 CP-SAT；
-    - 完备性铁律：唯有零多样化排除约束的完备模型严格证死时 `proven_infeasible=True`；超时/启发式未搜出一律 `UNKNOWN`。
-    """
+    """先做算术筛，再在给定 CPU 集合内并发搜索。核数不足时几个求解进程分时运行。"""
     t0 = monotonic()
     qn = normalize_contract(q)
-    if "墙口配额" in q and "墙口配额" not in qn:
-        qn["墙口配额"] = copy.deepcopy(q["墙口配额"])
-    if "forbid_bridge_cells" in (q.get("边界规则") or {}):
-        qn["边界规则"]["forbid_bridge_cells"] = [
-            [int(c[0]), int(c[1])]
-            for c in (q["边界规则"].get("forbid_bridge_cells") or [])
-        ]
-    _validate_contract_allow_tight_geom(qn)
+    validate_subblock_contract(qn, check_fit=False)
 
     pmode = qn["供电"]["mode"]
     dmode = qn["边界规则"]["direct_mode"]
@@ -2352,7 +2075,7 @@ def solve_leaf(
                         pass
     finally:
         for _, rc_all, pr_all in racers:
-            _kill_racer_pgrp(pr_all)
+            stop_worker(pr_all)
             try:
                 rc_all.close()
             except OSError:
@@ -2395,63 +2118,45 @@ def prove_relaxation_infeasible(
     drop_pin_slots: bool = False,
     drop_seam_forbids: bool = True,
     _skip_l1_plus: bool = False,
+    outer_deadline: float | None = None,
 ) -> bool:
     """单核/多核严密无桩放宽证死器（专供 `CutLibrary` 提炼零误杀永久宽割、冷重解复核与 `E3_HybridRace` 无桩证死）。"""
-    q_rel = copy.deepcopy(q)
-    orig_pmode = (q_rel.get("供电") or {}).get("mode", "relaxed_ignore")
-    eff_pmode = "self_contained" if orig_pmode == "self_contained" else "relaxed_ignore"
-    q_rel["供电"] = {
-        "mode": eff_pmode,
-        "fixed_poles": [],
-        "forbidden_poles": [],
-    }
-    br = q_rel.setdefault("边界规则", {})
-    if drop_seam_forbids:
-        br["forbid_mouth_cells"] = []
-        br.pop("forbid_bridge_cells", None)
-    x0, y0, w, h = (int(v) for v in q_rel["框"])
-    if drop_pin_slots:
-        for pin in q_rel.get("过界带") or []:
-            pin["格"] = None
-            side = str(pin["边"])
-            pin["段"] = (
-                [y0, y0 + h - 1] if side in ("左", "右") else [x0, x0 + w - 1]
-            )
-
-    qn = normalize_contract(q_rel)
-    if "墙口配额" in q_rel and "墙口配额" not in qn:
-        qn["墙口配额"] = copy.deepcopy(q_rel["墙口配额"])
-    if "forbid_bridge_cells" in (q_rel.get("边界规则") or {}):
-        qn["边界规则"]["forbid_bridge_cells"] = [
-            [int(c[0]), int(c[1])]
-            for c in (q_rel["边界规则"].get("forbid_bridge_cells") or [])
-        ]
+    # 独立验证的时限覆盖整个调用。回割时，大框建模代价不能从小框
+    # 的搜索耗时推出。按实测预算限制搜索，同时遵守整个节点的截止时间。
+    budget = max(0.0, float(budget_s))
+    deadline = monotonic() + budget if outer_deadline is None else outer_deadline
+    if budget <= 0.0 or deadline <= monotonic():
+        return False
+    scope = (q.get("供电") or {}).get("mode")
+    eff_pmode = "self_contained" if scope == "self_contained" else "relaxed_ignore"
+    qn = normalize_contract(
+        relaxed_contract(
+            q,
+            power_scope=eff_pmode,
+            drop_pin_slots=drop_pin_slots,
+            drop_seam_forbids=drop_seam_forbids,
+        )
+    )
     try:
-        _validate_contract_allow_tight_geom(qn)
+        validate_subblock_contract(qn, check_fit=False, virtual_edges=True)
     except ValueError:
         return False
 
-    deadline_rel = monotonic() + max(0.0, float(budget_s))
     if not _skip_l1_plus:
         if _check_entry_arith_l1_plus_infeasible(qn):
             return True
 
         from .bare_table import solve_l1_plus_cpsat
 
-        rem_l1p = max(0.0, deadline_rel - monotonic())
+        start_l1 = monotonic()
+        rem_l1p = min(budget, deadline - start_l1)
         if rem_l1p <= 0.0:
             return False
-        out_l1p = solve_l1_plus_cpsat(
-            qn,
-            budget_s=rem_l1p,
-            workers=max(1, int(workers)),
-        )
-        st_l1p = out_l1p[0] if isinstance(out_l1p, tuple) else out_l1p
+        st_l1p, _ = solve_l1_plus_cpsat(qn, budget_s=rem_l1p, workers=max(1, int(workers)))
         if st_l1p == "INFEASIBLE":
             return True
-
-    rem_blk = deadline_rel - monotonic()
-    if rem_blk <= 0.0:
+        budget -= monotonic() - start_l1
+    if budget <= 0.0 or deadline <= monotonic():
         return False
 
     exact_model, _ = _load_exact_engine()
@@ -2463,13 +2168,12 @@ def prove_relaxation_infeasible(
         allow_boundary_bridge=qn["边界规则"]["allow_boundary_bridge"],
         power_mode=eff_pmode,
     )
-    for bc_raw in qn["边界规则"].get("forbid_bridge_cells") or []:
-        bc = (int(bc_raw[0]), int(bc_raw[1]))
-        if bc in b.bridge:
-            b.m.add(b.bridge[bc] == 0)
 
     solver = cp.CpSolver()
     solver.parameters.num_workers = max(1, int(workers))
-    solver.parameters.max_time_in_seconds = max(0.01, rem_blk)
+    remaining = min(budget, deadline - monotonic())
+    if remaining <= 0:
+        return False
+    solver.parameters.max_time_in_seconds = remaining
     st = solver.solve(b.m)
     return st == cp.INFEASIBLE

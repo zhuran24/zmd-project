@@ -329,11 +329,15 @@ class TestHardwareProfilePEAndElasticMemory(unittest.TestCase):
             )
 
         # v6e1 (44 核 / 173 GiB) 与 G4/H100 (48 核 / 176 GiB) 零魔数派生 2 / 3 车道
-        hw_v6e = HardwareProfile.detect(total_workers=44, mem_gib=173.0)
+        hw_v6e = HardwareProfile.detect(
+            total_workers=44, affinity_cores=range(44), mem_gib=173.0
+        )
         self.assertEqual(hw_v6e.portfolio_lanes, 2)
         self.assertEqual(hw_v6e.plan_batch(8)[2], 1)
 
-        hw_48 = HardwareProfile.detect(total_workers=48, mem_gib=176.0)
+        hw_48 = HardwareProfile.detect(
+            total_workers=48, affinity_cores=range(48), mem_gib=176.0
+        )
         self.assertEqual(hw_48.portfolio_lanes, 3)
         self.assertEqual(hw_48.plan_batch(8)[2], 1)
         self.assertEqual(hw_48.plan_batch(2), (2, 8, 1))
@@ -592,6 +596,10 @@ class TestE3HybridLeafAndLockFreeCRDTSharing(unittest.TestCase):
                 all(
                     sum(int(v) for v in (r.get("specs") or {}).values()) > 0
                     or len(r.get("boxes") or []) > 0
+                    or any(
+                        u["种类"][0] in ("仓库取货口", "协议核心")
+                        for u in r["witness"]["manifest"]["施工"]
+                    )
                     for r in prod_hub.records_by_id.values()
                 )
             )
@@ -604,14 +612,20 @@ class TestGlobalBestWorkUnitsAndPIDLeaseBook(unittest.TestCase):
             tdir = Path(td)
             hub_dir = tdir / "hub"
 
-            # 1) GlobalBestSync 支持 2 元组 [w, h] 与 4 元组 [x, y, w, h] 严格 §1.4 词典序剪枝
+            # 1) 只有另给全图上界才可剪枝，预留框是最小要求。
             sync_a = GlobalBestSync(hub_dir, shard_id=0)
             sync_b = GlobalBestSync(hub_dir, shard_id=1)
             self.assertFalse(sync_a.publish_global_best((256, 16), [16, 16], certified=False))
             self.assertTrue(sync_a.publish_global_best((196, 7), [42, 0, 28, 7], certified=True))
-            self.assertFalse(sync_b.should_prune_rect([14, 14])[0])
-            self.assertTrue(sync_b.should_prune_rect([28, 7])[0])
-            self.assertTrue(sync_b.should_prune_rect([58, 0, 12, 16])[0])
+            for rect, bound, prunable in (
+                ([14, 14], (196, 14), False),
+                ([28, 7], (196, 7), True),
+                ([58, 0, 12, 16], (192, 12), True),
+            ):
+                self.assertFalse(sync_b.should_prune_rect(rect)[0])
+                self.assertEqual(
+                    sync_b.should_prune_rect(rect, score_upper_bound=bound)[0], prunable
+                )
 
             # 2) plan_root_work_units 保留完整合法策略空间（0 TWO_BOXES / merge=False 肢解，支持 [6, 6] 自由空地）
             q219 = make_problem("219")
@@ -719,12 +733,18 @@ class TestCompositeSubtreeFrontierConcentrationAndUnknownEarlyStop(unittest.Test
             self.assertGreaterEqual(composite_frontier_core_demand(qd), 12)
 
         # 12 核与 16 核车道：单波集中全车道核攻坚 1 个大区 (par=1, threads=12/16, waves=8)
-        hw_12 = HardwareProfile.detect(total_workers=12, mem_gib=32.0, enable_portfolio=False)
+        hw_12 = HardwareProfile.detect(
+            total_workers=12, affinity_cores=range(12), mem_gib=32.0, enable_portfolio=False
+        )
         self.assertEqual(hw_12.plan_batch(8, q_list=districts), (1, 12, 8))
-        hw_16 = HardwareProfile.detect(total_workers=16, mem_gib=64.0, enable_portfolio=False)
+        hw_16 = HardwareProfile.detect(
+            total_workers=16, affinity_cores=range(16), mem_gib=64.0, enable_portfolio=False
+        )
         self.assertEqual(hw_16.plan_batch(8, q_list=districts), (1, 16, 8))
         # 24 核大车道：并发 <= 2 个大区，每个在跑大区均分得 >= 12 核
-        hw_24 = HardwareProfile.detect(total_workers=24, mem_gib=80.0, enable_portfolio=False)
+        hw_24 = HardwareProfile.detect(
+            total_workers=24, affinity_cores=range(24), mem_gib=80.0, enable_portfolio=False
+        )
         par_24, th_24, _ = hw_24.plan_batch(8, q_list=districts)
         self.assertLessEqual(par_24, 2)
         self.assertGreaterEqual(th_24, 12)

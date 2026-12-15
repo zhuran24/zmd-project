@@ -16,21 +16,19 @@ import os
 from pathlib import Path
 from statistics import median
 import sys
-from tempfile import TemporaryDirectory
 from time import monotonic, time
 from typing import Any, Callable
 
 from .accept import (
     AcceptanceReport,
-    can_prune_by_bound,
     certify_full_factory,
     is_strictly_better_score,
-    rect_score,
+    verification_metadata,
     run_simulator_check,
-    safe_tmpdir,
 )
 from .bare_table import (
     check_arith_l1_plus_infeasible,
+    prove_l1_plus_infeasible,
     solve_l1_plus_cpsat,
 )
 from .cuts import (
@@ -40,6 +38,7 @@ from .cuts import (
     atomic_write_json,
     canonical_digest,
     load_jsonl_resilient,
+    record_l1_plus_failure,
 )
 from .parallel import (
     GlobalBestSync,
@@ -47,10 +46,9 @@ from .parallel import (
     RootWorkUnit,
     WitnessHub,
     WorkLeaseBook,
-    _install_worker_lifecycle_guards,
-    _terminate_process_group,
     is_atomic_leaf,
     is_multiprocess_safe_callable,
+    make_root_work_unit,
     plan_root_work_units,
 )
 from .seam import (
@@ -64,37 +62,26 @@ from .seam import (
 )
 from .spec import (
     C_LEAF_MAX,
-    F_MIN_HONEST,
+    DEFAULT_MAX_SLOTS,
+    SMALL_LEAF_MACHINES,
     FacilityPolicy,
     InterfacePolicy,
     PowerPolicy,
     StoragePolicy,
     UNIT_SIZES,
     WallPolicy,
-    compute_true_net_free,
+    empty_score_upper_bound,
     make_problem,
     normalize_contract,
     rects_overlap,
     validate_subblock_contract,
 )
 from .upper import merge_adjacent_pair, propose_partition
+from .workers import enter_worker, stop_worker, worker_directory
 
-
-_N_ZERO_SURV_MACHINES = 6
-_DEFAULT_MAX_SLOTS = 8
 _FULL_ROOT_SPAN = 70
 _FULL_219_WALL_PORTS = 46
 _FULL_219_MACHINES = 219
-
-
-def _empty_rect_score_any(er: Sequence[int]) -> tuple[int, int]:
-    vals = [int(v) for v in er]
-    if len(vals) == 2:
-        w_e, h_e = vals
-        return (w_e * h_e, min(w_e, h_e))
-    if len(vals) == 4:
-        return rect_score(vals)
-    raise ValueError(f"空矩形参数须为 2 元组 [W,H] 或 4 元组 [X,Y,W,H]，收到: {vals}")
 
 
 def _parse_empty_rect_spec(raw: str) -> list[int]:
@@ -143,6 +130,8 @@ class SolverConfig:
             self.power_policy = PowerPolicy(self.power_policy)
         if not isinstance(self.interface_policy, InterfacePolicy):
             self.interface_policy = InterfacePolicy(self.interface_policy)
+        if self.max_recursion_depth is not None and self.max_recursion_depth < 0:
+            raise ValueError("max_recursion_depth 不能为负")
         if self.total_workers is not None:
             self.total_workers = max(1, int(self.total_workers))
             self.workers = self.total_workers
@@ -181,7 +170,7 @@ class SolverConfig:
     def build_hardware_profile(
         self,
         *,
-        target_m: int = _DEFAULT_MAX_SLOTS,
+        target_m: int = DEFAULT_MAX_SLOTS,
         enable_portfolio: bool = True,
     ) -> HardwareProfile:
         eff_cores = self.total_workers if self.total_workers is not None else self.workers
@@ -214,11 +203,39 @@ class SolveResult:
     history: list[dict[str, Any]] = field(default_factory=list)
     stats: dict[str, Any] = field(default_factory=dict)
 
+    def verification_metadata(self) -> dict[str, Any]:
+        dynamic = self.resolved_q is not None and _is_full_219_factory(self.resolved_q)
+        return verification_metadata(passed=self.certified, dynamic=dynamic)
+
+
+def _checkpoint_key(cfg: SolverConfig, root_k: int | None, **problem: Any) -> str:
+    """题面和求解策略决定可复用的结果。种子和时限只影响是否重试未知项。"""
+    return canonical_digest(
+        {
+            "version": 2,
+            "problem": problem,
+            "power": cfg.power_policy.value,
+            "interface": cfg.interface_policy.value,
+            "facilities": vars(cfg.facility_policy),
+            "direct_mode": cfg.direct_mode,
+            "allow_boundary_bridge": cfg.allow_boundary_bridge,
+            "root_decide_facilities": cfg.root_decide_facilities,
+            "root_k": root_k,
+            "verify_full_dynamic": cfg.verify_full_dynamic,
+            "optimize_empty_rect": cfg.optimize_empty_rect,
+            "stop_on_first_certified": cfg.stop_on_first_certified,
+            "shard": [cfg.shard_id, cfg.num_shards],
+        }
+    )
+
 
 class RunCheckpoint:
     """抢占式运行检查点管理器：管理 run_dir 下的 state.json、progress.jsonl 与 best/ 原子提交。"""
 
-    def __init__(self, run_dir: Path | str, *, resume: bool = False) -> None:
+    def __init__(
+        self, run_dir: Path | str, *, resume: bool = False, key: str | None = None
+    ) -> None:
+        self.key = key
         self.run_dir = Path(run_dir)
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self.resume = bool(resume)
@@ -231,7 +248,11 @@ class RunCheckpoint:
         if self.resume:
             progress_rows = load_jsonl_resilient(self.progress_path, repair_torn_tail=True)
             loaded_state = self._try_read_json(self.state_path)
-            if isinstance(loaded_state, dict) and loaded_state.get("version") == 1:
+            if (
+                isinstance(loaded_state, dict)
+                and loaded_state.get("version") == 2
+                and (self.key is None or self.key == loaded_state.get("contract_key"))
+            ):
                 self.state.update(loaded_state)
             else:
                 self._rebuild_state_from_logs(progress_rows)
@@ -240,10 +261,10 @@ class RunCheckpoint:
                 atomic_write_bytes(self.progress_path, b"")
             self.save_state()
 
-    @staticmethod
-    def _default_state() -> dict[str, Any]:
+    def _default_state(self) -> dict[str, Any]:
         return {
-            "version": 1,
+            "version": 2,
+            "contract_key": self.key,
             "incumbent_L": [0, 0],
             "incumbent_certified": False,
             "best_empty_rect": None,
@@ -265,20 +286,18 @@ class RunCheckpoint:
             return None
 
     def _rebuild_state_from_logs(self, progress_rows: list[dict[str, Any]]) -> None:
-        meta = self._try_read_json(self.best_dir / "meta.json")
-        if isinstance(meta, dict):
-            if (
-                meta.get("certified") is True
-                and isinstance(meta.get("score"), list)
-                and len(meta["score"]) == 2
-            ):
-                self.state["incumbent_L"] = [int(meta["score"][0]), int(meta["score"][1])]
+        best = self.load_best_result()
+        if best is not None and best.certified:
+            if best.verification_metadata()["verification_scope"] == "sampled_cycles":
+                self.state["incumbent_L"] = list(best.best_score)
                 self.state["incumbent_certified"] = True
-                self.state["best_empty_rect"] = meta.get("verified_empty_rect")
-            if meta.get("width_44") is not None:
-                self.state["best_width_44"] = int(meta["width_44"])
+                self.state["best_empty_rect"] = best.verified_empty_rect
+            elif best.stats.get("width_44") is not None:
+                self.state["best_width_44"] = best.stats["width_44"]
 
         for row in progress_rows:
+            if row.get("contract_key") != self.key:
+                continue
             phase = row.get("phase")
             if phase == "scan_44_width" and row.get("width") is not None:
                 w_str = str(int(row["width"]))
@@ -310,12 +329,6 @@ class RunCheckpoint:
                 if row.get("seed") is not None:
                     c_entry["seed"] = int(row["seed"])
                 self.state["completed_candidates"][r_key] = c_entry
-                sc = tuple(int(x) for x in row.get("score", [0, 0]))
-                cur_L = tuple(int(x) for x in self.state["incumbent_L"])
-                if row.get("status") == "FEASIBLE" and row.get("certified") is True and sc > cur_L:
-                    self.state["incumbent_L"] = [sc[0], sc[1]]
-                    self.state["incumbent_certified"] = True
-                    self.state["best_empty_rect"] = row.get("rect")
         self.save_state()
 
     def save_state(self) -> None:
@@ -323,7 +336,7 @@ class RunCheckpoint:
         atomic_write_json(self.state_path, self.state)
 
     def append_progress(self, event: dict[str, Any]) -> None:
-        payload = dict(event, ts=round(time(), 3))
+        payload = dict(event, contract_key=self.key, ts=round(time(), 3))
         append_jsonl_durable(self.progress_path, payload)
 
     def save_best_bundle(
@@ -340,10 +353,12 @@ class RunCheckpoint:
         atomic_write_json(self.best_dir / "清单.json", res.manifest)
         atomic_write_json(self.best_dir / "契约.json", res.resolved_q)
 
-        rep_dict: dict[str, Any] = {}
+        rep_dict: dict[str, Any] | None = None
+        drawing = res.report.drawing if res.report is not None else None
         if res.report is not None:
             rep_dict = {
                 "passed": res.report.passed,
+                **res.verification_metadata(),
                 "static_zero_ok": res.report.static_zero_ok,
                 "powered_ok": res.report.powered_ok,
                 "empty_rect_ok": res.report.empty_rect_ok,
@@ -358,12 +373,18 @@ class RunCheckpoint:
                 "culprit_rects": list(res.report.culprit_rects),
             }
             atomic_write_json(self.best_dir / "认证报告.json", rep_dict)
-            if res.report.drawing is not None:
-                atomic_write_json(self.best_dir / "图面.json", res.report.drawing)
+        else:
+            (self.best_dir / "认证报告.json").unlink(missing_ok=True)
+        if drawing is not None:
+            atomic_write_json(self.best_dir / "图面.json", drawing)
+        else:
+            (self.best_dir / "图面.json").unlink(missing_ok=True)
 
         meta = {
-            "version": 1,
+            "version": 2,
             "tag": tag,
+            "contract_key": self.key,
+            **res.verification_metadata(),
             "status": res.status,
             "certified": bool(res.certified),
             "score": [int(res.best_score[0]), int(res.best_score[1])],
@@ -371,6 +392,9 @@ class RunCheckpoint:
             "width_44": width_44,
             "updated_at": round(time(), 3),
         }
+        meta["bundle_digest"] = canonical_digest(
+            [meta, res.manifest, res.resolved_q, rep_dict, drawing]
+        )
         atomic_write_json(self.best_dir / "meta.json", meta)
 
     def load_best_result(self, *, total_cuts: int = 0) -> SolveResult | None:
@@ -383,8 +407,13 @@ class RunCheckpoint:
             or not isinstance(resolved_q, dict)
         ):
             return None
+        if self.key is not None and meta.get("contract_key") != self.key:
+            return None
         rep_raw = self._try_read_json(self.best_dir / "认证报告.json")
         drawing = self._try_read_json(self.best_dir / "图面.json")
+        digest = meta.pop("bundle_digest", None)
+        if digest != canonical_digest([meta, manifest, resolved_q, rep_raw, drawing]):
+            return None
         rep: AcceptanceReport | None = None
         if isinstance(rep_raw, dict):
             sc_raw = rep_raw.get("score") or [0, 0]
@@ -433,7 +462,11 @@ class RunCheckpoint:
             cuts_recorded=0,
             elapsed_s=0.0,
             history=[{"event": "resumed_from_best_checkpoint", "tag": meta.get("tag")}],
-            stats={"resumed_from_checkpoint": True, "total_cuts": total_cuts},
+            stats={
+                "resumed_from_checkpoint": True,
+                "total_cuts": total_cuts,
+                "width_44": meta.get("width_44"),
+            },
         )
 
 
@@ -668,94 +701,6 @@ def _log_progress(cfg: SolverConfig, msg: str) -> None:
         )
 
 
-def _strip_temporary_forbids_for_l1_plus_cut(q: dict[str, Any]) -> dict[str, Any]:
-    q_clean = copy.deepcopy(q)
-    q_clean["供电"] = {
-        "mode": "relaxed_ignore",
-        "fixed_poles": [],
-        "forbidden_poles": [],
-    }
-    br = dict(q_clean.get("边界规则") or {})
-    br["forbid_mouth_cells"] = []
-    br["forbid_bridge_cells"] = []
-    q_clean["边界规则"] = br
-    return q_clean
-
-
-def _prove_l1_plus_for_cut_ablation(
-    q_cand: dict[str, Any],
-    budget_s: float,
-    workers: int = 1,
-    *,
-    drop_pin_slots: bool = False,
-    drop_seam_forbids: bool = True,
-    **_kw: Any,
-) -> bool:
-    """毫秒级 L1+ 沙盒消融证死器：支持整边释放 drop_pin_slots 后调 solve_l1_plus_cpsat 极速证死大区/叶块单轴宽割。"""
-    if budget_s <= 0.0:
-        return False
-    q_work = copy.deepcopy(q_cand)
-    if drop_seam_forbids:
-        br = dict(q_work.get("边界规则") or {})
-        br["forbid_mouth_cells"] = []
-        br["forbid_bridge_cells"] = []
-        q_work["边界规则"] = br
-    if drop_pin_slots:
-        x0, y0, bw, bh = (int(v) for v in q_work["框"])
-        for band in q_work.get("过界带") or []:
-            sd = str(band["边"])
-            base, span = (y0, bh) if sd in ("左", "右") else (x0, bw)
-            band["格"] = None
-            band["段"] = [base, base + max(1, span) - 1]
-    if check_arith_l1_plus_infeasible(q_work)[0]:
-        return True
-    st, _ = solve_l1_plus_cpsat(q_work, budget_s=budget_s, workers=max(1, int(workers)))
-    return st == "INFEASIBLE"
-
-
-class _L1PlusFirstAblationProver:
-    """优先调用毫秒级 _prove_l1_plus_for_cut_ablation；仅当 L1+ 未死且 <= C_LEAF_MAX 时回退逐格 prove_relaxed_fn。"""
-
-    def __init__(self, fallback_fn: Callable[..., bool] | None) -> None:
-        self.fallback_fn = fallback_fn
-
-    def __call__(
-        self,
-        q_cand: dict[str, Any],
-        budget_s: float,
-        workers: int = 1,
-        *,
-        drop_pin_slots: bool = False,
-        drop_seam_forbids: bool = True,
-        **kw: Any,
-    ) -> bool:
-        if _prove_l1_plus_for_cut_ablation(
-            q_cand,
-            budget_s,
-            workers=workers,
-            drop_pin_slots=drop_pin_slots,
-            drop_seam_forbids=drop_seam_forbids,
-            **kw,
-        ):
-            return True
-        if self.fallback_fn is None:
-            return False
-        total_u = sum(int(v) for v in (q_cand.get("规格") or {}).values()) + len(
-            q_cand.get("成品箱") or []
-        )
-        if total_u <= C_LEAF_MAX:
-            return bool(
-                self.fallback_fn(
-                    q_cand,
-                    budget_s,
-                    workers=workers,
-                    drop_pin_slots=drop_pin_slots,
-                    drop_seam_forbids=drop_seam_forbids,
-                )
-            )
-        return False
-
-
 class _NodeChildSolver:
     """顶层可序列化多进程安全子块调度包装器（供 seam.solve_and_join_children / execute_subblock_batch 并发 fork）。"""
 
@@ -839,6 +784,8 @@ class _NodeChildSolver:
         sub_hw = HardwareProfile.detect(
             total_workers=eff_workers,
             mem_gib=self.config.mem_gib,
+            subblock_pool_workers=self.config.subblock_pool_workers,
+            threads_per_leaf=self.config.threads_per_leaf,
             enable_portfolio=False,
             affinity_cores=core_ids,
         )
@@ -996,8 +943,8 @@ def solve_node(
     skip_direct_leaf: bool = False,
     core_ids: Sequence[int] | None = None,
 ) -> _NodeOutcome:
-    """统一零魔数节点树：Step 1 Exact L1+ 门禁 -> Step 2 (<=C_LEAF_MAX & F_MIN_HONEST) E3_HybridRace -> Step 3 FreeRectPartitioner(K_max=8) + 两层无参数 Luby + 整车道 A_SingleClean_K1 + 冲突邻块合并。"""
-    norm_q = normalize_contract(q)
+    """统一零魔数节点树：Step 1 Exact L1+ 门禁 -> Step 2 (<=C_LEAF_MAX) E3_HybridRace -> Step 3 FreeRectPartitioner(K_max=8) + 两层无参数 Luby + 整车道 A_SingleClean_K1 + 冲突邻块合并。"""
+    norm_q = normalize_contract(q, facility_policy=config.facility_policy)
     total_machines = sum(int(v) for v in (norm_q.get("规格") or {}).values())
     total_units = total_machines + len(norm_q.get("成品箱") or [])
     need_root_decide = _needs_root_facility_decision(norm_q, config, depth)
@@ -1044,25 +991,15 @@ def solve_node(
         arith_bad, arith_reason = check_arith_l1_plus_infeasible(norm_q)
         dt_arith = monotonic() - t_arith0
         if arith_bad:
-            rem_cut = max(0.0, eff_cut_deadline - monotonic())
-            st_l1, _ = cut_library.l1_screen(
+            record_l1_plus_failure(
+                cut_library,
                 norm_q,
-                budget_s=rem_cut,
-                prove_elapsed_s=None,
-                ablate=True,
-                source={"depth": depth, "stage": "arith_l1_plus"},
+                eff_cut_deadline,
+                dt_arith,
+                "arith_l1_plus",
+                arith_reason,
+                depth=depth,
             )
-            if st_l1 != "INFEASIBLE":
-                q_l1p_clean = _strip_temporary_forbids_for_l1_plus_cut(norm_q)
-                cut_library.record_infeasible(
-                    q_l1p_clean,
-                    already_proven_relaxed=True,
-                    prove_fn=_prove_l1_plus_for_cut_ablation,
-                    power_scope="relaxed_ignore",
-                    budget_s=max(0.0, eff_cut_deadline - monotonic()),
-                    prove_elapsed_s=max(dt_arith, 1 / 1000),
-                    source={"depth": depth, "stage": "arith_l1_plus", "reason": arith_reason},
-                )
             if history is not None:
                 history.append(
                     {
@@ -1084,25 +1021,15 @@ def solve_node(
         st_l1p, rsn_l1p = solve_l1_plus_cpsat(norm_q, budget_s=rem / 2, workers=1)
         dt_l1p = monotonic() - t_l1p0
         if st_l1p == "INFEASIBLE":
-            rem_cut = max(0.0, eff_cut_deadline - monotonic())
-            st_l1, _ = cut_library.l1_screen(
+            record_l1_plus_failure(
+                cut_library,
                 norm_q,
-                budget_s=rem_cut,
-                prove_elapsed_s=None,
-                ablate=True,
-                source={"depth": depth, "stage": "l1_plus_cpsat"},
+                eff_cut_deadline,
+                dt_l1p,
+                "l1_plus_cpsat",
+                rsn_l1p,
+                depth=depth,
             )
-            if st_l1 != "INFEASIBLE":
-                q_l1p_clean = _strip_temporary_forbids_for_l1_plus_cut(norm_q)
-                cut_library.record_infeasible(
-                    q_l1p_clean,
-                    already_proven_relaxed=True,
-                    prove_fn=_prove_l1_plus_for_cut_ablation,
-                    power_scope="relaxed_ignore",
-                    budget_s=max(0.0, eff_cut_deadline - monotonic()),
-                    prove_elapsed_s=max(dt_l1p, 1 / 1000),
-                    source={"depth": depth, "stage": "l1_plus_cpsat", "reason": rsn_l1p},
-                )
             if history is not None:
                 history.append(
                     {
@@ -1148,7 +1075,6 @@ def solve_node(
                 leaf_bundle=b_hit,
             )
 
-    nf = compute_true_net_free(norm_q)["net_free"]
     run_direct_leaf = (not force_partition) and (
         (not can_subdivide)
         or ((not skip_direct_leaf) and (total_units <= C_LEAF_MAX))
@@ -1159,24 +1085,23 @@ def solve_node(
         if rem <= 0.0:
             return _NodeOutcome(status="UNKNOWN", resolved_q=norm_q)
 
-        full_leaf_budget = (
-            (not can_subdivide)
-            or (total_machines <= _N_ZERO_SURV_MACHINES)
-        )
+        full_leaf_budget = (not can_subdivide) or (total_machines <= SMALL_LEAF_MACHINES)
         leaf_budget = (
-            rem
-            if full_leaf_budget
-            else (rem / max(2, ceil(total_units / _N_ZERO_SURV_MACHINES)))
+            rem if full_leaf_budget else (rem / max(2, ceil(total_units / SMALL_LEAF_MACHINES)))
         )
 
         t_leaf0 = monotonic()
         eff_cores = core_ids if core_ids is not None else (hw_lane.allowed_cores or None)
+        leaf_workers = hw_lane.leaf_thread_limit or hw_lane.cores_per_lane
+        if eff_cores:
+            eff_cores = eff_cores[:leaf_workers]
+            leaf_workers = len(eff_cores)
         leaf_res = _call_leaf_solver(
             solve_leaf_fn,
             norm_q,
             leaf_budget,
             max_witnesses=1,
-            workers=hw_lane.cores_per_lane,
+            workers=leaf_workers,
             seed=config.seed + depth,
             core_ids=eff_cores,
         )
@@ -1216,11 +1141,7 @@ def solve_node(
                     leaf_pmode in ("relaxed_ignore", "self_contained")
                     and leaf_pmode == power_scope
                 ),
-                prove_fn=(
-                    _prove_l1_plus_for_cut_ablation
-                    if pure_l1p_kill
-                    else prove_relaxed_fn
-                ),
+                prove_fn=(prove_l1_plus_infeasible if pure_l1p_kill else prove_relaxed_fn),
                 power_scope=power_scope,
                 budget_s=max(0.0, eff_cut_deadline - monotonic()),
                 prove_elapsed_s=(
@@ -1261,15 +1182,14 @@ def solve_node(
         m_arg = int(root_k)
         opt_slots = False
     else:
-        m_arg = _DEFAULT_MAX_SLOTS
+        m_arg = DEFAULT_MAX_SLOTS
         opt_slots = True
     sub_max_machines = (
-        max(_N_ZERO_SURV_MACHINES, ceil(total_machines / 2))
-        if (total_units <= C_LEAF_MAX and total_machines > _N_ZERO_SURV_MACHINES)
+        max(SMALL_LEAF_MACHINES, ceil(total_machines / 2))
+        if (total_units <= C_LEAF_MAX and total_machines > SMALL_LEAF_MACHINES)
         else None
     )
 
-    hard_avoid_plans: list[dict[str, Any]] = []
     timeout_avoid_plans: list[tuple[float, dict[str, Any]]] = []
     tau_verify: float | None = None
     verify_obs_samples: list[float] = []
@@ -1289,8 +1209,7 @@ def solve_node(
         )
     )
 
-    with TemporaryDirectory(prefix="nodehub-", dir=str(safe_tmpdir())) as node_td:
-        node_tmp = Path(node_td)
+    with worker_directory("nodehub-") as node_tmp:
         batch_cuts_jl = node_tmp / "node_shared_cuts.jsonl"
         batch_wits_jl = node_tmp / "node_shared_witnesses.jsonl"
 
@@ -1359,27 +1278,6 @@ def solve_node(
                 g_L = global_best_sync.read_global_best_L()
                 if is_strictly_better_score(g_L, best_lower_bound):
                     best_lower_bound = g_L
-                if (
-                    chk_er is not None
-                    and len(chk_er) == 4
-                    and not config.optimize_empty_rect
-                    and best_lower_bound[0] > 0
-                ):
-                    sc_chk = _empty_rect_score_any(chk_er)
-                    if can_prune_by_bound(sc_chk[0], sc_chk[1], best_lower_bound):
-                        if history is not None:
-                            history.append(
-                                {
-                                    "depth": depth,
-                                    "event": "pruned_by_hot_global_best",
-                                    "incumbent_L": list(best_lower_bound),
-                                }
-                            )
-                        return _NodeOutcome(
-                            status="INFEASIBLE",
-                            proven_infeasible=False,
-                            resolved_q=norm_q,
-                        )
 
             is_root_219 = depth == 0 and _is_full_219_factory(norm_q)
             if depth != 0:
@@ -1415,10 +1313,10 @@ def solve_node(
                 else tau_verify
             )
             if active_tau is None:
-                cur_avoid = list(hard_avoid_plans)
+                cur_avoid = []
             else:
                 expected_verify_window = luby_mult * active_tau
-                cur_avoid = list(hard_avoid_plans) + [
+                cur_avoid = [
                     p_entry
                     for prev_b, p_entry in timeout_avoid_plans
                     if prev_b >= expected_verify_window
@@ -1464,7 +1362,7 @@ def solve_node(
                     )
                 if plan.status == "INFEASIBLE":
                     # 完备性红线：FreeRectPartitioner INFEASIBLE 绝不置父块 proven_infeasible=True！
-                    if len(cur_avoid) == len(hard_avoid_plans):
+                    if not cur_avoid:
                         break
                     if (
                         active_tau is not None
@@ -1472,7 +1370,7 @@ def solve_node(
                     ):
                         break
                     continue
-                if monotonic() >= deadline or len(cur_avoid) == len(hard_avoid_plans):
+                if monotonic() >= deadline or not cur_avoid:
                     break
                 continue
 
@@ -1500,8 +1398,7 @@ def solve_node(
                 per_child_window: float | None = luby_mult * wave_tau
                 cur_luby_window = per_child_window
             else:
-                p_par = max(1, min(m_act, hw_lane.cores_per_lane))
-                waves_est = (m_act + p_par - 1) // p_par
+                _, _, waves_est = hw_lane.plan_batch(m_act, plan.blocks)
                 if tau_verify is None:
                     tau_verify = dt_part * waves_est
                 per_child_window = None
@@ -1702,7 +1599,7 @@ def solve_node(
                                     int(v) for v in (q_failed.get("规格") or {}).values()
                                 ) + len(q_failed.get("成品箱") or [])
                                 eff_attr_prover = (
-                                    _prove_l1_plus_for_cut_ablation
+                                    prove_l1_plus_infeasible
                                     if (
                                         f_units > C_LEAF_MAX
                                         and prove_relaxed_fn is prove_relaxation_infeasible
@@ -1719,7 +1616,8 @@ def solve_node(
                                     source={"depth": depth + 1, "stage": "child_attribution"},
                                 )
                 if len(cut_library) == cuts_before:
-                    hard_avoid_plans.append({"blocks": plan.blocks})
+                    # 没有可用证明时，不把包含其他接线的分配整个判死。
+                    timeout_avoid_plans.append((tested_window, {"blocks": plan.blocks}))
                 continue
 
             # 相邻冲突块长方形合并整块求解 / 证死（共享 attempt_deadline_k，遍历全部非空合并对）
@@ -1884,16 +1782,9 @@ def solve_node(
                 if merged_cut_found:
                     continue
 
-            seam_timed_out = bool((join_res.stats or {}).get("timed_out", False))
-            if (
-                join_res.status == "SEAM_CONFLICT"
-                and (not seam_timed_out)
-                and monotonic() < join_deadline_k
-            ):
-                if len(cut_library) == cuts_before:
-                    hard_avoid_plans.append({"blocks": plan.blocks})
-            else:
-                timeout_avoid_plans.append((tested_window, {"blocks": plan.blocks}))
+            # 一组口位没有拼好不构成对整份几何与机器分配的无解证明。
+            # 只在同等或更短的预算窗口内暂时避让。
+            timeout_avoid_plans.append((tested_window, {"blocks": plan.blocks}))
 
     return _NodeOutcome(status="UNKNOWN", proven_infeasible=False, resolved_q=norm_q)
 
@@ -1924,82 +1815,7 @@ def _apply_work_unit_to_config(
     cfg_u.workers = lane_hw.cores_per_lane
     cfg_u.total_workers = lane_hw.cores_per_lane
     cfg_u.portfolio_lanes = 1
-    cfg_u.subblock_pool_workers = lane_hw.subblock_pool_workers
-    cfg_u.threads_per_leaf = lane_hw.threads_per_leaf
     return cfg_u
-
-
-def _synthesize_overflow_work_unit(
-    norm_q: dict[str, Any],
-    *,
-    ordinal: int,
-    base_seed: int,
-    root_k: int | None,
-    candidate_empty_rects: Sequence[Sequence[int]] | None,
-    facility_policy: FacilityPolicy | None,
-) -> RootWorkUnit:
-    """按递增 ordinal 动态续造溢出 RootWorkUnit（优先走 parallel.make_root_work_unit，保持与 plan_root_work_units 100% 同构）。"""
-    from . import parallel as _par_mod
-
-    make_fn = getattr(_par_mod, "make_root_work_unit", None)
-    if callable(make_fn):
-        cand_kwargs: dict[str, Any] = {
-            "ordinal": int(ordinal),
-            "base_seed": int(base_seed),
-            "root_k": root_k,
-            "candidate_empty_rects": candidate_empty_rects,
-            "facility_policy": facility_policy,
-        }
-        accepted_kwargs = {
-            k: v for k, v in cand_kwargs.items() if _callable_accepts_kwarg(make_fn, k)
-        }
-        return make_fn(norm_q, **accepted_kwargs)
-
-    ord_val = int(ordinal)
-    fp = facility_policy or FacilityPolicy()
-    eff_root_k = int(root_k) if root_k is not None else None
-    sp_val = (
-        fp.storage_policy.value
-        if hasattr(fp.storage_policy, "value")
-        else str(fp.storage_policy)
-    )
-    pm_val = bool(fp.allow_product_merge)
-    if candidate_empty_rects:
-        rect_list: list[tuple[int, ...] | None] = [
-            tuple(int(v) for v in r) for r in candidate_empty_rects
-        ]
-    elif norm_q.get("空地尺寸") is not None:
-        rect_list = [tuple(int(v) for v in norm_q["空地尺寸"])]
-    elif norm_q.get("空地"):
-        rect_list = [tuple(int(v) for v in norm_q["空地"][0])]
-    else:
-        rect_list = [None]
-    er = rect_list[ord_val % len(rect_list)]
-    local_idx = ord_val // len(rect_list)
-    stride_mod = 1 << 20
-    digest_full = canonical_digest(
-        {
-            "base_seed": int(base_seed),
-            "ordinal": ord_val,
-            "local_idx": local_idx,
-            "rect": list(er) if er is not None else None,
-            "root_k": eff_root_k,
-            "storage": sp_val,
-            "merge": pm_val,
-        }
-    )
-    stride = (
-        0 if ord_val == 0 else ((int(digest_full[:8], 16) % stride_mod) + ord_val)
-    )
-    return RootWorkUnit(
-        unit_id=digest_full[:16],
-        ordinal=ord_val,
-        root_k=eff_root_k,
-        storage_policy_hint=sp_val,
-        allow_product_merge_hint=pm_val,
-        seed_stride=stride,
-        empty_rect_candidate=er,
-    )
 
 
 def _did_exhaust_unavoided_root_partition(
@@ -2029,9 +1845,10 @@ def _portfolio_lane_worker_entry(
     sl_fn: Callable[..., Any],
     pr_fn: Callable[..., bool] | None,
     lane_tmpdir: str,
+    parent_pid: int,
 ) -> None:
     """单条根分法 Portfolio 车道独立进程（无比例预扣，共享全局截止时间，支持溢出动态续造 RootWorkUnit）。"""
-    _install_worker_lifecycle_guards()
+    enter_worker(parent_pid, lane_hw.allowed_cores, graceful=True)
     os.environ["TMPDIR"] = lane_tmpdir
     Path(lane_tmpdir).mkdir(parents=True, exist_ok=True)
 
@@ -2169,7 +1986,7 @@ def _portfolio_lane_worker_entry(
                 next_ord += rem_mod
             ord_cand = next_ord
             next_ord += 1 if use_dynamic_hub else eff_num_shards
-            unit_ov = _synthesize_overflow_work_unit(
+            unit_ov = make_root_work_unit(
                 norm_q,
                 ordinal=ord_cand,
                 base_seed=base_cfg.seed,
@@ -2256,28 +2073,8 @@ def _run_sharded_or_portfolio_root(
         plan_kwargs["hub_dir"] = cfg.shared_hub_dir
     work_units = plan_root_work_units(norm_q, **plan_kwargs)
 
-    lane_slices = hw.lane_core_slices() if hasattr(hw, "lane_core_slices") else []
-
     def _build_lane_hw(lane_i: int) -> HardwareProfile:
-        cores_i = (
-            tuple(lane_slices[lane_i])
-            if lane_i < len(lane_slices) and lane_slices[lane_i]
-            else ()
-        )
-        n_c = len(cores_i) if cores_i else hw.cores_per_lane
-        p_set = set(hw.p_cores)
-        l_p = tuple(c for c in cores_i if c in p_set) or cores_i
-        l_e = tuple(c for c in cores_i if c not in set(l_p))
-        return HardwareProfile(
-            total_cores=n_c,
-            mem_gib=round(hw.mem_gib / max(1, hw.portfolio_lanes), 3),
-            portfolio_lanes=1,
-            subblock_pool_workers=min(n_c, hw.subblock_pool_workers),
-            threads_per_leaf=min(n_c, hw.threads_per_leaf),
-            allowed_cores=cores_i,
-            p_cores=l_p,
-            e_cores=l_e,
-        )
+        return hw.for_single_lane(lane_i)
 
     if (
         hw.portfolio_lanes <= 1
@@ -2385,7 +2182,7 @@ def _run_sharded_or_portfolio_root(
                 next_ord += rem_mod
             ord_cand = next_ord
             next_ord += 1 if use_dynamic_hub else max(1, eff_num_shards)
-            unit_ov = _synthesize_overflow_work_unit(
+            unit_ov = make_root_work_unit(
                 norm_q,
                 ordinal=ord_cand,
                 base_seed=cfg.seed,
@@ -2408,9 +2205,7 @@ def _run_sharded_or_portfolio_root(
         )
 
     mp_ctx = multiprocessing.get_context("fork")
-    tmp_root = safe_tmpdir()
-    with TemporaryDirectory(prefix="portfolio-", dir=str(tmp_root)) as port_td:
-        port_tmp = Path(port_td)
+    with worker_directory("portfolio-") as port_tmp:
         hub_dir = (
             cfg.shared_hub_dir
             if cfg.shared_hub_dir is not None
@@ -2452,6 +2247,7 @@ def _run_sharded_or_portfolio_root(
                         sl_fn,
                         pr_fn,
                         lane_tdir,
+                        os.getpid(),
                     ),
                     daemon=False,
                 )
@@ -2483,7 +2279,7 @@ def _run_sharded_or_portfolio_root(
                         r_conn.close()
                     proc.join()
                     if proc.is_alive():
-                        _terminate_process_group(proc)
+                        stop_worker(proc)
 
                     if isinstance(msg, tuple) and len(msg) == 6:
                         tag, _, c_pid, out_obj, exec_u, lane_hist = msg
@@ -2493,7 +2289,7 @@ def _run_sharded_or_portfolio_root(
                         if tag == "feasible" and out_obj is not None:
                             winner_outcome = out_obj
                             for rem_c, (_, rem_p) in list(active.items()):
-                                _terminate_process_group(rem_p)
+                                stop_worker(rem_p)
                                 rem_c.close()
                             active.clear()
                             break
@@ -2504,7 +2300,7 @@ def _run_sharded_or_portfolio_root(
                                 infeasible_outcome = out_obj
                             if getattr(out_obj, "proven_infeasible", False):
                                 for rem_c, (_, rem_p) in list(active.items()):
-                                    _terminate_process_group(rem_p)
+                                    stop_worker(rem_p)
                                     rem_c.close()
                                 active.clear()
                                 break
@@ -2524,7 +2320,7 @@ def _run_sharded_or_portfolio_root(
                         proc.join()
         finally:
             for r_conn, (_, proc) in list(active.items()):
-                _terminate_process_group(proc)
+                stop_worker(proc)
                 try:
                     r_conn.close()
                 except OSError:
@@ -2806,14 +2602,15 @@ def solve_contract(
 ) -> SolveResult:
     """对任意统一契约 q 执行零魔数统一节点树求解、权威认证、四步墓碑抢救及 L=(0,0) 保底后持续抬升。"""
     cfg = config or SolverConfig()
-    norm_q = normalize_contract(q)
+    norm_q = normalize_contract(q, facility_policy=cfg.facility_policy)
     validate_subblock_contract(norm_q)
     cert_fn = certify_factory_fn or certify_full_factory
 
+    q_key = _checkpoint_key(cfg, root_k, q=norm_q, target_empty_rect=target_empty_rect)
     ckpt: RunCheckpoint | None = None
     owns_lib = False
     if cfg.run_dir is not None and not _checkpoint_managed_externally:
-        ckpt = RunCheckpoint(cfg.run_dir, resume=cfg.resume)
+        ckpt = RunCheckpoint(cfg.run_dir, resume=cfg.resume, key=q_key)
         if cut_library is None:
             lib = CutLibrary.from_run_dir(
                 cfg.run_dir,
@@ -2852,20 +2649,6 @@ def solve_contract(
     global_sync = GlobalBestSync(cfg.shared_hub_dir, shard_id=cfg.shard_id)
 
     try:
-        q_key = canonical_digest(
-            {
-                "q": norm_q,
-                "root_k": root_k,
-                "target_empty_rect": (
-                    list(target_empty_rect) if target_empty_rect is not None else None
-                ),
-                "verify_full_dynamic": cfg.verify_full_dynamic,
-                "optimize_empty_rect": cfg.optimize_empty_rect,
-                "stop_on_first_certified": cfg.stop_on_first_certified,
-                "shard_id": cfg.shard_id,
-                "num_shards": cfg.num_shards,
-            }
-        )
         is_219_req = _is_full_219_factory(norm_q)
         eff_er = (
             [int(v) for v in target_empty_rect]
@@ -2873,12 +2656,7 @@ def solve_contract(
             else (list(norm_q["空地"][0]) if norm_q.get("空地") else None)
         )
         is_fixed_4tuple_er = eff_er is not None and len(eff_er) == 4
-        area_ub_219 = (
-            _FULL_ROOT_SPAN * _FULL_ROOT_SPAN
-            - compute_true_net_free(norm_q)["occupied_lb"]
-            if is_219_req
-            else 0
-        )
+        upper_score = empty_score_upper_bound(norm_q)
         want_219_climb = (
             is_219_req
             and cfg.verify_full_dynamic
@@ -2888,18 +2666,14 @@ def solve_contract(
 
         if ckpt is not None and cfg.resume:
             prev_rec = ckpt.state.get("completed_contracts", {}).get(q_key)
-            saved_ckpt_L = tuple(int(x) for x in ckpt.state.get("incumbent_L", [0, 0]))
             if isinstance(prev_rec, dict):
-                if (
-                    prev_rec.get("status") == "FEASIBLE"
-                    and (not want_219_climb or saved_ckpt_L[0] >= area_ub_219)
-                    and (
-                        not (is_219_req and cfg.verify_full_dynamic)
-                        or prev_rec.get("certified") is True
-                    )
-                ):
+                if prev_rec.get("status") == "FEASIBLE":
                     restored = ckpt.load_best_result(total_cuts=len(lib))
-                    if restored is not None:
+                    if (
+                        restored is not None
+                        and (not want_219_climb or restored.best_score >= upper_score)
+                        and (not (is_219_req and cfg.verify_full_dynamic) or restored.certified)
+                    ):
                         return restored
                 if prev_rec.get("proven_infeasible") is True:
                     return SolveResult(
@@ -2918,31 +2692,13 @@ def solve_contract(
         eff_lb = (int(best_lower_bound[0]), int(best_lower_bound[1]))
         best_certified_res: SolveResult | None = None
         if ckpt is not None and cfg.resume and ckpt.state.get("incumbent_certified") is True:
-            saved_L = tuple(int(x) for x in ckpt.state.get("incumbent_L", [0, 0]))
-            if is_strictly_better_score(saved_L, eff_lb):
-                eff_lb = (int(saved_L[0]), int(saved_L[1]))
             restored_cert = ckpt.load_best_result(total_cuts=len(lib))
-            if restored_cert is not None and restored_cert.certified:
+            if restored_cert is not None and restored_cert.certified and is_219_req:
                 best_certified_res = restored_cert
+                eff_lb = max(eff_lb, restored_cert.best_score)
         g_L = global_sync.read_global_best_L()
         if is_strictly_better_score(g_L, eff_lb):
             eff_lb = g_L
-        if (
-            is_fixed_4tuple_er
-            and not cfg.optimize_empty_rect
-            and eff_lb[0] > 0
-        ):
-            assert eff_er is not None
-            sc_fixed = _empty_rect_score_any(eff_er)
-            if can_prune_by_bound(sc_fixed[0], sc_fixed[1], eff_lb):
-                return SolveResult(
-                    status="INFEASIBLE",
-                    proven_infeasible=False,
-                    resolved_q=norm_q,
-                    elapsed_s=monotonic() - start_t,
-                    stats={"pruned_by_lower_bound": True, "incumbent_L": list(eff_lb)},
-                )
-
         sl_fn, pr_fn = _resolve_leaf_engines(solve_leaf_fn, prove_relaxed_fn)
         history: list[dict[str, Any]] = []
         total_machines_root = sum(int(v) for v in (norm_q.get("规格") or {}).values())
@@ -2952,9 +2708,7 @@ def solve_contract(
         )
         hw = cfg.build_hardware_profile(
             target_m=(
-                int(root_k)
-                if (root_k is not None and int(root_k) >= 2)
-                else _DEFAULT_MAX_SLOTS
+                int(root_k) if (root_k is not None and int(root_k) >= 2) else DEFAULT_MAX_SLOTS
             ),
             enable_portfolio=(want_portfolio or cfg.portfolio_lanes is not None),
         )
@@ -2986,7 +2740,7 @@ def solve_contract(
                     # L=(0,0) 时强制先拿自由 [6,6]（或指定框）首张认证保底图，绝不跳大框！
                     round_cfg.optimize_empty_rect = False
                 else:
-                    can_climb = want_219_climb and (eff_lb[0] < area_ub_219)
+                    can_climb = want_219_climb and (eff_lb < upper_score)
                     if best_certified_res is not None and not can_climb:
                         break
                     if can_climb:
@@ -3229,17 +2983,14 @@ def solve_contract(
                 certified=True,
                 shard_id=cfg.shard_id,
             )
-            if ckpt is not None:
+            if ckpt is not None and best_certified_res is cert_res:
                 ckpt.save_best_bundle(cert_res, tag=f"round_{outer_round}")
-                cur_ckpt_L = tuple(int(x) for x in ckpt.state.get("incumbent_L", [0, 0]))
-                if is_strictly_better_score(cert_res.best_score, cur_ckpt_L):
-                    ckpt.state["incumbent_L"] = [
-                        cert_res.best_score[0],
-                        cert_res.best_score[1],
-                    ]
-                    ckpt.state["incumbent_certified"] = True
-                    ckpt.state["best_empty_rect"] = cert_res.verified_empty_rect
-                    ckpt.save_state()
+                ckpt.state.update(
+                    incumbent_L=list(cert_res.best_score),
+                    incumbent_certified=True,
+                    best_empty_rect=cert_res.verified_empty_rect,
+                )
+                ckpt.save_state()
 
             history.append(
                 {
@@ -3250,11 +3001,7 @@ def solve_contract(
                 }
             )
 
-            if (
-                not want_219_climb
-                or eff_lb[0] >= area_ub_219
-                or monotonic() >= deadline
-            ):
+            if not want_219_climb or eff_lb >= upper_score or monotonic() >= deadline:
                 break
 
         final_out = best_certified_res if best_certified_res is not None else last_failed_res
@@ -3290,14 +3037,11 @@ def solve_contract(
             ):
                 ckpt.save_best_bundle(final_out, tag="single_contract")
                 if is_219_req and final_out.certified:
-                    cur_L = tuple(int(x) for x in ckpt.state.get("incumbent_L", [0, 0]))
-                    if is_strictly_better_score(final_out.best_score, cur_L):
-                        ckpt.state["incumbent_L"] = [
-                            final_out.best_score[0],
-                            final_out.best_score[1],
-                        ]
-                        ckpt.state["incumbent_certified"] = True
-                        ckpt.state["best_empty_rect"] = final_out.verified_empty_rect
+                    ckpt.state.update(
+                        incumbent_L=list(final_out.best_score),
+                        incumbent_certified=True,
+                        best_empty_rect=final_out.verified_empty_rect,
+                    )
             ckpt.state.setdefault("completed_contracts", {})[q_key] = {
                 "status": final_out.status,
                 "proven_infeasible": False,
@@ -3339,7 +3083,15 @@ def scan_44_widths(
 ) -> dict[str, Any]:
     """扫描 44 台钢块基准题宽度序列（全序列共享同一 CutLibrary，原生支持 --run-dir / --resume 断点续跑）。"""
     cfg = config or SolverConfig()
-    ckpt = RunCheckpoint(cfg.run_dir, resume=cfg.resume) if cfg.run_dir is not None else None
+    ckpt = (
+        RunCheckpoint(
+            cfg.run_dir,
+            resume=cfg.resume,
+            key=_checkpoint_key(cfg, root_k, case="44", height=height),
+        )
+        if cfg.run_dir is not None
+        else None
+    )
     owns_lib = False
     if cut_library is not None:
         lib = cut_library
@@ -3493,7 +3245,13 @@ def optimize_219_empty_rect(
 ) -> tuple[tuple[int, int], SolveResult | None, list[dict[str, Any]]]:
     """在候选目标空矩形序列（支持 [W,H] 2 元组自由选址与 [X,Y,W,H] 4 元组）上按 (面积, 短边) 词典序寻优。"""
     cfg = config or SolverConfig(verify_full_dynamic=True)
-    ckpt = RunCheckpoint(cfg.run_dir, resume=cfg.resume) if cfg.run_dir is not None else None
+    ckpt = (
+        RunCheckpoint(
+            cfg.run_dir, resume=cfg.resume, key=_checkpoint_key(cfg, root_k, case="219")
+        )
+        if cfg.run_dir is not None
+        else None
+    )
     owns_lib = False
     if cut_library is not None:
         lib = cut_library
@@ -3524,13 +3282,14 @@ def optimize_219_empty_rect(
 
         if ckpt is not None and cfg.resume:
             completed_cands = dict(ckpt.state.get("completed_candidates") or {})
-            if ckpt.state.get("incumbent_certified") is True:
-                saved_L = tuple(int(x) for x in ckpt.state.get("incumbent_L", [0, 0]))
-                if is_strictly_better_score(saved_L, incumbent_L):
-                    incumbent_L = (int(saved_L[0]), int(saved_L[1]))
-                    restored_best = ckpt.load_best_result(total_cuts=len(lib))
-                    if restored_best is not None and restored_best.certified:
-                        best_result = restored_best
+            restored_best = ckpt.load_best_result(total_cuts=len(lib))
+            if (
+                restored_best is not None
+                and restored_best.certified
+                and restored_best.best_score >= incumbent_L
+            ):
+                incumbent_L = restored_best.best_score
+                best_result = restored_best
 
         trace: list[dict[str, Any]] = []
         for idx, er in enumerate(candidate_rects):
@@ -3538,7 +3297,6 @@ def optimize_219_empty_rect(
             if len(er_list) not in (2, 4):
                 raise ValueError(f"候选空矩形须为 [W,H] 或 [X,Y,W,H]，收到: {er_list}")
             r_key = ",".join(str(v) for v in er_list)
-            cand_score = _empty_rect_score_any(er_list)
             rw, rh = (er_list[0], er_list[1]) if len(er_list) == 2 else (er_list[2], er_list[3])
 
             prev = completed_cands.get(r_key)
@@ -3565,17 +3323,6 @@ def optimize_219_empty_rect(
             hot_L = global_sync.read_global_best_L()
             if is_strictly_better_score(hot_L, incumbent_L):
                 incumbent_L = hot_L
-            if can_prune_by_bound(cand_score[0], cand_score[1], incumbent_L):
-                trace.append(
-                    {
-                        "rect": er_list,
-                        "cand_score": list(cand_score),
-                        "action": "pruned_by_L",
-                        "incumbent_L": list(incumbent_L),
-                    }
-                )
-                continue
-
             q = make_problem(
                 "219",
                 facility_policy=cfg.facility_policy,
@@ -3710,6 +3457,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="显式指定根层分块数 K（默认由 K_max=8 可选槽位自动决定）",
+    )
+    parser.add_argument(
+        "--max-recursion-depth",
+        type=int,
+        default=None,
+        help="最多递归分块几层，0 直接摆块，1 只切一层。默认不限层数",
     )
     parser.add_argument(
         "--empty-rect",
@@ -3878,6 +3631,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
+    if args.max_recursion_depth is not None and args.max_recursion_depth < 0:
+        parser.error("--max-recursion-depth 不能为负")
 
     eff_run_dir = args.run_dir if args.run_dir is not None else args.out_dir
     if args.resume and eff_run_dir is None:
@@ -3932,6 +3687,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         num_shards=args.num_shards,
         shared_hub_dir=eff_hub_dir,
         seed=args.seed,
+        max_recursion_depth=args.max_recursion_depth,
         optimize_empty_rect=bool(args.optimize_empty_rect),
         stop_on_first_certified=bool(args.stop_on_first_certified),
         verify_full_dynamic=(not args.skip_dynamic),
@@ -4025,6 +3781,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             out_opt = {
                 "incumbent_L": list(best_L),
+                **verification_metadata(passed=best_L[0] > 0, dynamic=True),
                 "certified": bool(best_res is not None and best_res.certified),
                 "verified_empty_rect": (
                     best_res.verified_empty_rect if best_res is not None else None
@@ -4079,6 +3836,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "proven_infeasible": res.proven_infeasible,
             "certified": res.certified,
             "best_score": list(res.best_score),
+            **res.verification_metadata(),
             "verified_empty_rect": res.verified_empty_rect,
             "cuts_recorded": res.cuts_recorded,
             "total_cuts": len(lib),

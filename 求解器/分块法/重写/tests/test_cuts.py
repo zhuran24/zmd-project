@@ -433,34 +433,10 @@ class TestBottomWallAnchoringQuotaAndLegacyCompatibility(unittest.TestCase):
                     rec = json.loads(line)
                     if rec.get("kind") == "tombstone":
                         continue
-                    wit_units = rec.get("witness", {}).get("施工") or []
-                    if any(
-                        (
-                            u.get("种类")[0]
-                            if isinstance(u.get("种类"), list)
-                            else u.get("种类")
-                        )
-                        in ("协议核心", "仓库取货口")
-                        for u in wit_units
-                        if isinstance(u, dict)
-                    ):
-                        continue
-                    q_pos = _make_q(
-                        [0, 0, int(rec["w"]), int(rec["h"])],
-                        dict(rec.get("specs") or {}),
-                        boxes=[
-                            {"品": b[0], "带": b[1]}
-                            for b in (rec.get("boxes") or [])
-                        ],
-                        power_mode=str(rec.get("power_mode", "relaxed_shared_pool")),
-                        direct_mode=str(rec.get("direct_mode", "both")),
-                        allow_boundary_bridge=bool(rec.get("allow_boundary_bridge", True)),
-                        half_leaf_three_way=bool(rec.get("half_leaf_three_way", True)),
-                    )
-                    l1_hits = [
-                        v for v in lib.violated_by(q_pos) if v["kind"] == "L1"
-                    ]
-                    self.assertEqual(l1_hits, [])
+                    from 重写.audit_rewrite import reconstruct_witness_contract
+
+                    q_pos = reconstruct_witness_contract(rec)
+                    self.assertEqual(lib.violated_by(q_pos), [])
                     checked += 1
             self.assertGreater(checked, 50)
 

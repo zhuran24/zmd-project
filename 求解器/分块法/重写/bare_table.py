@@ -11,7 +11,6 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from functools import lru_cache
-from itertools import product
 import json
 from pathlib import Path
 from typing import Any
@@ -27,7 +26,9 @@ from .spec import (
     extract_wall_ore_quota,
     min_machine_io_channels,
     parse_core_sinks,
+    relaxed_contract,
     spec_loads,
+    wall_port_front_cell,
     wall_port_rect,
 )
 
@@ -268,13 +269,40 @@ def bare_impossible_bounds(
     return tuple(frontier)
 
 
+def wall_front_excess(
+    shape: Sequence[Any], core_count: Any, area: Any, length: Any, active: Any
+) -> tuple[Any, Any]:
+    """返回两条沿墙容量式的左端减右端，供上层线性模型和具体块共用。
+
+    长边 L 上有至少 a 个出矿口，扣除它们的三格后还剩 e=L-3a 格。
+    口前一列被落脚格切开，各段基础长度至多二，容得下机身的段
+    至少要分到一格余量，故这些段总长至多 3e。墙列本身至多 e 格。
+
+    第一式用于宽度至少二的块。第二式只用于宽度至多七的块。
+    每行按 3×3、5×5、竖放大机各一份，横放的 6×4 按一份半计。
+    不用口前列时至多一份，用到时至多两份，故总量不超过 L+3e。
+    """
+    small, square, large = shape
+    body_area = 9 * small + 25 * square + 24 * large + 81 * core_count
+    depth = 3 * small + 5 * square + 6 * large
+    spare = length - 3 * active
+    return body_area - (area - 2 * length + 4 * spare), depth - (length + 3 * spare)
+
+
+def _depth_at_six(shape: tuple[int, int, int], edge_gap: int) -> int:
+    """净宽六格时只有 3×3 可以并排。铺满六格宽的机身需要边上连续四格。"""
+    small, square, grinder = shape
+    grinder_depth = 4 if edge_gap >= 4 else 6
+    return 3 * ((small + 1) // 2) + 5 * square + grinder_depth * grinder
+
+
 def _centerline_impossible(shape: tuple[int, int, int], w: int, h: int) -> bool:
     """一维中心线、区间图完美着色与对偶列权必要条件（对任意台数规模均 100% 严密零误杀）。"""
     n0, n1, n2 = shape
     for span, depth in ((w, h), (h, w)):
         if span < 6 and 3 * n0 + 5 * n1 + 6 * n2 > depth:
             return True
-        if span == 6 and 5 * n1 + 4 * n2 + 3 * ((n0 + 1) // 2) > depth:
+        if span == 6 and _depth_at_six(shape, depth) > depth:
             return True
         if span == 7:
             if 5 * n1 + 4 * n2 > depth:
@@ -519,8 +547,6 @@ def frontier_clauses_for_totals(
                 clauses.append((inv, W, H))
     clauses.sort()
     return clauses
-
-
 
 
 @lru_cache(maxsize=1)
@@ -770,7 +796,9 @@ def _max_direct_oriented_5x5_on_q(
     return min(sum_sp, tot_out_ab, tot_in_ab)
 
 
-def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
+def check_arith_l1_plus_infeasible(
+    q: dict[str, Any], *, geometry_only: bool = False
+) -> tuple[bool, str]:
     """0ms 严密零假割算术、贴墙净宽/净高、面积+T_min 与四边 Hall 区间容量筛（任意供电模式均成立）。
 
     返回 `(is_infeasible, reason)`；`is_infeasible=True` 表示几何/端口下界已 100% 严格无解。
@@ -869,8 +897,10 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
     gy_hi = y0 + h - 1 - strip_bot
     ow_blk = {3: 0, 4: 0, 5: 0}
     oh_blk = {3: 0, 4: 0, 5: 0}
-    ow_full = 0
-    oh_full = 0
+    # 机身要求连续净空；运输件只需要一格。即使整条边都放不下机身，
+    # 也只能在这一行/列没有任何可用格时扣掉走带容量。
+    ow_full = int(strip_left and all((x0, y) in fixed_cells for y in range(y0, y0 + h)))
+    oh_full = int(strip_bot and all((x, y0 + h - 1) in fixed_cells for x in range(x0, x0 + w)))
     if w_eff > 0 and h_eff > 0:
         for gx in range(gx_lo, gx_hi + 1):
             m_run = cur_run = 0
@@ -911,7 +941,6 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
     if (n0 + n1 + n2) > 0:
         if w_eff - ow_blk[3] < 3 or h_eff - oh_blk[3] < 3:
             return True, "A1_clear_span_lt_3"
-        k0_half = (n0 + 1) // 2
         for s_eff, l_eff, ob in ((h_eff, w_eff, ow_blk), (w_eff, h_eff, oh_blk)):
             if s_eff == 3:
                 if n1 > 0 or n2 > 0 or 3 * n0 + ob[3] > l_eff:
@@ -923,7 +952,7 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
                 if 3 * n0 + 5 * n1 + 6 * n2 + ob[3] > l_eff:
                     return True, "A4_span_5_packing"
             elif s_eff == 6:
-                if 3 * k0_half + 5 * n1 + 4 * n2 + ob[3] > l_eff:
+                if _depth_at_six((n0, n1, n2), l_eff) + ob[3] > l_eff:
                     return True, "A5_span_6_dual"
             elif s_eff == 7:
                 if (
@@ -959,6 +988,13 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
             if mx == 0 or (oh_blk[5] > 0 and 5 * ((n1 + mx - 1) // mx) + oh_blk[5] > h_eff):
                 return True, "A6_strict_5x5_row_block"
 
+    rigid_area = 9 * n0 + 25 * n1 + 24 * n2
+    if geometry_only:
+        # L1 只承诺机身和固定障碍。还原尺寸用的占位配方不承诺出矿或运输需求。
+        if rigid_area + len(fixed_cells) + unplaced_fixed_area > w * h:
+            return True, "rigid_area_overflow"
+        return False, ""
+
     br = q.get("边界规则") or {}
     direct_mode = str(br.get("direct_mode", "both"))
     half_three = bool(br.get("half_leaf_three_way", False))
@@ -979,6 +1015,35 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
     act_left_lb = max(0, active_wall_lb - nw_bot_in) if (all_walls_inside and nw_left_in > 0) else 0
     act_bot_lb = max(0, active_wall_lb - nw_left_in) if (all_walls_inside and nw_bot_in > 0) else 0
 
+    if all_walls_inside and (n0 or n1 or n2):
+        for span, length, active in ((w, h, act_left_lb), (h, w, act_bot_lb)):
+            if active <= 0:
+                continue
+            area_excess, depth_excess = wall_front_excess(
+                (n0, n1, n2), int(core is not None), w * h, length, active
+            )
+            if (span >= 2 and area_excess > 0) or (span <= 7 and depth_excess > 0):
+                return True, "mandatory_wall_front_packing"
+
+    # 必须出矿的墙口前格不能放机身。只缩小刚体装箱的外框，
+    # 走带容量按原框计算。此结论依赖实际用矿量，不能推广到闲置墙口。
+    if (
+        walls
+        and active_wall_lb == len(walls)
+        and (strip_left or strip_bot)
+        and (n0 or n1 or n2)
+    ):
+        occupied = fixed_cells.union(wall_port_front_cell(wp, (w_root, h_root)) for wp in walls)
+        left_gap = max_contig_free(gy_lo, gy_hi, {y for x, y in occupied if x == gx_lo})
+        bottom_gap = max_contig_free(gx_lo, gx_hi, {x for x, y in occupied if y == gy_hi})
+        shape = (n0, n1, n2)
+        if (
+            is_bare_impossible(shape, w_eff - (left_gap < 3), h_eff - (bottom_gap < 3))
+            or (w_eff == 6 and _depth_at_six(shape, left_gap) > h_eff)
+            or (h_eff == 6 and _depth_at_six(shape, bottom_gap) > w_eff)
+        ):
+            return True, "mandatory_wall_front_packing"
+
     if (n0 + n1 + n2) > 0:
         if w == 4 and nw_left_in >= 1 and act_left_lb >= 1:
             if n0 + 2 * n2 + 2 * nw_left_in + act_left_lb > h:
@@ -995,7 +1060,6 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
     is_balanced = not check_material_balance(q)
     mand_junc_lb = _count_mandatory_junctions_lb(q) if is_balanced else 0
 
-    rigid_area = 9 * n0 + 25 * n1 + 24 * n2
     t_min = max(compute_exact_t_min(q), mand_junc_lb)
     if rigid_area + len(fixed_cells) + unplaced_fixed_area + t_min > w * h:
         return True, "area_plus_tmin_overflow"
@@ -1086,14 +1150,14 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
             v_m, v_b = _max_direct_oriented_3x3_on_q(specs_d, boxes_l, flow, direct_mode, half_three, "上", "下")
             d_left = 1 if (can_any_direct and strip_left == 0 and side_pin_cnt["左"] > 0) else 0
             d_right = 1 if (can_any_direct and side_pin_cnt["右"] > 0) else 0
-            w_clear = w_eff - ow_full
+            w_clear = w - ow_full
             if 6 * n0 + 2 * n_mach3 + n_box > 2 * w_clear + 2 * v_m + v_b + d_left + d_right:
                 return True, "B2_strict_h3_3x3_track_cols"
         if n0 > 0 and w == 3:
             v_m, v_b = _max_direct_oriented_3x3_on_q(specs_d, boxes_l, flow, direct_mode, half_three, "左", "右")
             d_top = 1 if (can_any_direct and side_pin_cnt["上"] > 0) else 0
             d_bot = 1 if (can_any_direct and strip_bot == 0 and side_pin_cnt["下"] > 0) else 0
-            h_clear = h_eff - oh_full
+            h_clear = h - oh_full
             if 6 * n0 + 2 * n_mach3 + n_box > 2 * h_clear + 2 * v_m + v_b + d_top + d_bot:
                 return True, "B2_strict_w3_3x3_track_rows"
 
@@ -1102,13 +1166,13 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
             v5 = _max_direct_oriented_5x5_on_q(specs_d, flow, direct_mode, "上", "下")
             d_left = 1 if (can_any_direct and strip_left == 0 and side_pin_cnt["左"] > 0) else 0
             d_right = 1 if (can_any_direct and side_pin_cnt["右"] > 0) else 0
-            if 4 * n0 + 12 * n1 + 10 * n2 + 2 * ow_full > 2 * w_eff + 2 * v5 + d_left + d_right:
+            if 4 * n0 + 12 * n1 + 10 * n2 + 2 * ow_full > 2 * w + 2 * v5 + d_left + d_right:
                 return True, "D3_strict_h5_5x5_track_cols"
         if n1 > 0 and w == 5:
             v5 = _max_direct_oriented_5x5_on_q(specs_d, flow, direct_mode, "左", "右")
             d_top = 1 if (can_any_direct and side_pin_cnt["上"] > 0) else 0
             d_bot = 1 if (can_any_direct and strip_bot == 0 and side_pin_cnt["下"] > 0) else 0
-            if 4 * n0 + 12 * n1 + 10 * n2 + 2 * oh_full > 2 * h_eff + 2 * v5 + d_top + d_bot:
+            if 4 * n0 + 12 * n1 + 10 * n2 + 2 * oh_full > 2 * h + 2 * v5 + d_top + d_bot:
                 return True, "D3_strict_w5_5x5_track_rows"
 
         # D4: 贴单座墙 w==4, h==3 (对称 h==4, w==3) 零墙隙封死 3x3 制造机横向朝向
@@ -1179,6 +1243,24 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
                         return True, f"side_{sd}_hall_interval"
 
     return False, ""
+
+
+def prove_l1_plus_infeasible(
+    q: dict[str, Any],
+    budget_s: float,
+    workers: int = 1,
+    *,
+    drop_pin_slots: bool = False,
+    drop_seam_forbids: bool = True,
+) -> bool:
+    """对消融后的合同复用与求解入口一致的算术筛和刚体模型。"""
+    if budget_s <= 0:
+        return False
+    relaxed = relaxed_contract(
+        q, drop_pin_slots=drop_pin_slots, drop_seam_forbids=drop_seam_forbids
+    )
+    status, _ = solve_l1_plus_cpsat(relaxed, budget_s=budget_s, workers=max(1, workers))
+    return status == "INFEASIBLE"
 
 
 def solve_l1_plus_cpsat(
@@ -1370,4 +1452,3 @@ def solve_l1_plus_cpsat(
     if status in (cp.OPTIMAL, cp.FEASIBLE):
         return "FEASIBLE", "cpsat_l1_plus"
     return "UNKNOWN", "timeout"
-

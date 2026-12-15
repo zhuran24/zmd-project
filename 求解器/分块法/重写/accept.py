@@ -15,7 +15,7 @@
 
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from hashlib import sha256
 import json
@@ -26,6 +26,8 @@ from tempfile import TemporaryDirectory
 import threading
 from time import monotonic
 from typing import Any
+
+from .spec import can_prune_empty_rect_branch, empty_rect_score
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -344,7 +346,7 @@ def rect_score(rect: list[int] | tuple[int, int, int, int] | None) -> tuple[int,
     w, h = int(rect[2]), int(rect[3])
     if w < 6 or h < 6:
         return (0, 0)
-    return (w * h, min(w, h))
+    return empty_rect_score(rect)
 
 
 def is_strictly_better_score(
@@ -363,14 +365,13 @@ def can_prune_by_bound(
     必须满足 area_ub < L_area，或 area_ub == L_area 且该面积下允许的最大短边 <= L_short。
     绝不能仅因 area_ub == L_area 就剪掉可能包含更长短边的分支！
     """
-    l_area, l_short = int(incumbent_L[0]), int(incumbent_L[1])
-    if l_area <= 0:
-        return False
-    if int(area_ub) < l_area:
-        return True
-    if int(area_ub) == l_area and int(max_short_side_at_ub) <= l_short:
-        return True
-    return False
+    return can_prune_empty_rect_branch(area_ub, max_short_side_at_ub, incumbent_L)
+
+
+def verification_metadata(*, passed: bool, dynamic: bool) -> dict[str, Any]:
+    """兼容旧字段 certified，明确区分静态核验、动态抽测和全状态证明。"""
+    scope = ("sampled_cycles" if dynamic else "static") if passed else "unverified"
+    return {"verification_scope": scope, "proof_complete": False}
 
 
 def compute_max_valid_empty_rect(
@@ -378,8 +379,11 @@ def compute_max_valid_empty_rect(
     field_w: int = 70,
     field_h: int = 70,
     min_short_side: int = 6,
+    *,
+    required_size: tuple[int, int] | None = None,
 ) -> list[int] | None:
     """精确计算场地上与所有摆件不重叠、短边 >= min_short_side 且 (面积, 短边) 字典序最大的空矩形。"""
+    min_w, min_h = required_size or (min_short_side, min_short_side)
     grid = [[False] * field_w for _ in range(field_h)]
     for rx, ry, rw, rh in occupied_rects:
         x0 = max(0, int(rx))
@@ -408,7 +412,7 @@ def compute_max_valid_empty_rect(
             while stack and stack[-1][1] > cur_h:
                 sx, sh = stack.pop()
                 sw = x - sx
-                if sw >= min_short_side and sh >= min_short_side:
+                if sw >= max(min_w, min_short_side) and sh >= max(min_h, min_short_side):
                     sc = (sw * sh, min(sw, sh))
                     if sc > best_score:
                         best_score = sc
@@ -784,60 +788,20 @@ def run_simulator_check(
                 reasons.append(f"摆件 {[rx, ry, rw, rh]} 侵入预留空地 {er}")
                 break
 
-    grid_w = fw if (fx == 0 and fy == 0) else 70
-    grid_h = fh if (fx == 0 and fy == 0) else 70
-    max_er = compute_max_valid_empty_rect(occupied_rects, grid_w, grid_h)
-    matched_free_er: list[int] | None = None
+    # 先在局部坐标核验预留条件，再按这张图的最大空矩形计分。
+    local = [[x - fx, y - fy, w, h] for x, y, w, h in occupied_rects]
+    max_er = compute_max_valid_empty_rect(local, fw, fh)
     if free_size_req is not None:
-        req_w, req_h = free_size_req
-        if req_w < 6 or req_h < 6:
+        if min(free_size_req) < 6:
             empty_ok = False
-            reasons.append(f"目标自由空矩形短边不足 6: {[req_w, req_h]}")
-        elif max_er is not None and max_er[2] >= req_w and max_er[3] >= req_h:
-            matched_free_er = max_er
-        else:
-            # 精确柱状图扫描是否存在满足 (w >= req_w and h >= req_h) 的自由空矩形
-            occ = [[False] * grid_w for _ in range(grid_h)]
-            for rx, ry, rw, rh in occupied_rects:
-                cx0 = max(0, rx)
-                cy0 = max(0, ry)
-                cx1 = min(grid_w, rx + rw)
-                cy1 = min(grid_h, ry + rh)
-                for gy in range(cy0, cy1):
-                    row = occ[gy]
-                    for gx in range(cx0, cx1):
-                        row[gx] = True
-            heights = [0] * grid_w
-            best_sc = (0, 0)
-            for gy in range(grid_h):
-                row = occ[gy]
-                for gx in range(grid_w):
-                    heights[gx] = 0 if row[gx] else (heights[gx] + 1)
-                stack: list[tuple[int, int]] = []
-                for gx in range(grid_w + 1):
-                    cur_h = heights[gx] if gx < grid_w else 0
-                    start_x = gx
-                    while stack and stack[-1][1] > cur_h:
-                        sx, sh = stack.pop()
-                        sw = gx - sx
-                        if sw >= req_w and sh >= req_h and min(sw, sh) >= 6:
-                            sc = (sw * sh, min(sw, sh))
-                            if sc > best_sc:
-                                best_sc = sc
-                                matched_free_er = [sx, gy - sh + 1, sw, sh]
-                        start_x = sx
-                    if not stack or stack[-1][1] < cur_h:
-                        stack.append((start_x, cur_h))
-            if matched_free_er is None:
-                empty_ok = False
-                reasons.append(f"图面不存在满足尺寸 >= {[req_w, req_h]} 的自由空矩形")
-
-    if fixed_target_er is not None and empty_ok:
-        verified_er = fixed_target_er
-    elif matched_free_er is not None and empty_ok:
-        verified_er = matched_free_er
-    else:
-        verified_er = max_er
+            reasons.append(f"目标自由空矩形短边不足 6: {free_size_req}")
+        elif compute_max_valid_empty_rect(local, fw, fh, required_size=free_size_req) is None:
+            empty_ok = False
+            reasons.append(f"图面不存在满足尺寸 >= {free_size_req} 的自由空矩形")
+    if max_er is not None:
+        max_er[0] += fx
+        max_er[1] += fy
+    verified_er = max_er
     static_ok = len(reasons) == 0
     c_units: list[dict] = []
     c_rects: list[list[int]] = []
@@ -866,6 +830,18 @@ def run_simulator_check(
     )
 
 
+_RECOVERY_STEPS = (4000, 40000)
+_SINGLE_JAM_CASES = {
+    (mode, steps) for mode in ("仓库满", "储存箱仓储模式") for steps in _RECOVERY_STEPS
+}
+_JOINT_JAM_CASES = {
+    (blocked, steps)
+    for blocked in ((True, True), (True, False), (False, True))
+    for steps in _RECOVERY_STEPS
+}
+_OFFLINE_ORDERS = Counter({"原序": 1, "倒序": 1, "随机": 4})
+
+
 def validate_ip_check_report(report: dict, label: str = "") -> tuple[bool, list[str]]:
     """严格核验 ip-check 报告的全部子项（组装、有电、零干预稳态、4 项堵放恢复、6 序离线重建）。"""
     prefix = f"[{label}] " if label else ""
@@ -878,17 +854,25 @@ def validate_ip_check_report(report: dict, label: str = "") -> tuple[bool, list[
         reasons.append(f"{prefix}开局零干预稳态未达标: {report.get('开局后零干预')}")
 
     jams = report.get("堵满后放开")
-    if not isinstance(jams, list) or len(jams) != 4:
+    if not isinstance(jams, list) or len(jams) != len(_SINGLE_JAM_CASES):
         reasons.append(f"{prefix}堵满后放开项数不等于 4: {len(jams) if isinstance(jams, list) else None}")
     else:
+        cases = set()
         for idx, jam in enumerate(jams):
+            steps = jam.get("堵住", {}).get("堵住步数")
+            cases.add((jam.get("堵法"), steps))
             if jam.get("放开后", {}).get("达标") is not True:
                 reasons.append(f"{prefix}堵满后放开第 {idx} 项({jam.get('堵法')})未恢复达标")
+
+        if cases != _SINGLE_JAM_CASES:
+            reasons.append(f"{prefix}堵满后放开缺少测试 {_SINGLE_JAM_CASES - cases}")
 
     rebuilds = report.get("离线重建")
     if not isinstance(rebuilds, list) or len(rebuilds) != 6:
         reasons.append(f"{prefix}离线重建项数不等于 6: {len(rebuilds) if isinstance(rebuilds, list) else None}")
     else:
+        if Counter(row.get("先后") for row in rebuilds) != _OFFLINE_ORDERS:
+            reasons.append(f"{prefix}离线重建须包含原序、倒序和四次随机重建")
         for idx, reb in enumerate(rebuilds):
             if reb.get("结果", {}).get("达标") is not True:
                 reasons.append(f"{prefix}离线重建第 {idx} 项({reb.get('先后')})未达标")
@@ -904,14 +888,20 @@ def validate_joint_probe_report(report: dict) -> tuple[bool, list[str]]:
     if report.get("首测", {}).get("通过") is not True:
         reasons.append(f"[双品探针] 首测双品稳态未通过: {report.get('首测')}")
     jams = report.get("堵仓")
-    if not isinstance(jams, list) or len(jams) != 6:
+    if not isinstance(jams, list) or len(jams) != len(_JOINT_JAM_CASES):
         reasons.append(f"[双品探针] 三类堵仓恢复项数不等于 6: {len(jams) if isinstance(jams, list) else None}")
     else:
+        cases = set()
         for idx, jam in enumerate(jams):
+            mask = jam.get("堵仓")
+            if isinstance(mask, list) and all(isinstance(v, bool) for v in mask):
+                cases.add((tuple(mask), jam.get("步")))
             if jam.get("放开后", {}).get("通过") is not True:
                 reasons.append(
                     f"[双品探针] 堵仓 {jam.get('堵仓')} 步 {jam.get('步')} (项 {idx}) 放开后未恢复"
                 )
+        if cases != _JOINT_JAM_CASES:
+            reasons.append(f"[双品探针] 缺少堵仓测试 {_JOINT_JAM_CASES - cases}")
     if report.get("通过") is not True:
         reasons.append("[双品探针] 总通过标志不为 True")
     return (len(reasons) == 0), reasons
@@ -1031,6 +1021,7 @@ def certify_full_factory(
                     json.dumps(
                         {
                             "passed": False,
+                            **verification_metadata(passed=False, dynamic=True),
                             "score": [0, 0],
                             "verified_empty_rect": static_rep.verified_empty_rect,
                             "max_empty_rect": static_rep.max_empty_rect,
@@ -1263,6 +1254,7 @@ def certify_full_factory(
             (out_dir / "整厂认证汇总.json").write_text(
                 json.dumps(
                     {
+                        **verification_metadata(passed=summary.passed, dynamic=True),
                         "passed": summary.passed,
                         "score": list(summary.score),
                         "verified_empty_rect": summary.verified_empty_rect,

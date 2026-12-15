@@ -1,26 +1,17 @@
-"""单机多核与异构 P/E 核弹性并发调度（S4 零饥饿全兄弟铺核 + 零损失 Booster）、无租约秒数锁与墓碑见证热共享。
+"""按机器可用资源分配根问题和子块。机内任务与共享成绩通过本地文件协调。
 
-核心能力：
-1. `HardwareProfile.detect()`：基于 `os.sched_getaffinity(0)` 与 Linux sysfs 拓扑自动区分物理 P/E 核，
-   结合 `/proc/self/status`、`ru_maxrss`、`/proc/meminfo` 与 cgroup 配额实测内存水位，规划零超卖并发核池；
-2. `execute_subblock_batch()`（`S4_ElasticAllSiblings_TightestFirst`）：
-   - t=0 按真净余量率 `rho` 最紧优先将车道核铺满全部同层兄弟块（每块 >= 1 核，0 块排队饿死）；
-   - 快块解出 `FEASIBLE` 释放 >= 2 核时，不杀在途慢块原进程，零进度损失派生高核 Booster 竞速增援最紧未完块；
-   - 任一子块严格证死（`proven_infeasible=True`）时毫秒级整进程组强杀止损；
-3. `WitnessHub` / `SharedWitnessHub`：平移不变正例见证无锁增量共享，原生支持 `tombstone` 墓碑跨机驱逐与 0 实体空废见证过滤；
-4. `GlobalBestSync`：跨进程/跨机器已认证最优下界 `L = (area, short_side)` 热同步；
-5. `plan_root_work_units()` + `WorkLeaseBook`：全合法空间并发多样化工作流，同机按 `(host_id, pid, proc_start_ticks)` `os.kill(pid, 0)` 判活、
-   跨机绑定集群在线会话状态秒级原子回收，彻底废除静态超时秒数租约。
+每台实例持有各自的共享数据副本，按固定分片号和任务 ID 决定唯一负责的实例。
+同机的多个求解进程按进程身份竞争租约。正例只在目标题面下重新核验通过后复用。
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Collection, Sequence
+from contextlib import contextmanager
 import copy
-import ctypes
 from dataclasses import dataclass, field
-import errno
+import fcntl
 import inspect
 import json
 import multiprocessing
@@ -29,20 +20,16 @@ import os
 from pathlib import Path
 import re
 import resource
-import signal
-import sys
-import threading
-from tempfile import TemporaryDirectory
 from time import monotonic, time
 from typing import Any
 
+from .workers import enter_worker, stop_worker, worker_directory
 from .accept import (
     can_prune_by_bound,
     is_strictly_better_score,
-    safe_tmpdir,
+    verification_metadata,
 )
 from .cuts import (
-    DIRECT_RANK,
     append_jsonl_durable,
     atomic_write_json,
     canonical_digest,
@@ -59,17 +46,16 @@ from .leaf import (
     solve_leaf as _default_solve_leaf,
     verify_leaf_contract_in_memory,
 )
-from .seam import min_cost_bipartite_assign
+from .seam import luby_multiplier, min_cost_bipartite_assign
 from .spec import (
     BOX_MAX_INLETS,
     C_LEAF_MAX,
     CORE_INLET_TOTAL,
     CORE_OUTLET_TOTAL,
-    F_MIN_HONEST,
+    DEFAULT_MAX_SLOTS,
+    SMALL_LEAF_MACHINES,
     FacilityPolicy,
     ORES,
-    RATE_UNIT,
-    SIDES,
     SPECS,
     UNIT_SIZES,
     boundary_cell,
@@ -84,30 +70,11 @@ from .spec import (
 # 赛题空地硬底线：短边 >= 6，面积 >= 6 * 6
 _MIN_EMPTY_SHORT_SIDE: int = 6
 _MIN_EMPTY_AREA: int = _MIN_EMPTY_SHORT_SIDE * _MIN_EMPTY_SHORT_SIDE
-# 上层自由长方形切分默认内生槽位规模（与 FreeRectPartitioner K_max 对齐）
-_STRUCTURAL_PARTITION_SLOTS: int = 8
 # 原子叶 E3_HybridRace 三路异构竞速引擎数（cpp_heur, relax, exact）与非平凡切分最小槽数
 _E3_HYBRID_RACE_WAYS: int = 3
 _MIN_PARTITION_SLOTS: int = 2
-_N_ZERO_SURV_MACHINES: int = max(
-    idx for idx, val in enumerate(F_MIN_HONEST) if int(val) == 0
-)
 _KIB_PER_GIB: float = float(1024 * 1024)
 _BYTES_PER_GIB: float = float(1024 ** 3)
-
-
-def luby_multiplier(k: int) -> int:
-    """无参数通用最优重启序列 Luby(k), k >= 1: 1, 1, 2, 1, 1, 2, 4, ..."""
-    n = max(1, int(k))
-    p = 1
-    while (1 << p) - 1 < n:
-        p += 1
-    while (1 << p) - 1 != n:
-        n = n - (1 << (p - 1)) + 1
-        p = 1
-        while (1 << p) - 1 < n:
-            p += 1
-    return 1 << (p - 1)
 
 
 def _read_text_if_exists(path: Path) -> str | None:
@@ -358,18 +325,6 @@ def detect_available_mem_gib() -> float:
     return round(max(0.5, min(candidates)), 3)
 
 
-def _structural_max_slots() -> int:
-    try:
-        from . import spec as _spec_mod
-        for attr in ("K_MAX_PARTITIONS", "DEFAULT_K_MAX", "K_MAX_SLOTS"):
-            val = getattr(_spec_mod, attr, None)
-            if isinstance(val, int) and val >= 2:
-                return val
-    except Exception:
-        pass
-    return _STRUCTURAL_PARTITION_SLOTS
-
-
 def is_atomic_leaf(q: dict[str, Any]) -> bool:
     """判定子块契约是否为一步直解的叶子候选（`total_units <= C_LEAF_MAX`，或不可再几何切分）。"""
     qn = normalize_contract(q)
@@ -388,11 +343,11 @@ def estimate_composite_leaf_count(q: dict[str, Any]) -> int:
     qn = normalize_contract(q)
     m_mach = sum(int(v) for v in (qn.get("规格") or {}).values())
     n_units = m_mach + len(qn.get("成品箱") or [])
-    k_max = _structural_max_slots()
+    k_max = DEFAULT_MAX_SLOTS
     k_cap = max(_MIN_PARTITION_SLOTS, (n_units + C_LEAF_MAX - 1) // C_LEAF_MAX)
     k_honest = min(
         k_max,
-        (m_mach + _N_ZERO_SURV_MACHINES - 1) // max(1, _N_ZERO_SURV_MACHINES),
+        (m_mach + SMALL_LEAF_MACHINES - 1) // max(1, SMALL_LEAF_MACHINES),
     )
     return max(k_cap, k_honest)
 
@@ -410,34 +365,44 @@ def _plan_wave_slot_allocations(
     *,
     has_composite: bool,
     allow_under_quantum_single: bool,
+    max_slots: int | None = None,
+    leaf_limit: int | None = None,
 ) -> list[int]:
     """规划当前波次可并发启动的前缀子块数与各槽分核数（原子叶全铺 S4；复合子树按 `min(C_lane, D_i)` 集中喂核）。"""
+    if max_slots is not None:
+        cand_indices = cand_indices[: max(0, max_slots)]
     if not cand_indices or avail_tokens <= 0:
         return []
     if not has_composite:
         p = max(1, min(avail_tokens, len(cand_indices)))
-        base_q, rem_q = divmod(avail_tokens, p)
+        usable = min(avail_tokens, p * leaf_limit) if leaf_limit else avail_tokens
+        base_q, rem_q = divmod(usable, p)
         return [base_q + (1 if s < rem_q else 0) for s in range(p)]
 
-    cap = max(1, int(lane_capacity))
-    reqs = [min(cap, composite_frontier_core_demand(q_list[bi])) for bi in cand_indices]
-    p = 0
-    acc = 0
-    for r_val in reqs:
-        if acc + r_val <= avail_tokens:
-            acc += r_val
-            p += 1
-        else:
+    # 复合子树需要一组核继续下切，叶子只受显式单叶上限约束。
+    limits = []
+    allocation = []
+    remaining = avail_tokens
+    for idx in cand_indices:
+        cap = lane_capacity
+        if leaf_limit and is_atomic_leaf(q_list[idx]):
+            cap = min(cap, leaf_limit)
+        need = min(cap, composite_frontier_core_demand(q_list[idx]))
+        if remaining < need:
+            if not allocation and allow_under_quantum_single:
+                return [remaining]
             break
-    if p == 0:
-        return [avail_tokens] if allow_under_quantum_single else []
-    if p == 1:
-        return [avail_tokens]
-    alloc = list(reqs[:p])
-    surplus = avail_tokens - sum(alloc)
-    for s in range(surplus):
-        alloc[s % p] += 1
-    return alloc
+        allocation.append(need)
+        limits.append(cap)
+        remaining -= need
+    while remaining > 0:
+        eligible = [j for j, cap in enumerate(limits) if allocation[j] < cap]
+        if not eligible:
+            break
+        for j in eligible[:remaining]:
+            allocation[j] += 1
+            remaining -= 1
+    return allocation
 
 
 def _distribute_tokens_by_quotas(
@@ -456,35 +421,6 @@ def _distribute_tokens_by_quotas(
         buckets[cursor].append(tok)
         cursor = (cursor + 1) % p
     return buckets, list(tokens_pool[total_take:])
-
-
-def _count_planned_waves(
-    indices_seq: Sequence[int],
-    q_list: Sequence[dict[str, Any]],
-    total_tokens: int,
-    *,
-    has_composite: bool,
-) -> int:
-    if not indices_seq:
-        return 0
-    if not has_composite:
-        par = max(1, min(total_tokens, len(indices_seq)))
-        return (len(indices_seq) + par - 1) // par
-    waves_cnt = 0
-    pos = 0
-    n_items = len(indices_seq)
-    while pos < n_items:
-        alloc = _plan_wave_slot_allocations(
-            indices_seq[pos:],
-            q_list,
-            total_tokens,
-            total_tokens,
-            has_composite=True,
-            allow_under_quantum_single=True,
-        )
-        pos += max(1, len(alloc))
-        waves_cnt += 1
-    return max(1, waves_cnt)
 
 
 def _compute_block_rho(q: dict[str, Any]) -> float:
@@ -575,6 +511,8 @@ class HardwareProfile:
     allowed_cores: tuple[int, ...] = ()
     p_cores: tuple[int, ...] = ()
     e_cores: tuple[int, ...] = ()
+    # 自动推算的 threads_per_leaf 是基准值，显式覆盖才是硬上限。
+    leaf_thread_limit: int | None = None
 
     def __post_init__(self) -> None:
         if self.total_cores < 1:
@@ -602,19 +540,9 @@ class HardwareProfile:
         cap_per_lane = self.cores_per_lane
         if not self.allowed_cores:
             return [() for _ in range(n_lanes)]
-        p_src = list(self.p_cores) if self.p_cores else list(self.allowed_cores)
-        p_set = set(p_src)
-        e_src = [c for c in self.allowed_cores if c not in p_set]
-        buckets: list[list[int]] = [[] for _ in range(n_lanes)]
-        for idx_p, cid in enumerate(p_src):
-            lane = idx_p % n_lanes
-            if len(buckets[lane]) < cap_per_lane:
-                buckets[lane].append(cid)
-        for idx_e, cid in enumerate(e_src):
-            lane = idx_e % n_lanes
-            if len(buckets[lane]) < cap_per_lane:
-                buckets[lane].append(cid)
-        return [tuple(b) for b in buckets]
+        # 在 P/E 分界处继续轮转，避免两组都从第一条车道开始而丢核。
+        cores = self.allowed_cores[: n_lanes * cap_per_lane]
+        return [tuple(cores[idx::n_lanes]) for idx in range(n_lanes)]
 
     def for_single_lane(self, lane_index: int = 0) -> "HardwareProfile":
         """投影出单条车道的独立 `HardwareProfile`（供车道子进程内部 S4 弹性铺核使用）。"""
@@ -627,7 +555,7 @@ class HardwareProfile:
         l_p = tuple(c for c in l_cores if c in p_set) or l_cores
         l_e = tuple(c for c in l_cores if c not in set(l_p))
         pool = max(1, min(self.subblock_pool_workers, c_lane))
-        th = max(1, c_lane // pool)
+        th = min(self.threads_per_leaf, max(1, c_lane // pool))
         return HardwareProfile(
             total_cores=c_lane,
             mem_gib=round(max(0.5, self.mem_gib / self.portfolio_lanes), 3),
@@ -637,6 +565,7 @@ class HardwareProfile:
             allowed_cores=l_cores,
             p_cores=l_p,
             e_cores=l_e,
+            leaf_thread_limit=self.leaf_thread_limit,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -646,45 +575,54 @@ class HardwareProfile:
             "portfolio_lanes": self.portfolio_lanes,
             "subblock_pool_workers": self.subblock_pool_workers,
             "threads_per_leaf": self.threads_per_leaf,
+            "leaf_thread_limit": self.leaf_thread_limit,
             "p_cores": list(self.p_cores),
             "e_cores": list(self.e_cores),
         }
 
+    def _wave_plan(
+        self,
+        indices: Sequence[int],
+        questions: Sequence[dict[str, Any]],
+        tokens: int,
+        *,
+        concentrate: bool,
+    ) -> tuple[list[int], int, bool]:
+        """预测、初始派工和补位采用同一套核数及进程上限。"""
+        composite = concentrate and any(not is_atomic_leaf(questions[i]) for i in indices)
+        first_wave = []
+        waves = 0
+        remaining = indices
+        while remaining:
+            quotas = _plan_wave_slot_allocations(
+                remaining,
+                questions,
+                tokens,
+                tokens,
+                has_composite=composite,
+                allow_under_quantum_single=True,
+                max_slots=self.subblock_pool_workers,
+                leaf_limit=self.leaf_thread_limit,
+            )
+            if not first_wave:
+                first_wave = quotas
+            waves += 1
+            remaining = remaining[len(quotas) :]
+        return first_wave, waves, composite
+
     def plan_batch(
         self, num_tasks: int, q_list: Sequence[dict[str, Any]] | None = None
     ) -> tuple[int, int, int]:
-        """对 `num_tasks` 个同层待解子块规划 `(并发进程数, 单子块基准核数, 波次数)`（原子叶 S4 全铺；复合子树集中喂核）。"""
-        lane_budget = self.cores_per_lane
-        if q_list is not None and len(q_list) > 0:
-            ordered = sorted(
-                range(len(q_list)),
-                key=lambda i: (_compute_block_rho(q_list[i]), i),
-            )
-            has_comp = any(not is_atomic_leaf(q_list[i]) for i in ordered)
-            if has_comp:
-                alloc0 = _plan_wave_slot_allocations(
-                    ordered,
-                    q_list,
-                    lane_budget,
-                    lane_budget,
-                    has_composite=True,
-                    allow_under_quantum_single=True,
-                )
-                par = max(1, len(alloc0))
-                leaf_th = max(1, lane_budget // par)
-                while self.portfolio_lanes * par * leaf_th > self.total_cores and leaf_th > 1:
-                    leaf_th -= 1
-                waves = _count_planned_waves(
-                    ordered, q_list, lane_budget, has_composite=True
-                )
-                return par, leaf_th, waves
-        n = max(1, int(num_tasks))
-        par = max(1, min(lane_budget, n))
-        leaf_th = max(1, lane_budget // par)
-        while self.portfolio_lanes * par * leaf_th > self.total_cores and leaf_th > 1:
-            leaf_th -= 1
-        waves = (n + par - 1) // par
-        return par, leaf_th, waves
+        """返回首波并发数、每块平均核数和总波数。"""
+        ordered = (
+            sorted(range(len(q_list)), key=lambda i: (_compute_block_rho(q_list[i]), i))
+            if q_list
+            else range(max(1, num_tasks))
+        )
+        first, waves, _ = self._wave_plan(
+            ordered, q_list or (), self.cores_per_lane, concentrate=bool(q_list)
+        )
+        return len(first), sum(first) // len(first), waves
 
     @classmethod
     def detect(
@@ -700,28 +638,21 @@ class HardwareProfile:
         affinity_cores: Collection[int] | None = None,
     ) -> "HardwareProfile":
         """基于真实亲和性 P/E 核与 `/proc` 实测进程 RSS 弹性计算无超卖并发配比（0 硬编码核数/内存阶梯）。"""
-        host_ordered, host_p, host_e = detect_physical_p_e_cores(affinity_cores)
-        cores = max(1, int(total_workers)) if total_workers is not None else max(1, len(host_ordered))
+        host_ordered, host_p, _ = detect_physical_p_e_cores(affinity_cores)
+        cores = len(host_ordered)
+        if total_workers is not None:
+            cores = max(1, min(cores, int(total_workers)))
         mem = max(0.5, float(mem_gib)) if mem_gib is not None else detect_available_mem_gib()
-
-        if cores <= len(host_ordered):
-            sel_allowed = host_ordered[:cores]
-            p_set = set(host_p)
-            sel_p = tuple(c for c in sel_allowed if c in p_set)
-            sel_e = tuple(c for c in sel_allowed if c not in p_set)
-            if not sel_p:
-                sel_p = sel_allowed
-                sel_e = ()
-        else:
-            sel_allowed = ()
-            sel_p = ()
-            sel_e = ()
+        sel_allowed = host_ordered[:cores]
+        p_set = set(host_p)
+        sel_p = tuple(c for c in sel_allowed if c in p_set)
+        sel_e = tuple(c for c in sel_allowed if c not in p_set)
 
         obs_rss = measure_process_rss_gib()
         max_procs_by_mem = cores if obs_rss <= 0.0 else max(1, int(mem // obs_rss))
         eff_token_cap = max(1, min(cores, max_procs_by_mem))
 
-        k_slots = max(1, int(target_m)) if target_m is not None else _structural_max_slots()
+        k_slots = max(1, int(target_m)) if target_m is not None else DEFAULT_MAX_SLOTS
         # 每条完整多核车道对应 k_slots 个并发子块槽各配 >= 2 核（2 * k_slots 核/车道）
         full_lane_unit = 2 * k_slots
 
@@ -757,6 +688,11 @@ class HardwareProfile:
             allowed_cores=sel_allowed,
             p_cores=sel_p,
             e_cores=sel_e,
+            leaf_thread_limit=(
+                max(1, min(int(threads_per_leaf), lane_cores))
+                if threads_per_leaf is not None
+                else None
+            ),
         )
 
 
@@ -781,67 +717,10 @@ def _callable_accepts_core_ids(fn: Callable[..., Any]) -> bool:
     return False
 
 
-def _handle_worker_sigterm(_signum: int, _frame: Any) -> None:
-    raise SystemExit(143)
-
-
-def _install_worker_lifecycle_guards(
-    expected_ppid: int | None = None, *, trap_sigterm: bool = True
-) -> None:
-    """自建独立进程组、锁死 BLAS 单线程，并按需注册 SIGTERM -> finally 级联清理与 Linux 父死即退保护。"""
-    try:
-        os.setpgrp()
-    except OSError:
-        pass
-    os.environ["OMP_NUM_THREADS"] = "1"
-    os.environ["OPENBLAS_NUM_THREADS"] = "1"
-    os.environ["MKL_NUM_THREADS"] = "1"
-    os.environ["NUMEXPR_NUM_THREADS"] = "1"
-    if trap_sigterm:
-        try:
-            signal.signal(signal.SIGTERM, _handle_worker_sigterm)
-        except (OSError, ValueError):
-            pass
-    if (
-        expected_ppid is not None
-        and sys.platform.startswith("linux")
-        and threading.current_thread() is threading.main_thread()
-    ):
-        try:
-            libc = ctypes.CDLL("libc.so.6")
-            libc.prctl(1, int(signal.SIGTERM), 0, 0, 0)
-            if os.getppid() != int(expected_ppid):
-                os._exit(143)
-        except Exception:
-            pass
-
-
-def _terminate_process_group(proc: multiprocessing.Process) -> None:
-    pid = proc.pid
-    if pid is None or not proc.is_alive():
-        return
-    try:
-        os.killpg(pid, signal.SIGTERM)
-    except OSError:
-        try:
-            proc.terminate()
-        except OSError:
-            pass
-    proc.join(timeout=0.1)
-    if proc.is_alive():
-        try:
-            os.killpg(pid, signal.SIGKILL)
-        except OSError:
-            try:
-                proc.kill()
-            except OSError:
-                pass
-        proc.join(timeout=0.1)
-
-
 @dataclass
 class _QuickProbeUnknown:
     status: str = "UNKNOWN"
+    stats: dict[str, Any] = field(default_factory=lambda: {"reason": "budget_exhausted"})
     witnesses: list[Any] = field(default_factory=list)
     proven_infeasible: bool = False
 
@@ -860,17 +739,9 @@ def _child_subblock_entry(
     expected_ppid: int,
 ) -> None:
     """独立子进程执行体：绑定分配物理核并自建进程组，支持毫秒级整组回收。"""
-    _install_worker_lifecycle_guards(expected_ppid, trap_sigterm=False)
+    enter_worker(expected_ppid, assigned_cores)
     os.environ["TMPDIR"] = slot_tmpdir
     t_w0 = monotonic()
-    if assigned_cores and hasattr(os, "sched_setaffinity"):
-        try:
-            cur_aff = os.sched_getaffinity(0)
-            valid_c = {int(c) for c in assigned_cores if int(c) in cur_aff}
-            if valid_c:
-                os.sched_setaffinity(0, valid_c)
-        except OSError:
-            pass
     try:
         Path(slot_tmpdir).mkdir(parents=True, exist_ok=True)
         kwargs: dict[str, Any] = {
@@ -943,6 +814,13 @@ def execute_subblock_batch(
     idx_list = [int(i) for i in indices]
     if not idx_list:
         return SubblockBatchOutcome()
+    if deadline <= t_batch0 or stage_budget_s <= 0:
+        return SubblockBatchOutcome(
+            results={i: _QuickProbeUnknown() for i in idx_list},
+            waves=0,
+            cancelled_early=True,
+            cancelled_indices=idx_list,
+        )
 
     # 解析当前车道可用核令牌（P 核在前，E 核在后）
     if lane_cores is not None and len(lane_cores) > 0:
@@ -954,88 +832,43 @@ def execute_subblock_batch(
     else:
         core_tokens = [None] * max(1, hw.cores_per_lane)
 
+    core_tokens = core_tokens[: hw.cores_per_lane]
     total_tokens = max(1, len(core_tokens))
 
     # 按真净余量率 rho 升序（最紧 Fail-First）排列全部待解兄弟块
     rho_cache: dict[int, float] = {idx: _compute_block_rho(q_list[idx]) for idx in idx_list}
     ordered_indices = sorted(idx_list, key=lambda idx: (rho_cache[idx], idx))
-    has_composite = bool(allow_composite_concentration) and any(
-        not is_atomic_leaf(q_list[idx]) for idx in ordered_indices
+    init_quotas, waves, has_composite = hw._wave_plan(
+        ordered_indices, q_list, total_tokens, concentrate=allow_composite_concentration
     )
-
-    init_alloc_pre = _plan_wave_slot_allocations(
-        ordered_indices,
-        q_list,
-        total_tokens,
-        total_tokens,
-        has_composite=has_composite,
-        allow_under_quantum_single=True,
-    )
-    par_init = max(1, len(init_alloc_pre))
-    waves = _count_planned_waves(
-        ordered_indices, q_list, total_tokens, has_composite=has_composite
-    )
-    base_leaf_th = max(1, total_tokens // par_init)
     per_block_s = (
         max(0.0, float(per_block_budget_s))
         if per_block_budget_s is not None
-        else (float(stage_budget_s) / float(max(1, waves)))
+        else float(stage_budget_s) / waves
     )
-
-    eff_budgets: dict[int, float] = {}
-    runnable_indices: list[int] = []
-    pre_results: dict[int, Any] = {}
-    for idx in ordered_indices:
-        eb = (
-            float(per_block_budget_fn(idx, q_list[idx], per_block_s))
+    # 每个任务只向调用方询问一次预算。零预算任务不占用执行槽。
+    eff_budgets = {
+        i: (
+            float(per_block_budget_fn(i, q_list[i], per_block_s))
             if per_block_budget_fn is not None
             else per_block_s
         )
-        eff_budgets[idx] = eb
-        if eb <= 0.0:
-            pre_results[idx] = _QuickProbeUnknown()
-        else:
-            runnable_indices.append(idx)
-
+        for i in ordered_indices
+    }
+    pre_results = {
+        i: _QuickProbeUnknown() for i, seconds in eff_budgets.items() if seconds <= 0
+    }
+    runnable_indices = [i for i in ordered_indices if i not in pre_results]
     if not runnable_indices:
         return SubblockBatchOutcome(
-            results=pre_results,
-            waves=0,
-            parallel_workers=par_init,
-            threads_per_leaf=base_leaf_th,
-            per_block_budget_s=0.0,
-            worker_pids={os.getpid()},
-            used_multiprocess=False,
-            elapsed_s=round(monotonic() - t_batch0, 4),
+            results=pre_results, waves=0, elapsed_s=monotonic() - t_batch0
         )
-
-    has_composite = bool(allow_composite_concentration) and any(
-        not is_atomic_leaf(q_list[idx]) for idx in runnable_indices
-    )
-    init_quotas = _plan_wave_slot_allocations(
-        runnable_indices,
-        q_list,
-        total_tokens,
-        total_tokens,
-        has_composite=has_composite,
-        allow_under_quantum_single=True,
-    )
-    par_init = max(1, len(init_quotas))
-    waves = _count_planned_waves(
-        runnable_indices, q_list, total_tokens, has_composite=has_composite
-    )
-    base_leaf_th = max(1, total_tokens // par_init)
-    per_block_s = (
-        max(0.0, float(per_block_budget_s))
-        if per_block_budget_s is not None
-        else (float(stage_budget_s) / float(max(1, waves)))
-    )
-    for idx in runnable_indices:
-        eff_budgets[idx] = (
-            float(per_block_budget_fn(idx, q_list[idx], per_block_s))
-            if per_block_budget_fn is not None
-            else per_block_s
+    if pre_results:
+        init_quotas, waves, has_composite = hw._wave_plan(
+            runnable_indices, q_list, total_tokens, concentrate=allow_composite_concentration
         )
+    par_init = len(init_quotas)
+    base_leaf_th = sum(init_quotas) // par_init
     reported_per_block_s = max(eff_budgets.values()) if eff_budgets else per_block_s
     pass_core_ids = _callable_accepts_core_ids(solve_leaf_fn)
 
@@ -1051,7 +884,7 @@ def execute_subblock_batch(
         cancelled_rest: list[int] = []
         for pos, idx in enumerate(runnable_indices):
             rem_wall = deadline - monotonic()
-            if rem_wall <= 0.0 and results:
+            if rem_wall <= 0.0:
                 results[idx] = _QuickProbeUnknown()
                 if cancel_on_unknown:
                     cancelled_early = pos + 1 < len(runnable_indices)
@@ -1059,7 +892,7 @@ def execute_subblock_batch(
                     cancelled_rest = runnable_indices[pos + 1 :]
                     break
                 continue
-            bud = min(eff_budgets[idx], max(0.0, rem_wall)) if rem_wall > 0.0 else eff_budgets[idx]
+            bud = min(eff_budgets[idx], rem_wall)
             if bud <= 0.0:
                 results[idx] = _QuickProbeUnknown()
                 if cancel_on_unknown:
@@ -1069,9 +902,10 @@ def execute_subblock_batch(
                     break
                 continue
             t_i0 = monotonic()
-            res = solve_leaf_fn(
-                q_list[idx], bud, max_witnesses=max_witnesses, workers=base_leaf_th
-            )
+            threads = base_leaf_th
+            if hw.leaf_thread_limit and is_atomic_leaf(q_list[idx]):
+                threads = min(threads, hw.leaf_thread_limit)
+            res = solve_leaf_fn(q_list[idx], bud, max_witnesses=max_witnesses, workers=threads)
             block_obs_s[idx] = round(monotonic() - t_i0, 4)
             results[idx] = res
             if cancel_on_infeasible and getattr(res, "proven_infeasible", False):
@@ -1129,23 +963,20 @@ def execute_subblock_batch(
     parent_pid = os.getpid()
     spawn_seq = 0
 
-    tmp_root = safe_tmpdir()
-    with TemporaryDirectory(prefix="subpool-", dir=str(tmp_root)) as batch_td:
-        batch_tmp = Path(batch_td)
-
+    with worker_directory("subpool-") as batch_tmp:
         def _spawn_worker(b_idx: int, tokens_use: list[int | None], is_booster: bool) -> bool:
             nonlocal spawn_seq
             if not tokens_use:
                 return False
             rem_wall = deadline - monotonic()
-            if rem_wall <= 0.0 and (results or is_booster):
+            if rem_wall <= 0.0:
                 return False
             eb = eff_budgets[b_idx]
             if eb <= 0.0:
                 if b_idx not in results:
                     results[b_idx] = _QuickProbeUnknown()
                 return False
-            bud = min(eb, rem_wall) if rem_wall > 0.0 else eb
+            bud = min(eb, rem_wall)
             if bud <= 0.0:
                 return False
             spawn_seq += 1
@@ -1186,7 +1017,16 @@ def execute_subblock_batch(
                     free_tokens.extend(toks)
 
             while active:
-                ready_conns = wait_connections(list(active.keys()), timeout=0.03)
+                remaining = deadline - monotonic()
+                ready_conns = wait_connections(
+                    list(active), timeout=max(0.0, min(remaining, 0.03))
+                )
+                if not ready_conns and monotonic() >= deadline:
+                    cancelled_indices = sorted(set(runnable_indices) - results.keys())
+                    cancelled_early = bool(cancelled_indices)
+                    for idx in cancelled_indices:
+                        results[idx] = _QuickProbeUnknown()
+                    break
                 for r_conn in ready_conns:
                     if r_conn not in active:
                         continue
@@ -1202,7 +1042,7 @@ def execute_subblock_batch(
                         r_conn.close()
                     proc.join(timeout=0.08)
                     if proc.is_alive():
-                        _terminate_process_group(proc)
+                        stop_worker(proc)
 
                     if b_idx in results:
                         continue
@@ -1228,7 +1068,7 @@ def execute_subblock_batch(
                         for dup_conn, (dup_b, dup_toks, dup_proc, _) in list(active.items()):
                             if dup_b == ret_i:
                                 active.pop(dup_conn, None)
-                                _terminate_process_group(dup_proc)
+                                stop_worker(dup_proc)
                                 try:
                                     dup_conn.close()
                                 except OSError:
@@ -1254,7 +1094,7 @@ def execute_subblock_batch(
                             cancelled_indices = in_flight + [p_i for p_i in pending if p_i not in results]
                             cancelled_early = bool(cancelled_indices)
                             for rem_conn, (_, _, rem_proc, _) in list(active.items()):
-                                _terminate_process_group(rem_proc)
+                                stop_worker(rem_proc)
                                 try:
                                     rem_conn.close()
                                 except OSError:
@@ -1294,6 +1134,8 @@ def execute_subblock_batch(
                         total_tokens,
                         has_composite=has_composite,
                         allow_under_quantum_single=(not active),
+                        max_slots=hw.subblock_pool_workers - len(active),
+                        leaf_limit=hw.leaf_thread_limit,
                     )
                     if rep_quotas:
                         rep_buckets, free_tokens = _distribute_tokens_by_quotas(
@@ -1305,7 +1147,6 @@ def execute_subblock_batch(
                             if _spawn_worker(nxt_idx, give_toks, is_booster=False):
                                 launched_n += 1
                             else:
-                                free_tokens.extend(give_toks)
                                 break
                         del pending[:launched_n]
                         for unlaunched_toks in rep_buckets[launched_n:]:
@@ -1315,6 +1156,7 @@ def execute_subblock_batch(
                 #    即为当前最缺核/最紧在途块派生（或合并旧小核增援翻倍升级）>= 2 倍核数的高核 Booster 竞速！
                 if (
                     enable_boosters
+                    and len(active) < hw.subblock_pool_workers
                     and not pending
                     and len(free_tokens) >= 2
                     and (deadline - monotonic()) > 0.05
@@ -1334,6 +1176,8 @@ def execute_subblock_batch(
                         old_bst_conns = [rc for rc, _, is_b in bi_entries if is_b]
                         reclaim_cores = sum(len(active[rc][1]) for rc in old_bst_conns)
                         potential_cores = len(free_tokens) + reclaim_cores
+                        if hw.leaf_thread_limit and is_atomic_leaf(q_list[bi]):
+                            potential_cores = min(potential_cores, hw.leaf_thread_limit)
                         if potential_cores >= 2 * cur_max_cores:
                             cand_key = (cur_max_cores, pos_r, bi, old_bst_conns)
                             if best_cand is None or cand_key[:2] < best_cand[:2]:
@@ -1345,7 +1189,7 @@ def execute_subblock_batch(
                             old_entry = active.pop(old_rc, None)
                             if old_entry is not None:
                                 _, old_toks, old_proc, _ = old_entry
-                                _terminate_process_group(old_proc)
+                                stop_worker(old_proc)
                                 try:
                                     old_rc.close()
                                 except OSError:
@@ -1357,8 +1201,11 @@ def execute_subblock_batch(
                                 c if c is not None else 0,
                             )
                         )
-                        bst_toks = list(free_tokens)
-                        free_tokens.clear()
+                        limit = (
+                            hw.leaf_thread_limit if is_atomic_leaf(q_list[target_bi]) else None
+                        )
+                        bst_toks = free_tokens[:limit]
+                        del free_tokens[: len(bst_toks)]
                         if _spawn_worker(target_bi, bst_toks, is_booster=True):
                             boosted_blocks.add(target_bi)
                             boosters_launched += 1
@@ -1366,7 +1213,7 @@ def execute_subblock_batch(
                             free_tokens.extend(bst_toks)
         finally:
             for r_conn, (_, _, proc, _) in list(active.items()):
-                _terminate_process_group(proc)
+                stop_worker(proc)
                 try:
                     r_conn.close()
                 except OSError:
@@ -2087,7 +1934,8 @@ class WitnessHub:
             return None
         setattr(witness, "witness_id", wid)
         eff_shard = shard_id if shard_id is not None else self.shard_id
-        src_meta: dict[str, Any] = {"ts": round(time(), 3)}
+        # 保留原题供独立复验。来源与绝对位置不进平移不变的见证摘要。
+        src_meta: dict[str, Any] = {"ts": round(time(), 3), "contract": qn}
         if eff_shard is not None:
             src_meta["shard_id"] = int(eff_shard)
         rec["source"] = src_meta
@@ -2163,6 +2011,20 @@ class WitnessHub:
 SharedWitnessHub = WitnessHub
 
 
+@contextmanager
+def _exclusive_directory(directory: Path | None):
+    """将同一台机器上的读、比较、原子替换放在同一次互斥操作中。"""
+    if directory is None:
+        yield
+        return
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 class GlobalBestSync:
     """跨进程/跨机器全局已认证最优下界 `global_best.json` 热同步器（严格遵守 §1.4 字典序剪枝与 `certified==True` 门禁）。"""
 
@@ -2225,15 +2087,15 @@ class GlobalBestSync:
         self,
         rect: Sequence[int] | None,
         local_L: tuple[int, int] = (0, 0),
+        *,
+        score_upper_bound: tuple[int, int] | None = None,
     ) -> tuple[bool, tuple[int, int]]:
-        """合并本地与全局最优 `L`，按 §1.4 严格字典序判定候选空矩形（支持 2 元组 `[w, h]` 或 4 元组 `[x, y, w, h]`）是否可安全剪枝。"""
-        g_L = self.read_global_best_L()
-        eff_L = g_L if is_strictly_better_score(g_L, local_L) else local_L
-        if rect is None or len(rect) not in (2, 4):
-            return False, eff_L
-        rw, rh = (int(rect[0]), int(rect[1])) if len(rect) == 2 else (int(rect[2]), int(rect[3]))
-        pruned = can_prune_by_bound(rw * rh, min(rw, rh), eff_L)
-        return pruned, eff_L
+        """预留框只规定最小空地。仅在另有全图面积和短边上界时才剪枝。"""
+        eff_L = max(self.read_global_best_L(), local_L)
+        return (
+            score_upper_bound is not None and can_prune_by_bound(*score_upper_bound, eff_L),
+            eff_L,
+        )
 
     def publish_global_best(
         self,
@@ -2250,30 +2112,32 @@ class GlobalBestSync:
         cand_L = (int(score[0]), int(score[1]))
         if cand_L[0] < _MIN_EMPTY_AREA or cand_L[1] < _MIN_EMPTY_SHORT_SIDE:
             return False
-        cur_L = self.read_global_best_L(force=True)
-        if not is_strictly_better_score(cand_L, cur_L):
-            return False
+        with _exclusive_directory(self.hub_dir):
+            cur_L = self.read_global_best_L(force=True)
+            if not is_strictly_better_score(cand_L, cur_L):
+                return False
 
-        self._cached_L = cand_L
-        if self.best_path is None:
+            self._cached_L = cand_L
+            if self.best_path is None:
+                return True
+
+            doc = {
+                "version": 1,
+                "incumbent_L": [cand_L[0], cand_L[1]],
+                "certified": True,
+                **verification_metadata(passed=True, dynamic=True),
+                "verified_empty_rect": (
+                    [int(v) for v in verified_empty_rect]
+                    if verified_empty_rect is not None
+                    else None
+                ),
+                "best_width_44": best_width_44,
+                "shard_id": int(self.shard_id if shard_id is None else shard_id),
+                "updated_at": round(time(), 3),
+            }
+            atomic_write_json(self.best_path, doc)
+            self._cached_doc = doc
             return True
-
-        doc = {
-            "version": 1,
-            "incumbent_L": [cand_L[0], cand_L[1]],
-            "certified": True,
-            "verified_empty_rect": (
-                [int(v) for v in verified_empty_rect]
-                if verified_empty_rect is not None
-                else None
-            ),
-            "best_width_44": best_width_44,
-            "shard_id": int(self.shard_id if shard_id is None else shard_id),
-            "updated_at": round(time(), 3),
-        }
-        atomic_write_json(self.best_path, doc)
-        self._cached_doc = doc
-        return True
 
 
 @dataclass(frozen=True)
@@ -2389,11 +2253,15 @@ def make_root_work_unit(
             "merge": pm_val,
         }
     )
+    # 搜索种子序列和问题身份分开，改题框不会继承另一个题框的完成记录。
+    unit_id = canonical_digest({"sequence": digest_full, "contract": q, "policy": vars(fp)})[
+        :16
+    ]
     stride = (
         0 if ord_val == 0 else ((int(digest_full[:8], 16) % stride_mod) + ord_val)
     )
     return RootWorkUnit(
-        unit_id=digest_full[:16],
+        unit_id=unit_id,
         ordinal=ord_val,
         root_k=eff_root_k,
         storage_policy_hint=sp_val,
@@ -2434,32 +2302,17 @@ def plan_root_work_units(
     )
 
     total_units = len(rect_list) * units_per_rect
-    all_units = [
+    return [
         make_root_work_unit(
             q,
-            ordinal=ord_i,
+            ordinal=ordinal,
             base_seed=base_seed,
             root_k=root_k,
-            candidate_empty_rects=rect_list,  # type: ignore[arg-type]
+            candidate_empty_rects=candidate_empty_rects,
             facility_policy=facility_policy,
         )
-        for ord_i in range(total_units)
-        if rect_list[ord_i % len(rect_list)] is not None
+        for ordinal in range(s_id, total_units, n_shards)
     ]
-    if rect_list == [None]:
-        all_units = [
-            make_root_work_unit(
-                None,
-                ordinal=ord_i,
-                base_seed=base_seed,
-                root_k=root_k,
-                empty_rect_candidate=None,
-                facility_policy=facility_policy,
-            )
-            for ord_i in range(units_per_rect)
-        ]
-
-    return [u for u in all_units if (u.ordinal % n_shards) == s_id]
 
 
 def _local_host_boot_id() -> str:
@@ -2507,7 +2360,7 @@ def _is_local_process_alive(pid: int, expected_ticks: int | None) -> bool:
 
 
 class WorkLeaseBook:
-    """基于 `O_CREAT | O_EXCL` + 同机 `(pid, proc_start_ticks)` 判活 + 跨机在线会话判活的无秒数锁租约簿。"""
+    """跨机分配按稳定槽号，同机成员按进程身份获取、归还和完成租约。"""
 
     def __init__(
         self,
@@ -2526,7 +2379,11 @@ class WorkLeaseBook:
             {str(x) for x in online_owners} if online_owners is not None else None
         )
         self._host_id: str = _local_host_boot_id()
-        self._local_claimed: set[str] = set()
+        self._lease_slots = ()
+        if self.sessions_path is not None and self.sessions_path.is_file():
+            state = json.loads(self.sessions_path.read_text(encoding="utf-8"))
+            self._lease_slots = tuple(sorted(int(s) for s in state.get("lease_slots", [])))
+        self._local_leases: dict[str, dict[str, Any]] = {}
         if self.leases_dir is not None:
             self.leases_dir.mkdir(parents=True, exist_ok=True)
 
@@ -2567,83 +2424,85 @@ class WorkLeaseBook:
         owner = str(existing.get("owner", ""))
         return self._is_remote_owner_online(owner)
 
-    def try_acquire(self, unit_id: str, owner: str) -> bool:
+    def _read(self, unit_id: str) -> dict[str, Any] | None:
         if self.leases_dir is None:
-            if unit_id in self._local_claimed:
-                return False
-            self._local_claimed.add(unit_id)
-            return True
+            return self._local_leases.get(unit_id)
+        path = self.leases_dir / f"{unit_id}.json"
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        if not isinstance(record, dict):
+            raise ValueError(f"无法辨认的租约 {unit_id}")
+        return record
 
-        lpath = self.leases_dir / f"{unit_id}.json"
-        cur_pid = os.getpid()
-        cur_ticks = _read_proc_start_ticks(cur_pid)
-        payload = (
-            json.dumps(
+    def _write(self, unit_id: str, record: dict[str, Any] | None) -> None:
+        if self.leases_dir is None:
+            if record is None:
+                self._local_leases.pop(unit_id, None)
+            else:
+                self._local_leases[unit_id] = record
+            return
+        path = self.leases_dir / f"{unit_id}.json"
+        if record is None:
+            path.unlink(missing_ok=True)
+        else:
+            atomic_write_json(path, record)
+
+    def try_acquire(self, unit_id: str, owner: str) -> bool:
+        # 远端有各自的文件系统。同一组槽号上使用相同的最高随机权重分配，
+        # 分片内的进程再竞争本机租约。
+        if self._lease_slots:
+            match = re.match(r"shard([0-9]+)(?:-|$)", owner)
+            chosen = max(self._lease_slots, key=lambda s: canonical_digest([unit_id, s]))
+            if match is None or int(match[1]) != chosen:
+                return False
+        with _exclusive_directory(self.leases_dir):
+            try:
+                previous = self._read(unit_id)
+            except (OSError, ValueError):
+                return False
+            if previous is not None and self._is_existing_lease_active(previous):
+                return False
+            self._write(
+                unit_id,
                 {
                     "unit_id": unit_id,
                     "owner": owner,
                     "host_id": self._host_id,
-                    "pid": cur_pid,
-                    "proc_start_ticks": cur_ticks,
+                    "pid": os.getpid(),
+                    "proc_start_ticks": _read_proc_start_ticks(os.getpid()),
                     "status": "leased",
                     "leased_at": round(time(), 3),
                 },
-                ensure_ascii=False,
-                sort_keys=True,
             )
-            + "\n"
-        ).encode("utf-8")
+            return True
 
-        for _ in range(2):
-            try:
-                fd = os.open(
-                    str(lpath), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644
-                )
-            except OSError as exc:
-                if exc.errno != errno.EEXIST:
-                    return False
-                try:
-                    existing = json.loads(lpath.read_text(encoding="utf-8"))
-                except Exception:
-                    return False
-                if isinstance(existing, dict) and self._is_existing_lease_active(existing):
-                    return False
-                # 持有进程已死或远端会话已掉线：原子清理死租约后重新竞争一次 O_CREAT | O_EXCL
-                try:
-                    lpath.unlink()
-                except OSError:
-                    return False
-                continue
+    def _finish(self, unit_id: str, owner: str | None, result: str | None) -> None:
+        with _exclusive_directory(self.leases_dir):
+            record = self._read(unit_id)
+            if record is None or record.get("status") != "leased":
+                return
+            if owner is not None and record.get("owner") != owner:
+                return
+            if record.get("host_id") != self._host_id or record.get("pid") != os.getpid():
+                return
+            if result is None:
+                self._write(unit_id, None)
             else:
-                try:
-                    os.write(fd, payload)
-                    os.fsync(fd)
-                finally:
-                    os.close(fd)
-                return True
-        return False
+                self._write(
+                    unit_id,
+                    dict(
+                        record,
+                        status="completed",
+                        result_status=result,
+                        proven_infeasible=result == "INFEASIBLE",
+                        completed_at=round(time(), 3),
+                    ),
+                )
 
     def release(self, unit_id: str, owner: str | None = None) -> None:
-        """释放未达成终态（如 UNKNOWN 超时或中途退出）的租约，允许后续轮次结合新割重探。"""
-        self._local_claimed.discard(unit_id)
-        if self.leases_dir is None:
-            return
-        lpath = self.leases_dir / f"{unit_id}.json"
-        if not lpath.is_file():
-            return
-        try:
-            existing = json.loads(lpath.read_text(encoding="utf-8"))
-        except Exception:
-            existing = {}
-        if isinstance(existing, dict):
-            if existing.get("status") == "completed":
-                return
-            if owner is not None and existing.get("owner") not in (None, owner):
-                return
-        try:
-            lpath.unlink()
-        except OSError:
-            pass
+        self._finish(unit_id, owner, None)
 
     def mark_completed(
         self,
@@ -2654,25 +2513,8 @@ class WorkLeaseBook:
         proven_infeasible: bool = False,
         certified_feasible: bool = False,
     ) -> None:
-        """仅在严格证死 (`proven_infeasible=True`) 或已认证可行 (`certified_feasible=True`) 时标 completed；UNKNOWN 释放租约。"""
-        is_terminal = bool(proven_infeasible) or (status == "FEASIBLE" and bool(certified_feasible))
-        if not is_terminal:
-            self.release(unit_id, owner=owner)
-            return
-        if self.leases_dir is None:
-            self._local_claimed.add(unit_id)
-            return
-        lpath = self.leases_dir / f"{unit_id}.json"
-        atomic_write_json(
-            lpath,
-            {
-                "unit_id": unit_id,
-                "owner": owner,
-                "host_id": self._host_id,
-                "pid": os.getpid(),
-                "status": "completed",
-                "result_status": status,
-                "proven_infeasible": bool(proven_infeasible),
-                "completed_at": round(time(), 3),
-            },
+        """已证无解或验收通过才可完成，其余情况只归还当前进程自己的租约。"""
+        terminal = (status == "INFEASIBLE" and proven_infeasible) or (
+            status == "FEASIBLE" and certified_feasible
         )
+        self._finish(unit_id, owner, status if terminal else None)

@@ -966,20 +966,15 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
                 any(u.get("名") == "右炉无合流" for u in rescued_wit.manifest["施工"])
             )
 
-
     def test_28_machine_district_l1_plus_cpsat_kill_and_millisecond_single_axis_ablation(
         self,
     ) -> None:
-        """回归 #161-1：>16 台（28 台）大区算术面积够但被 solve_l1_plus_cpsat 毫秒级证死，且经 _prove_l1_plus_for_cut_ablation 消融出单轴宽割！"""
-        # 构造 [0, 10, 40, 11] 含 28 台机器（20 台 3x3 炼蓝铁块 + 8 台 5x5 砂叶半圈种植，面积 380 < 440）：
-        # 左墙放 3 座活跃取货口 [0,10],[0,13],[0,16]（正对矿石格 (1,11),(1,14),(1,17)），
-        # 同时空地 [2,10,1,11] 在 x=2 形成竖墙使 x=0..1 窄槽无法放入任何 3x3/5x5，
-        # 且剩余 [3..39, 10..20] (37x11) 在 h=11 下摆 8 台 5x5 (占 20 列) 后仅剩 17 列装不下 20 台 3x3！
-        # 注意 check_arith_l1_plus_infeasible 仅看总面积可通过，必须靠 solve_l1_plus_cpsat 二维装箱毫秒级判死！
+        """检查刚体装箱和有流矿格装箱能否分别推出单轴割。"""
+
         from 重写.bare_table import check_arith_l1_plus_infeasible
 
-        # 29 台 5x5 大区在 [1, 10, 60, 14]（刚体面积 725 << 框面积 840，且 min(w,h)=14>=10 故 0ms 算术/包络筛放行；
-        # 但 h=14 下每列至多叠 2 台 5x5，29 台需 ceil(29/2)*5 = 75 列 > 72，被 Step 1 solve_l1_plus_cpsat 毫秒级证死并消融出 {w: None, h: 14} 单轴宽割！）
+        # 68×14 里的 35 台 5×5 机器即使放宽到 70 列也放不下。
+        # 任意一列最多经过两台，每台需 5 列，35×5 > 70×2。
         pins_28 = (
             [
                 {"id": i, "边": "上", "向": "进", "货": "砂叶种子", "速": 20, "段": [1, 68], "格": None}
@@ -1013,7 +1008,7 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
                 },
             }
         )
-        # 确认 0ms 算术筛未直接拦截（37x11=407 > 380+t_min），由 Step 1 solve_l1_plus_cpsat 二维 CP-SAT 毫秒级证死！
+        # 确认入口算术筛放行，装箱检查接续判定。
         arith_bad, _ = check_arith_l1_plus_infeasible(q_28)
         self.assertFalse(arith_bad)
 
@@ -1041,7 +1036,7 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
 
         # 同时测试当 L1 纯刚体可装下（[0, 0, 4, 69] 中 x=1..3 恰可竖排 23 台 3x3）、
         # 但因有流左墙口 [0, 0] 正对矿石格 (1, 1) 阻塞导致仅 L1+ 无解（且扩高至 H_sb=70 仍仅剩 68 行装不下 23 台）的 23 台大区：
-        # _prove_l1_plus_for_cut_ablation 必须在无 prove_relaxed_fn 时毫秒级消融出 exact_relaxed 单轴宽割 {w: 4, h: None}！
+        # prove_l1_plus_infeasible 必须在无 prove_relaxed_fn 时毫秒级消融出 exact_relaxed 单轴宽割 {w: 4, h: None}！
         q_23_wall = normalize_contract(
             {
                 "根框": [70, 70],
@@ -1235,7 +1230,6 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
             self.assertEqual(obs_rounds[0], (False, (0, 0)))
             self.assertEqual(obs_rounds[1], (True, (36, 6)))
             self.assertEqual(res_b.best_score, (144, 12))
-
 
     def test_pep562_lazy_init_eliminates_runpy_solver_cli_runtime_warning(self) -> None:
         """回归 #170-1：python3 -B -W error -m 重写.solver --help 零警告 rc=0 且 stderr 为空，import 重写 按需导出正常。"""

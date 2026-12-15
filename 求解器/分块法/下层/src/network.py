@@ -4,7 +4,10 @@ from common import *
 from problem import core_options, core_bound, reserved_rects, normalize_core, normalize_boxes
 
 
-def network(p, free, seed, variant):
+def network(p, free, seed, variant=None):
+    # 半速设备有两种接法，墙口的剩余矿种有三种排序。两者共用种子索引。
+    if variant is None:
+        variant = seed % 6
     rng = Random(seed)
     x, y, w, h = p["框"]
     direct_mode = p.get("边界规则", {}).get("direct_mode", "both")

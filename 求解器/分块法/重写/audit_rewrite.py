@@ -26,7 +26,7 @@ import sqlite3
 from time import monotonic, time
 from typing import Any
 
-from . import accept, bare_table, cuts, leaf, spec
+from . import accept, bare_table, cuts, leaf, parallel, spec
 
 REWRITE_DIR = Path(__file__).resolve().parent
 SOLVER_DIR = REWRITE_DIR.parent
@@ -458,33 +458,34 @@ def collect_all_permanent_cuts(
     digest_mismatch_cuts = 0
     by_kind: Counter[str] = Counter()
     by_power_scope: Counter[str] = Counter()
-    unique_rules_map: dict[str, dict[str, Any]] = {}
+    def collect(record: dict) -> None:
+        nonlocal raw_records_total, heuristic_cuts, unknown_timeout_cuts, non_static_cuts
+        nonlocal digest_mismatch_cuts
+        raw_records_total += 1
+        rule = record.get("rule") or {}
+        ev = record.get("evidence") or {}
+        src = record.get("source") or {}
+        if (
+            ev.get("engine") != "CP-SAT"
+            or src.get("engine", "CP-SAT") != "CP-SAT"
+            or "摆块" in str(src)
+        ):
+            heuristic_cuts += 1
+        if ev.get("status") != "INFEASIBLE":
+            unknown_timeout_cuts += 1
+        if rule.get("static_only") is not True:
+            non_static_cuts += 1
+        try:
+            unified.restore_record(record)
+        except ValueError:
+            digest_mismatch_cuts += 1
 
     for jl_path in sorted(runs_root.rglob("cuts.jsonl")):
         if _is_excluded_subpath(jl_path, runs_root):
             continue
         cut_files.append(_sanitize_path_str(jl_path))
-        rows = cuts.load_jsonl_resilient(jl_path, repair_torn_tail=False)
-        for rec in rows:
-            raw_records_total += 1
-            rule = rec.get("rule") or {}
-            ev = rec.get("evidence") or {}
-            src = rec.get("source") or {}
-            eng = str(ev.get("engine", ""))
-            src_eng = str(src.get("engine", "CP-SAT"))
-            if eng != "CP-SAT" or src_eng != "CP-SAT" or "摆块" in eng or "摆块" in src_eng:
-                heuristic_cuts += 1
-            if str(ev.get("status", "")) != "INFEASIBLE":
-                unknown_timeout_cuts += 1
-            if rule.get("static_only", True) is not True:
-                non_static_cuts += 1
-            try:
-                norm_cid, norm_rule, norm_ev, norm_src = cuts.validate_external_cut_record(rec)
-            except ValueError:
-                digest_mismatch_cuts += 1
-                continue
-            unified.publish(norm_rule, norm_ev, norm_src)
-            unique_rules_map[norm_cid] = norm_rule
+        for rec in cuts.load_jsonl_resilient(jl_path, repair_torn_tail=False):
+            collect(rec)
 
     for db_path in sorted(runs_root.rglob("*.sqlite")):
         if _is_excluded_subpath(db_path, runs_root):
@@ -500,38 +501,14 @@ def collect_all_permanent_cuts(
             }
             if "cuts" not in tables:
                 continue
-            for cid_row, r_txt, ev_txt, src_txt in conn.execute(
+            for row in conn.execute(
                 "SELECT id, rule, evidence, source FROM cuts ORDER BY rowid"
             ):
-                raw_records_total += 1
-                rule = json.loads(r_txt)
-                ev = json.loads(ev_txt)
-                src = json.loads(src_txt) if src_txt else {}
-                if str(ev.get("engine", "")) != "CP-SAT" or "摆块" in str(src):
-                    heuristic_cuts += 1
-                if str(ev.get("status", "")) != "INFEASIBLE":
-                    unknown_timeout_cuts += 1
-                if rule.get("static_only", True) is not True:
-                    non_static_cuts += 1
-                clean_rule = {k: v for k, v in rule.items() if k != "id"}
-                rec_sql = {
-                    "id": cid_row or cuts.canonical_digest(clean_rule),
-                    "kind": clean_rule.get("kind"),
-                    "rule": clean_rule,
-                    "evidence": ev,
-                    "source": src,
-                }
-                try:
-                    norm_cid, norm_rule, norm_ev, norm_src = cuts.validate_external_cut_record(rec_sql)
-                except ValueError:
-                    digest_mismatch_cuts += 1
-                    continue
-                unified.publish(norm_rule, norm_ev, norm_src)
-                unique_rules_map[norm_cid] = norm_rule
+                collect(cuts.sqlite_cut_record(row))
         finally:
             conn.close()
 
-    for cid, rule in sorted(unique_rules_map.items()):
+    for rule in unified.rules.values():
         by_kind[str(rule.get("kind", "unknown"))] += 1
         by_power_scope[str(rule.get("power_scope", "L1_universal"))] += 1
 
@@ -546,7 +523,8 @@ def collect_all_permanent_cuts(
         "cut_files_scanned": len(cut_files),
         "cut_files": cut_files,
         "raw_records_total": raw_records_total,
-        "unique_rules_total": len(unique_rules_map),
+        "unique_rules_total": len(unified.rules),
+        "superseded_cuts": len(unified.superseded_ids),
         "active_variants_with_transpose": len(unified.active_variants()),
         "by_kind": dict(by_kind),
         "by_power_scope": dict(by_power_scope),
@@ -555,7 +533,7 @@ def collect_all_permanent_cuts(
         "non_static_cuts": non_static_cuts,
         "digest_mismatch_cuts": digest_mismatch_cuts,
     }
-    return unified, lineage, sorted(unique_rules_map.items())
+    return unified, lineage, sorted(unified.rules.items())
 
 
 def scan_positives_zero_false_kill(
@@ -1163,8 +1141,6 @@ def scan_source_hygiene_and_zero_coupling() -> dict[str, Any]:
     }
 
 
-
-
 def scan_zero_magic_and_banned_symbols() -> dict[str, Any]:
     """Gate 1：AST + 源码扫描 求解器/分块法/重写/*.py，确认旧废除符号与旧拍脑袋常数 100% 清零。"""
     banned_symbols = {
@@ -1242,11 +1218,34 @@ def scan_zero_magic_and_banned_symbols() -> dict[str, Any]:
     }
 
 
-def _reconstruct_witness_record_to_contract(rec: dict[str, Any]) -> dict[str, Any]:
-    w = int(rec["w"])
-    h = int(rec["h"])
-    x0 = 0 if w >= 69 else 1
-    y0 = 0 if h >= 69 else 1
+def reconstruct_witness_contract(rec: dict[str, Any]) -> dict[str, Any]:
+    """新记录直接恢复原题。旧记录按相对实物、开局和接线还原可核实的条件。"""
+    origin = rec.get("source", {}).get("contract")
+    if origin is not None:
+        q = spec.normalize_contract(origin)
+        if parallel.witness_bucket_key(q) != rec["bucket_key"]:
+            raise ValueError("见证与保存的原题不匹配")
+    else:
+        q = _recover_legacy_contract(rec)
+    spec.validate_subblock_contract(q)
+    if parallel._match_and_translate_witness(rec, q) is None:
+        raise ValueError(f"无法在还原题上验证实物 {rec.get('id')}")
+    return q
+
+
+def _recover_legacy_contract(rec: dict[str, Any]) -> dict[str, Any]:
+    w, h = int(rec["w"]), int(rec["h"])
+    witness = rec["witness"]
+    manifest = witness["manifest"]
+    walls = [u for u in manifest["施工"] if u["种类"][0] == "仓库取货口"]
+    core = next((u for u in manifest["施工"] if u["种类"][0] == "协议核心"), None)
+    settings = {}
+    for action in manifest.get("开局", []):
+        if action[0] == "指向":
+            settings.setdefault(action[1], []).append(action[-1])
+    # 旧库桩位可在框外。非贴墙方向置于根框中间，给共享桩留足空间。
+    x0 = 0 if any(u["种类"][1] == "右" for u in walls) else (70 - w) // 2
+    y0 = 70 - h if any(u["种类"][1] == "上" for u in walls) else (70 - h) // 2
     pins: list[dict[str, Any]] = []
     for idx, row in enumerate(rec.get("rel_pin_coords") or []):
         sd, io, it, rt, rc = str(row[0]), str(row[1]), str(row[2]), int(row[3]), int(row[4])
@@ -1295,6 +1294,30 @@ def _reconstruct_witness_record_to_contract(rec: dict[str, Any]) -> dict[str, An
             "forbid_mouth_cells": [],
         },
     }
+    for u in walls:
+        left = u["种类"][1] == "右"
+        start = y0 + u["位置"][1] if left else x0 + u["位置"][0]
+        raw["墙口"].append(
+            {"边": "左" if left else "下", "起": start, "矿": settings[u["名"]][0]}
+        )
+    if core:
+        incoming = Counter(
+            (net["货"], net["速"]) for net in witness["nets"] if net["到"] == core["名"]
+        )
+        raw["核心"] = {
+            "左上": [core["位置"][0] + x0, core["位置"][1] + y0],
+            "取货轴": core["种类"][1],
+            "出矿": [
+                {"矿": ore, "数": n} for ore, n in Counter(settings.get(core["名"], ())).items()
+            ],
+            "收货": [{"货": item, "速": rate, "数": n} for (item, rate), n in incoming.items()],
+        }
+    if walls:
+        totals = Counter(wp["矿"] for wp in raw["墙口"])
+        raw["墙口配额"] = {ore: totals[ore] for ore in spec.ORES}
+        if parallel.witness_bucket_key(raw) != rec["bucket_key"]:
+            # 最早的索引将每一口矿种写死，并未使用块级配额。
+            raw.pop("墙口配额")
     return spec.normalize_contract(raw)
 
 
@@ -1348,7 +1371,12 @@ def run_stage_a_28_and_ablation_gate(
         [(r.get("w"), r.get("h")) for r in lib_l1_ab.rules.values()],
         key=lambda x: (x[0] is None, x[1] is None, x[0] or 0, x[1] or 0),
     )
-    if st_ab != "INFEASIBLE" or (None, None) in l1_dims or (None, 3) not in l1_dims:
+    if (
+        st_ab != "INFEASIBLE"
+        or (None, None) in l1_dims
+        or (None, 3) not in l1_dims
+        or (3, None) not in l1_dims
+    ):
         raise AssertionError(f"L1 3x3 塞 5x5 三步消融异常: {l1_dims}")
 
     lib_er_ab = cuts.CutLibrary()
@@ -1366,85 +1394,48 @@ def run_stage_a_28_and_ablation_gate(
         raise AssertionError(f"exact_relaxed 3x3 塞 5x5 三步消融异常: {er_dims}")
 
     # 2. 组装 18/24/44 + 生产库 shared_witnesses Top-25 共 28 个真解门禁集及全量生产正例
-    prod_lib = cuts.CutLibrary()
-    prod_cuts_loaded = 0
-    prod_cuts_rejected = 0
-    prod_witness_contracts: dict[str, dict[str, Any]] = {}
-    ranked_wits: list[tuple[int, int, str, dict[str, Any]]] = []
-
-    if eff_hub.is_dir():
-        sc_path = eff_hub / "shared_cuts.jsonl"
-        if sc_path.is_file():
-            prod_lib = cuts.CutLibrary(shared_jsonl_path=sc_path)
-            prod_cuts_loaded = len(prod_lib)
-            prod_cuts_rejected = int(prod_lib.external_stats["rejected"])
-            if prod_cuts_rejected != 0:
-                raise AssertionError(
-                    f"生产 shared_cuts.jsonl 归一化存在拒收记录: {prod_lib.external_stats}"
-                )
-
-        sw_path = eff_hub / "shared_witnesses.jsonl"
-        if sw_path.is_file():
-            for rec in cuts.load_jsonl_resilient(sw_path, repair_torn_tail=False):
-                if rec.get("kind") == "tombstone":
-                    continue
-                if not rec.get("specs") and not rec.get("boxes"):
-                    continue
-                wid = rec.get("id")
-                if not isinstance(wid, str) or wid in prod_witness_contracts:
-                    continue
-                q_rec = _reconstruct_witness_record_to_contract(rec)
-                prod_witness_contracts[wid] = q_rec
-                m_cnt = sum(int(v) for v in q_rec["规格"].values())
-                area = int(q_rec["框"][2]) * int(q_rec["框"][3])
-                ranked_wits.append((m_cnt, area, wid, q_rec))
-
-    ranked_wits.sort(key=lambda t: (-t[0], -t[1], t[2]))
-    truth_set: list[tuple[str, dict[str, Any]]] = [
-        ("bench_18", spec.make_problem("18")),
-        ("bench_24", spec.make_problem("24")),
-        ("bench_44", spec.make_problem("44")),
-        *[(f"top_wit_{i + 1}_{t[2][:10]}", t[3]) for i, t in enumerate(ranked_wits[:25])],
-    ]
-
+    sc_path = eff_hub / "shared_cuts.jsonl"
+    sw_path = eff_hub / "shared_witnesses.jsonl"
+    prod_lib = cuts.CutLibrary(shared_jsonl_path=sc_path if sc_path.is_file() else None)
+    hub = parallel.WitnessHub(shared_jsonl_path=sw_path if sw_path.is_file() else None)
+    prod_cuts_loaded = len(prod_lib)
+    prod_cuts_rejected = prod_lib.external_stats["rejected"]
+    if prod_cuts_rejected or hub.stats["rejected"]:
+        raise AssertionError(f"未能加载全部记录: {prod_lib.external_stats}, {hub.stats}")
+    positives = {
+        wid: reconstruct_witness_contract(rec)
+        for wid, rec in hub.records_by_id.items()
+        if rec.get("specs") or rec.get("boxes")
+    }
+    ranked = sorted(
+        positives,
+        key=lambda k: (
+            -sum(positives[k]["规格"].values()),
+            -positives[k]["框"][2] * positives[k]["框"][3],
+            k,
+        ),
+    )
+    benchmark = {f"bench_{n}": spec.make_problem(str(n)) for n in (18, 24, 44)}
+    truth_count = len(benchmark) + min(25, len(ranked))
+    all_checks = list(benchmark.items()) + [(k, positives[k]) for k in ranked]
+    all_checks.extend((extra_positives or {}).items())
     probe_lib = cuts.CutLibrary()
-    false_kills: list[dict[str, Any]] = []
-
-    # 严格检验 28 真解集（含 solve_l1_plus_cpsat CP-SAT 门禁！）
-    for t_key, t_q in truth_set:
-        arith_bad, arith_rsn = bare_table.check_arith_l1_plus_infeasible(t_q)
+    false_kills = []
+    unknown = []
+    for key, q in all_checks:
+        arith_bad, reason = bare_table.check_arith_l1_plus_infeasible(q)
         if arith_bad:
-            false_kills.append({"key": t_key, "gate": "check_arith_l1_plus", "reason": arith_rsn})
-            continue
-        st_l1p, rsn_l1p = bare_table.solve_l1_plus_cpsat(t_q, budget_s=2, workers=1)
-        if st_l1p == "INFEASIBLE":
-            false_kills.append({"key": t_key, "gate": "solve_l1_plus_cpsat", "reason": rsn_l1p})
-            continue
-        st_l1, _ = probe_lib.l1_screen(t_q, ablate=False)
-        if st_l1 == "INFEASIBLE":
-            false_kills.append({"key": t_key, "gate": "l1_screen"})
-            continue
-        viol = prod_lib.violated_by(t_q)
+            false_kills.append({"key": key, "gate": "arith", "reason": reason})
+        st, reason = bare_table.solve_l1_plus_cpsat(q, budget_s=2, workers=1)
+        rigid, _ = probe_lib.l1_screen(q, ablate=False)
+        for gate, result in (("L1+", st), ("L1", rigid)):
+            if result == "INFEASIBLE":
+                false_kills.append({"key": key, "gate": gate})
+            elif result not in ("FEASIBLE", "OPTIMAL"):
+                unknown.append((key, gate))
+        viol = prod_lib.violated_by(q)
         if viol:
-            false_kills.append({"key": t_key, "gate": "prod_cuts", "cut_id": viol[0].get("id")})
-
-    # 扫描其余全量生产见证正例与附加正例集
-    all_extra: dict[str, dict[str, Any]] = dict(prod_witness_contracts)
-    if extra_positives:
-        all_extra.update(extra_positives)
-
-    for p_key, p_q in all_extra.items():
-        arith_bad, arith_rsn = bare_table.check_arith_l1_plus_infeasible(p_q)
-        if arith_bad:
-            false_kills.append({"key": p_key, "gate": "check_arith_l1_plus", "reason": arith_rsn})
-            continue
-        st_l1, _ = probe_lib.l1_screen(p_q, ablate=False)
-        if st_l1 == "INFEASIBLE":
-            false_kills.append({"key": p_key, "gate": "l1_screen"})
-            continue
-        viol = prod_lib.violated_by(p_q)
-        if viol:
-            false_kills.append({"key": p_key, "gate": "prod_cuts", "cut_id": viol[0].get("id")})
+            false_kills.append({"key": key, "gate": "prod_cuts", "cut_id": viol[0].get("id")})
 
     if false_kills:
         raise AssertionError(
@@ -1452,14 +1443,16 @@ def run_stage_a_28_and_ablation_gate(
         )
 
     return {
-        "passed": True,
+        "passed": bool(prod_cuts_loaded and truth_count == 28 and not unknown),
+        "unresolved": unknown,
+        "superseded_cuts": len(prod_lib.superseded_ids),
         "ablation_3x3_5x5_l1_dims": l1_dims,
         "ablation_3x3_5x5_exact_dims": er_dims,
         "prod_hub_found": eff_hub.is_dir(),
         "prod_unique_cuts_loaded": prod_cuts_loaded,
         "prod_cuts_rejected": prod_cuts_rejected,
-        "truth_set_count": len(truth_set),
-        "total_positives_checked": len(truth_set) + len(all_extra),
+        "truth_set_count": truth_count,
+        "total_positives_checked": len(all_checks),
         "false_kills": len(false_kills),
         "elapsed_s": round(monotonic() - t0, 3),
     }
@@ -1569,7 +1562,7 @@ def main(argv: list[str] | None = None) -> int:
     hygiene_after = scan_source_hygiene_and_zero_coupling()
 
     report = {
-        "passed": True,
+        "passed": stage_a_28_report["passed"],
         "timestamp": round(time(), 3),
         "total_elapsed_s": round(monotonic() - t0, 3),
         "zero_magic_gate1": zero_magic,
@@ -1612,7 +1605,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         flush=True,
     )
-    return 0
+    return 0 if report["passed"] else 1
 
 
 if __name__ == "__main__":

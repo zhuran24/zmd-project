@@ -41,7 +41,7 @@ def worker(p, free, deadline, seed, work, search):
         rect = p["框"]
         x, y, w, h = rect
         try:
-            units, nets, fixed = network(p, free, seed, seed % 2)
+            units, nets, fixed = network(p, free, seed)
             positions(
                 {"plot": [x, y, x + w - 1, y + h - 1]},
                 units,

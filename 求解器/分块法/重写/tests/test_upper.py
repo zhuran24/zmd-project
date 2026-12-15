@@ -690,7 +690,6 @@ class TestIsomorphicPartitionerAndRoot219Policies(unittest.TestCase):
         for b in plan_er.blocks:
             spec.validate_subblock_contract(b)
 
-
     def test_single_ore_core_child_subblock_repartition_no_key_error(self) -> None:
         """回归验证 #42：含核子块仅输出单一矿种（无源矿或无蓝铁矿）在子层二次切分时绝不抛 KeyError。"""
         # 1) 核心仅出 6 路蓝铁矿（全块无任何源矿流，('源矿', 20) 不在 self.tags 中）
@@ -762,13 +761,21 @@ class TestIsomorphicPartitionerAndRoot219Policies(unittest.TestCase):
 
     def test_lexicographic_bound_pruning_and_optimize_empty_rect(self) -> None:
         q219 = spec.make_problem("219")
-        # 21x52 (1092, 21) <= best_lower_bound (1092, 21) -> 合法剪枝，且绝不标 proven_infeasible=True
-        pruned = upper.propose_partition(
+        # 保留一块 21×52 的空地不排除图中同时存在更好的空地。
+        part = upper.FreeRectPartitioner(
             q219,
             m=4,
             max_machines=80,
             target_empty_rect=[21, 52],
             best_lower_bound=(1092, 21),
+        )
+        self.assertFalse(part.pruned_by_bound)
+        pruned = upper.propose_partition(
+            q219,
+            m=4,
+            max_machines=80,
+            target_empty_rect=[21, 52],
+            best_lower_bound=spec.empty_score_upper_bound(q219),
             budget_s=1.0,
             workers=2,
         )

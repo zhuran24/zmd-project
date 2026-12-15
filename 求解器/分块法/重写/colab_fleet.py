@@ -54,6 +54,7 @@ if __package__ in (None, ""):
 from 重写.accept import (
     AcceptanceReport,
     JOINT_PROBE_RS,
+    verification_metadata,
     certify_full_factory,
     is_strictly_better_score,
 )
@@ -63,6 +64,7 @@ from 重写.cuts import (
     atomic_write_json,
     canonical_digest,
     load_jsonl_resilient,
+    reusable_proof,
     validate_external_cut_record,
 )
 from 重写.spec import (
@@ -77,6 +79,10 @@ from 重写.spec import (
 REWRITE_DIR = Path(__file__).resolve().parent
 SOLVER_DIR = REWRITE_DIR.parent
 REPO_ROOT = SOLVER_DIR.parents[1]
+
+# 限制单个数学库的线程数不应把整台机器误识别成单核。保留系统和亲和性限制。
+_REMOTE_NPROC = "env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc"
+
 
 REMOTE_BASE_DIR = "/content"
 REMOTE_REPO_DIR = "/content/zmd"
@@ -363,6 +369,20 @@ def parse_pool_specs(
             )
         specs.append(sp)
     return specs
+
+
+def parse_pool_lanes(raw: str) -> dict[str, int]:
+    """按实例池指定每台机器同时尝试的整厂分法数。"""
+    lanes: dict[str, int] = {}
+    for entry in raw.split(","):
+        name, _, count = entry.partition("=")
+        pool = _POOL_ALIASES.get(name.strip().lower())
+        if pool is None or not count.strip().isdecimal() or int(count) < 1:
+            raise argparse.ArgumentTypeError(f"无效实例池或并发路数 {entry!r}")
+        if pool in lanes:
+            raise argparse.ArgumentTypeError(f"实例池 {pool} 重复指定")
+        lanes[pool] = int(count)
+    return lanes
 
 
 @dataclass(frozen=True)
@@ -899,7 +919,7 @@ if ! check_one_bin "$SIM_BIN" "endfield-sim" || ! check_one_bin "$IP_BIN" "ip-ch
 fi
 
 built_any=0
-JOBS="$(nproc 2>/dev/null || echo 4)"
+JOBS="$({_REMOTE_NPROC} 2>/dev/null || echo 4)"
 
 if [ "$need_cpp" -eq 1 ]; then
   if ! command -v g++ >/dev/null 2>&1; then
@@ -1072,6 +1092,9 @@ class CrdtHub:
             "version": 1,
             "fleet_id": str(fleet_id),
             "updated_at": round(time(), 3),
+            # 分机使用不同文件系统，按本次集群的稳定槽号分配工作；
+            # 换机继承槽号，避免依赖有同步延迟的在线列表抢同一任务。
+            "lease_slots": [s.shard_id for s in shards],
             "online_shards": online_shards,
             "online_sessions": online_sessions,
             "sessions": sessions_map,
@@ -1092,6 +1115,8 @@ class CrdtHub:
         try:
             norm_cid, norm_rule, ev, src_dict = validate_external_cut_record(rec)
         except ValueError:
+            return None
+        if not reusable_proof(norm_rule, ev):
             return None
         return raw_id, norm_cid, norm_rule, ev, src_dict
 
@@ -1234,6 +1259,7 @@ class CrdtHub:
         if better_219:
             self.global_best["incumbent_L"] = [cand_L[0], cand_L[1]]
             self.global_best["certified"] = True
+            self.global_best.update(verification_metadata(passed=True, dynamic=True))
             self.global_best["verified_empty_rect"] = (
                 [int(v) for v in verified_empty_rect] if verified_empty_rect else None
             )
@@ -1255,6 +1281,7 @@ class CrdtHub:
             {
                 "certified": True,
                 "dual_certified_local_and_remote": True,
+                **verification_metadata(passed=True, dynamic=better_219),
                 "score": [cand_L[0], cand_L[1]],
                 "verified_empty_rect": self.global_best["verified_empty_rect"],
                 "best_width_44": self.global_best["best_width_44"],
@@ -1279,6 +1306,7 @@ class FleetConfig:
     optimize_empty_rect: bool = False
     scan_widths: str | None = None
     root_k: int | None = None
+    pool_lanes: dict[str, int] = field(default_factory=dict)
     per_stage_budget_s: float = 1800.0
     seed: int = 317
     power_policy: str = PowerPolicy.SHARED_RELAXED_CUT.value
@@ -1347,6 +1375,15 @@ class ShardSlot:
     online: bool = False
     completed: bool = False
     last_sync_ts: float = 0.0
+
+
+def _read_server_state(runner, cli: Path, query: str) -> str:
+    result = runner([str(cli), query], timeout_s=30.0)
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"查询 colab {query} 失败({result.returncode}): {result.stderr.strip()}"
+        )
+    return f"{result.stdout}\n{result.stderr}"
 
 
 class ColabFleetOrchestrator:
@@ -1477,10 +1514,18 @@ class ColabFleetOrchestrator:
     def _build_session_name(self, shard_id: int, pool_id: str, seq_tag: int) -> str:
         return f"{self.cfg.fleet_id}-s{shard_id}-{pool_id.lower()}-{seq_tag}"
 
+    def _owns_session_name(self, name: str) -> bool:
+        # 与 _build_session_name 同一语法。一个集群名可能是另一个的前缀。
+        return bool(
+            re.fullmatch(
+                re.escape(self.cfg.fleet_id) + r"-s[0-9]+-[a-z0-9_]+(?:-hm)?-[0-9]+", name
+            )
+        )
+
     def _is_owned_or_cleanable_session(self, srv: ServerSession) -> bool:
         if srv.endpoint in self.preexisting_foreign_endpoints:
             return False
-        return srv.is_orphan or srv.name.startswith(f"{self.cfg.fleet_id}-")
+        return srv.is_orphan or self._owns_session_name(srv.name)
 
     def install_signal_handlers(self) -> None:
         if self._signals_installed:
@@ -1539,20 +1584,12 @@ class ColabFleetOrchestrator:
         return key_path
 
     def list_server_sessions(self) -> list[ServerSession]:
-        res = self.runner([str(self.cfg.colab_bin), "sessions"], timeout_s=30.0)
-        if res.returncode != 0:
-            raise RuntimeError(
-                f"查询 colab sessions 失败({res.returncode}): {res.stderr.strip()}"
-            )
-        return parse_colab_sessions(f"{res.stdout}\n{res.stderr}")
+        return parse_colab_sessions(
+            _read_server_state(self.runner, self.cfg.colab_bin, "sessions")
+        )
 
     def query_usage(self) -> UsageSnapshot:
-        res = self.runner([str(self.cfg.colab_bin), "usage"], timeout_s=30.0)
-        if res.returncode != 0:
-            raise RuntimeError(
-                f"查询 colab usage 失败({res.returncode}): {res.stderr.strip()}"
-            )
-        snap = parse_colab_usage(f"{res.stdout}\n{res.stderr}")
+        snap = parse_colab_usage(_read_server_state(self.runner, self.cfg.colab_bin, "usage"))
         now_m = self.clock_fn()
         if self.initial_balance_cu is None:
             self.initial_balance_cu = snap.balance_cu
@@ -1668,7 +1705,7 @@ class ColabFleetOrchestrator:
                 continue
             if srv.endpoint in managed_endpoints or srv.name in managed_names:
                 continue
-            if srv.is_orphan or srv.name.startswith(f"{self.cfg.fleet_id}-"):
+            if self._is_owned_or_cleanable_session(srv):
                 self.stop_target(srv.endpoint)
                 cleaned.append(srv.endpoint)
         if cleaned:
@@ -1699,7 +1736,8 @@ class ColabFleetOrchestrator:
         if eff_exclusive:
             self.runner([str(self.cfg.colab_bin), "stop", "--all"], timeout_s=45.0)
 
-        remaining_sessions: list[ServerSession] = []
+        remaining_sessions: list[ServerSession] | None = None
+        verified = False
         final_usage: UsageSnapshot | None = None
         for attempt in range(3):
             try:
@@ -1717,7 +1755,7 @@ class ColabFleetOrchestrator:
             try:
                 remaining_sessions = self.list_server_sessions()
             except Exception:
-                remaining_sessions = []
+                remaining_sessions = None
             try:
                 final_usage = self.query_usage()
             except Exception:
@@ -1725,7 +1763,7 @@ class ColabFleetOrchestrator:
 
             relevant_remaining = [
                 s
-                for s in remaining_sessions
+                for s in (remaining_sessions or [])
                 if eff_exclusive or self._is_owned_or_cleanable_session(s)
             ]
             usage_zero_ok = (
@@ -1733,25 +1771,34 @@ class ColabFleetOrchestrator:
                 and final_usage.active_assignments == 0
                 and final_usage.usage_rate_hr == 0.0
             )
-            if not relevant_remaining and (usage_zero_ok or not eff_exclusive):
+            if (
+                remaining_sessions is not None
+                and not relevant_remaining
+                and final_usage is not None
+                and (usage_zero_ok or not eff_exclusive)
+            ):
+                verified = True
                 break
             if attempt < 2:
                 self.sleep_fn(1.0)
 
         self._teardown_completed = True
-        self.save_fleet_state(status="STOPPED")
+        self.save_fleet_state(status="STOPPED" if verified else "STOP_UNVERIFIED")
         summary = {
+            "verified": verified,
             "reason": self.stop_reason,
             "stopped_targets": stopped_targets,
-            "remaining_server_sessions": [s.endpoint for s in remaining_sessions],
-            "active_assignments": (
-                final_usage.active_assignments if final_usage else None
+            "remaining_server_sessions": (
+                None if remaining_sessions is None else [s.endpoint for s in remaining_sessions]
             ),
+            "active_assignments": (final_usage.active_assignments if final_usage else None),
             "usage_rate_hr": final_usage.usage_rate_hr if final_usage else None,
             "balance_cu": final_usage.balance_cu if final_usage else None,
             "total_cu_spent": self.effective_cu_spent(),
         }
-        self.log_event("fleet_shutdown_verified", **summary)
+        self.log_event(
+            "fleet_shutdown_verified" if verified else "fleet_shutdown_unverified", **summary
+        )
         return summary
 
     def run_remote_ssh(
@@ -1850,7 +1897,7 @@ class ColabFleetOrchestrator:
         self, session_name: str, pool: PoolSpec
     ) -> HardwareProbe:
         probe_cmd = (
-            'echo "ZMD_NPROC=$(nproc)" && '
+            f'echo "ZMD_NPROC=$({_REMOTE_NPROC})" && '
             'echo "ZMD_ARCH=$(uname -m)" && '
             "free -m && "
             'if [ -d /content/drive/MyDrive ]; then echo "ZMD_DRIVE=1"; else echo "ZMD_DRIVE=0"; fi && '
@@ -2374,9 +2421,7 @@ class ColabFleetOrchestrator:
     ) -> list[str]:
         """构造远端求解器命令：废除静态模除 `--num-shards`，以 `--shard-id` + `--shared-hub-dir` 动态竞争任务。"""
         hw = slot.hardware
-        round_seed = (
-            int(self.cfg.seed) + slot.shard_id * 97 + slot.solver_round * 997
-        )
+        round_seed = int(self.cfg.seed) + slot.solver_round * 997
 
         remote_shard_dir = f"{REMOTE_RUN_ROOT}/shard-{slot.shard_id}"
         argv = [
@@ -2403,26 +2448,29 @@ class ColabFleetOrchestrator:
         argv.extend(
             [
                 "--shard-id",
-            str(slot.shard_id),
-            "--seed",
-            str(round_seed),
-            "--power-policy",
-            str(self.cfg.power_policy),
-            "--interface-policy",
-            str(self.cfg.interface_policy),
-            "--storage-policy",
-            str(self.cfg.storage_policy),
-            "--wall-policy",
-            str(self.cfg.wall_policy),
-            "--direct-mode",
-            str(self.cfg.direct_mode),
-            "--run-dir",
-            remote_shard_dir,
+                str(slot.shard_id),
+                "--seed",
+                str(round_seed),
+                "--power-policy",
+                str(self.cfg.power_policy),
+                "--interface-policy",
+                str(self.cfg.interface_policy),
+                "--storage-policy",
+                str(self.cfg.storage_policy),
+                "--wall-policy",
+                str(self.cfg.wall_policy),
+                "--direct-mode",
+                str(self.cfg.direct_mode),
+                "--run-dir",
+                remote_shard_dir,
                 "--shared-hub-dir",
                 REMOTE_HUB_DIR,
                 "--json",
             ]
         )
+        lanes = self.cfg.pool_lanes.get(slot.pool_id) if slot.pool_id else None
+        if lanes is not None:
+            argv.extend(["--portfolio-lanes", str(lanes)])
         if self.cfg.allow_product_merge:
             argv.append("--allow-product-merge")
         else:
@@ -2773,7 +2821,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
                         continue
                     if srv.endpoint in self.preexisting_foreign_endpoints:
                         continue
-                    if srv.name.startswith(prefix):
+                    if self._owns_session_name(srv.name) and srv.name.startswith(prefix):
                         matched_srv = srv
                         break
 
@@ -2946,7 +2994,10 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
             sname,
             f"{self.hub_dir}/",
             f"root@colab-runtime:{REMOTE_HUB_DIR}/",
-            extra_args=("--exclude=.*.part",),
+            extra_args=(
+                "--exclude=leases/",
+                "--exclude=.*.part",
+            ),
             timeout_s=90.0,
         )
         if res.returncode != 0:
@@ -3122,7 +3173,8 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
         dual_ok = bool(remote_ok and local_ok)
         eff_er = local_rep.verified_empty_rect
         eff_score = local_rep.score if dual_ok else (0, 0)
-        self.hub._certified_manifest_digests[m_digest] = (dual_ok, eff_score, eff_er)
+        if dual_ok:
+            self.hub._certified_manifest_digests[m_digest] = (True, eff_score, eff_er)
 
         self.log_event(
             "dual_full_factory_certification",
@@ -3463,26 +3515,18 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
 
         try:
             init_sessions = self.list_server_sessions()
+            if not self.cfg.exclusive_account_cleanup:
+                known = {r.get("endpoint") for r in self._prev_shard_records.values()}
+                self.preexisting_foreign_endpoints = {
+                    srv.endpoint
+                    for srv in init_sessions
+                    if srv.endpoint not in known and not self._owns_session_name(srv.name)
+                }
             self.bundle_meta = build_clean_source_bundle(
                 self.bundle_path, repo_root=self.cfg.repo_root
             )
             if not self.cfg.bootstrap_only:
                 self.adopt_existing_online_shards(sessions=init_sessions)
-            if not self.cfg.exclusive_account_cleanup:
-                managed_eps = {
-                    s.endpoint for s in self.shards if s.online and s.endpoint
-                } | {
-                    str(r["endpoint"])
-                    for r in self._prev_shard_records.values()
-                    if r.get("endpoint")
-                }
-                self.preexisting_foreign_endpoints = {
-                    s.endpoint
-                    for s in init_sessions
-                    if s.endpoint not in managed_eps
-                    and not s.is_orphan
-                    and not s.name.startswith(f"{self.cfg.fleet_id}-")
-                }
             self.query_usage()
             self.save_fleet_state(status="STARTING")
 
@@ -3537,7 +3581,9 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
             )
             self.bundle_path.unlink(missing_ok=True)
 
-        final_state = self.save_fleet_state(status="STOPPED")
+        final_state = self.save_fleet_state(
+            status="STOPPED" if teardown_report["verified"] else "STOP_UNVERIFIED"
+        )
         final_state["teardown"] = teardown_report
         return final_state
 
@@ -3573,6 +3619,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=str,
         default=",".join(DEFAULT_POOLS),
         help="候选实例池列表，逗号分隔（默认统一 44~48 核 + ~175G 三池: v6e1,G4,H100；亦可手动指定 A100,L4,v5e1,cpu-hm）",
+    )
+    p.add_argument(
+        "--pool-lanes",
+        type=parse_pool_lanes,
+        default={},
+        help="每台实例同时尝试的整厂分法数，例如 v6e1=2,G4=3。未列出的池按实测资源自动分配",
     )
     p.add_argument(
         "--min-ram-gib",
@@ -3754,6 +3806,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         case=args.case,
         num_shards=args.num_shards,
         pools=pools,
+        pool_lanes=args.pool_lanes,
         empty_rect=args.empty_rect,
         optimize_empty_rect=bool(args.optimize_empty_rect),
         scan_widths=args.scan_widths,
@@ -3780,29 +3833,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         ssh_key_path=args.ssh_key,
         bins_cache_dir=args.bins_cache_dir,
     )
-    orch = ColabFleetOrchestrator(cfg)
-
-    if args.stop_all:
-        rep = orch.shutdown_all_and_verify_zero(
-            reason="MANUAL_STOP_ALL", force_exclusive=True
-        )
-        print(json.dumps(rep, ensure_ascii=False, indent=2))
-        return (
-            0
-            if (
-                rep.get("active_assignments") in (0, None)
-                and not rep.get("remaining_server_sessions")
-            )
-            else 1
-        )
-
     if args.status:
-        srv = orch.list_server_sessions()
-        usage = orch.query_usage()
+        srv = parse_colab_sessions(
+            _read_server_state(run_subprocess_safe, cfg.colab_bin, "sessions")
+        )
+        usage = parse_colab_usage(
+            _read_server_state(run_subprocess_safe, cfg.colab_bin, "usage")
+        )
         saved = {}
-        if orch.state_path.is_file():
+        state_path = cfg.fleet_dir / "fleet_state.json"
+        if state_path.is_file():
             try:
-                saved = json.loads(orch.state_path.read_text(encoding="utf-8"))
+                saved = json.loads(state_path.read_text(encoding="utf-8"))
             except Exception:
                 saved = {}
         out = {
@@ -3827,6 +3869,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
 
+    orch = ColabFleetOrchestrator(cfg)
+
+    if args.stop_all:
+        rep = orch.shutdown_all_and_verify_zero(reason="MANUAL_STOP_ALL", force_exclusive=True)
+        print(json.dumps(rep, ensure_ascii=False, indent=2))
+        return (
+            0
+            if (
+                rep.get("verified")
+                and rep.get("active_assignments") == 0
+                and not rep.get("remaining_server_sessions")
+            )
+            else 1
+        )
+
     result = orch.run()
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -3838,7 +3895,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"shared_witnesses={result['shared_witnesses_total']} "
             f"global_best_L={result['global_best'].get('incumbent_L')}"
         )
-    return 0
+    return 0 if result["teardown"]["verified"] else 1
 
 
 if __name__ == "__main__":

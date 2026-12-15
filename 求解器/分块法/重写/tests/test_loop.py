@@ -768,12 +768,13 @@ class TestAcceptStrictGateAndLexicographicBound(unittest.TestCase):
             "缺电单位": [],
             "开局后零干预": {"达标": True},
             "堵满后放开": [
-                {"堵法": m, "步": s, "放开后": {"达标": True}}
+                {"堵法": m, "堵住": {"堵住步数": s}, "放开后": {"达标": True}}
                 for m in ("仓库满", "储存箱仓储模式")
                 for s in (4000, 40000)
             ],
             "离线重建": [
-                {"先后": i, "结果": {"达标": True}} for i in range(6)
+                {"先后": order, "结果": {"达标": True}}
+                for order in ("原序", "倒序", "随机", "随机", "随机", "随机")
             ],
         }
         ok, reasons = validate_ip_check_report(good_ip, "电池")
@@ -828,7 +829,8 @@ class TestAcceptStrictGateAndLexicographicBound(unittest.TestCase):
         )
         self.assertEqual(best_L, (144, 12))
         self.assertIsNone(best_res)
-        self.assertEqual(trace[1]["action"], "pruned_by_L")
+        self.assertIn("status", trace[1])
+        self.assertFalse(trace[1]["certified"])
 
 
 class TestRecursiveSliderLoopAndHygiene(unittest.TestCase):

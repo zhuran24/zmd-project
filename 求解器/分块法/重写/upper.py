@@ -7,8 +7,8 @@
    或为纯保留空地隔离块，根除 0 机器纯空走线走廊废块（proof_mode 与 CORRIDOR_BUFFER 保持完备放行）；
 3. 零假割物理硬界：贴墙源口带 1 格净宽高扣除、《求解约束:84》LP 对偶传输格凸包下界 T_min
    （含活跃墙口与核心收出端口）、self_contained 模式《求解约束:102》加权供电桩下界 54*P >= 2s+3m+3l；
-4. 全层级统一零魔数内生 1:1 格配平词典序目标：
-   - 第一级物理定理保底赤字 max_def_var（加权桩份额 + 《求解约束:91》端口增量 + 非叶层子切缝走带）；
+4. 全层级统一 1:1 格配平词典序目标：
+   - 第一级估计的余量缺口 max_def_var（加权桩份额 + 《求解约束:91》端口增量 + 非叶层子切缝走带）；
    - 第二级 cross_expr + max_starve（1 格最差内生等比例余量饿死赤字 == 1 条跨缝带，移除 F_MIN_HONEST 次可加断崖）；
    - 空矩形寻优层（optimize_empty_rect=True）：严格保持 (面积, 短边) -> -max_def_var -> -(cross_expr + max_starve) 三级词典序；
 5. 块级墙口配额：根层与子块层全程按块级 {"蓝铁矿": a, "源矿": b} 配额流转，绝不提前钉死单口矿种；
@@ -38,6 +38,7 @@ from .bare_table import (
     frontier_clauses_for_totals,
     is_bare_impossible,
     rigid_counts,
+    wall_front_excess,
 )
 from .cuts import (
     assumptions_imply_query,
@@ -52,7 +53,8 @@ from .spec import (
     C_LEAF_MAX,
     CORE_INLET_TOTAL,
     CORE_OUTLET_TOTAL,
-    F_MIN_HONEST,
+    DEFAULT_MAX_SLOTS,
+    SMALL_LEAF_MACHINES,
     MAX_DEDICATED_BOXES,
     OPPOSITE_SIDE,
     ORES,
@@ -74,12 +76,15 @@ from .spec import (
     allowed_wall_cuts,
     boundary_cell,
     can_prune_empty_rect_branch,
+    empty_score_upper_bound,
     clip_empty_rect,
     core_bound_valid,
     empty_rect_score,
     empty_rect_valid,
     extract_wall_ore_quota,
+    local_boundary_bans,
     normalize_contract,
+    product_merger_inputs,
     parse_core_ores,
     parse_core_sinks,
     rects_overlap,
@@ -93,7 +98,6 @@ _CORE_W, _CORE_H = UNIT_SIZES["协议核心"]
 _CORE_AREA = _CORE_W * _CORE_H
 _POLE_AREA = UNIT_SIZES["供电桩"][0] * UNIT_SIZES["供电桩"][1]
 _MIN_EMPTY_SIDE = 6
-_N_ZERO_SURV = max(idx for idx, val in enumerate(F_MIN_HONEST) if val == 0)
 _WATCHDOG_POLL_S = 0.025
 _FLOW_INDEPENDENT_ARITH_PREFIXES = (
     "bare_table_on_eff_dims",
@@ -127,43 +131,6 @@ def clear_warm_cut_cache() -> None:
         _WARM_ACTIVE_CUT_DIGESTS.clear()
         _WARM_ACTIVE_CUT_IDS.clear()
         _WARM_BARE_CLAUSES.clear()
-
-
-def _validate_contract_sound(q: dict[str, Any]) -> None:
-    """统一复用权威子块契约校验器。"""
-    validate_subblock_contract(q)
-
-
-def _rule_is_dim_monotone(variant_rule: dict[str, Any]) -> bool:
-    """判定永久割在块宽/块高缩小时是否单调保持不可行（优先调用 cuts.is_rule_dim_monotone）。"""
-    fn = getattr(_cuts_mod, "is_rule_dim_monotone", None)
-    if callable(fn):
-        return bool(fn(variant_rule))
-    kind = variant_rule.get("kind")
-    fix = variant_rule.get("fixture") or {}
-    walls = fix.get("walls") or []
-    reserves = fix.get("reserves") or []
-    core = fix.get("core")
-    has_bot_anchor = any(
-        (str(w[2]) in ("下", "左下") if len(w) == 3 else str(w[0]) == "下")
-        for w in walls
-    )
-    has_top_anchor = (core is not None) or bool(reserves)
-    if has_bot_anchor and has_top_anchor:
-        return False
-    # 兼容尚未升级为底锚 3 元组的旧 4 元组底墙割（写死 depth = h - 1）
-    if any(len(w) >= 4 and str(w[0]) == "下" for w in walls):
-        return False
-    if kind == "L1":
-        return True
-    if kind == "exact_relaxed":
-        return (
-            variant_rule.get("power_scope") == "relaxed_ignore"
-            and variant_rule.get("pinned_segments") is None
-            and not reserves
-            and core is None
-        )
-    return False
 
 
 @dataclass
@@ -332,106 +299,14 @@ class _StagnationWatchdogCallback(cp.CpSolverSolutionCallback):
         self.solutions += 1
 
         resolved_parent, blocks, flows, active_slots = self.part.decode_with_slots(self)
-        bare_bad: list[tuple[int, dict[str, Any]]] = []
-        core_bad: list[int] = []
-        empty_bad = False
-        contract_bad: list[int] = []
-        arith_bad: list[tuple[dict[str, Any], str]] = []
-
-        if self.part.root_decide and "核心" in resolved_parent:
-            er_list = resolved_parent.get("空地", [])
-            core_pos_idx = next(
-                (idx for idx, b in enumerate(blocks) if "核心" in b), 0
-            )
-            core_slot = active_slots[core_pos_idx] if active_slots else 0
-            if er_list and not empty_rect_valid(
-                er_list[0],
-                (self.part.w_root, self.part.h_root),
-                has_full_walls=True,
-                wall_ports=resolved_parent.get("墙口", []),
-                core=resolved_parent["核心"],
-            ):
-                empty_bad = True
-            elif not core_bound_valid(resolved_parent):
-                core_bad.append(core_slot)
-            else:
-                try:
-                    _validate_contract_sound(resolved_parent)
-                except ValueError:
-                    contract_bad.append(core_slot)
-
-        for pos_idx, (slot_i, qb) in enumerate(zip(active_slots, blocks)):
-            if is_bare_impossible(rigid_counts(qb), qb["框"][2], qb["框"][3]):
-                bare_bad.append((slot_i, qb))
-                continue
-            if "核心" in qb and not core_bound_valid(qb):
-                core_bad.append(slot_i)
-                continue
-            inf_l1, rsn_l1 = check_arith_l1_plus_infeasible(qb)
-            if inf_l1:
-                arith_bad.append((slot_i, qb, rsn_l1))
-                if not rsn_l1.startswith(_FLOW_INDEPENDENT_ARITH_PREFIXES):
-                    contract_bad.append(slot_i)
-                continue
-            try:
-                _validate_contract_sound(qb)
-            except ValueError:
-                contract_bad.append(slot_i)
-
-        cut_hits: list[tuple[int, dict[str, Any], dict[str, Any]]] = []
-        if self.cut_library is not None:
-            finder = getattr(
-                self.cut_library,
-                "find_violations",
-                getattr(self.cut_library, "violations", None),
-            )
-            if finder is not None:
-                for b_pos, rl in finder(blocks):
-                    cut_hits.append((active_slots[b_pos], rl, blocks[b_pos]))
-
-        if bare_bad or empty_bad or core_bad or contract_bad or arith_bad or cut_hits:
-            excl_terms_list: list[list[tuple[Any, str, int]]] = []
-            if empty_bad:
-                et = self.part._empty_rect_violation_terms(self)
-                if et:
-                    excl_terms_list.append(et)
-            for core_s in set(core_bad):
-                excl_terms_list.append(self.part._core_bound_violation_terms(self, core_s))
-            full_c_slots = set(contract_bad)
-            geom_only_slots = {
-                a_s for a_s, _aq, a_rsn in arith_bad
-                if a_rsn.startswith(_FLOW_INDEPENDENT_ARITH_PREFIXES) and a_s not in full_c_slots
-            }
-            arith_slots = {a_s for a_s, _aq, _arsn in arith_bad}
-            for c_slot in full_c_slots:
-                excl_terms_list.append(
-                    self.part._exact_block_assignment_terms(
-                        self, c_slot, include_flows=True, allow_translation_invariance=(c_slot in arith_slots)
-                    )
-                )
-            for g_slot in geom_only_slots:
-                excl_terms_list.append(
-                    self.part._exact_block_assignment_terms(
-                        self, g_slot, include_flows=False, allow_translation_invariance=True
-                    )
-                )
-            hit_slot_terms: dict[int, list[tuple[Any, str, int]]] = {}
-            for h_slot, _vr, _hq in cut_hits:
-                if h_slot not in hit_slot_terms:
-                    hit_slot_terms[h_slot] = self.part._exact_block_assignment_terms(self, h_slot)
+        violation = self.part._partition_violations(
+            self, resolved_parent, blocks, active_slots, self.cut_library
+        )
+        if violation is not None:
             with self._lock:
                 if self.violation_payload is not None:
                     return
-                self.violation_payload = {
-                    "bare_bad": bare_bad,
-                    "empty_bad": empty_bad,
-                    "core_bad": core_bad,
-                    "contract_bad": contract_bad,
-                    "arith_bad": arith_bad,
-                    "cut_hits": cut_hits,
-                    "excl_terms_list": excl_terms_list,
-                    "hit_slot_terms": hit_slot_terms,
-                }
+                self.violation_payload = violation
             self.stop_search()
             return
 
@@ -702,19 +577,6 @@ def merge_adjacent_pair(
 
     br_a = qa.get("边界规则", {})
     br_b = qb.get("边界规则", {})
-    kept_forbid_mouths = []
-    for gx, gy, sd in list(br_a.get("forbid_mouth_cells", [])) + list(
-        br_b.get("forbid_mouth_cells", [])
-    ):
-        on_outer = (
-            (sd == "左" and gx == mx)
-            or (sd == "右" and gx == mu - 1)
-            or (sd == "上" and gy == my)
-            or (sd == "下" and gy == mv - 1)
-        )
-        if on_outer and [gx, gy, sd] not in kept_forbid_mouths:
-            kept_forbid_mouths.append([int(gx), int(gy), str(sd)])
-
     merged: dict[str, Any] = {
         "根框": root_box,
         "框": frame,
@@ -737,7 +599,7 @@ def merge_adjacent_pair(
             "half_leaf_three_way": bool(
                 br_a.get("half_leaf_three_way", FacilityPolicy.half_leaf_three_way)
             ),
-            "forbid_mouth_cells": kept_forbid_mouths,
+            **local_boundary_bans(frame, br_a, br_b),
         },
     }
     qa_quota = extract_wall_ore_quota(qa)
@@ -755,7 +617,7 @@ def merge_adjacent_pair(
     if core is not None:
         merged["核心"] = dict(core)
     merged = normalize_contract(merged)
-    _validate_contract_sound(merged)
+    validate_subblock_contract(merged)
     return merged
 
 
@@ -1021,7 +883,7 @@ class FreeRectPartitioner:
         self,
         parent_q: dict[str, Any],
         *,
-        m: int = 8,
+        m: int = DEFAULT_MAX_SLOTS,
         optional_slots: bool | None = None,
         max_machines: int | None = None,
         is_to_leaf: bool | None = None,
@@ -1035,7 +897,7 @@ class FreeRectPartitioner:
         proof_mode: bool = False,
     ) -> None:
         self.t_build_start = monotonic()
-        self.raw_parent = normalize_contract(parent_q)
+        self.raw_parent = normalize_contract(parent_q, facility_policy=facility_policy)
         self.w_root, self.h_root = self.raw_parent["根框"]
         self.ox, self.oy, self.W, self.H = self.raw_parent["框"]
         self.K = int(m)
@@ -1059,11 +921,11 @@ class FreeRectPartitioner:
             elif self.total_machines <= C_LEAF_MAX:
                 self.cap = self.total_machines - 1
             else:
-                # 全层级统一鸽笼平均上界 + 1 个零生存赤字叶量子 (_N_ZERO_SURV=6)：
+                # 全层级统一鸽笼平均上界 + 1 个零生存赤字叶量子 (SMALL_LEAF_MACHINES=6)：
                 # - d=0 (219 台, K=8): ceil(219/8)+6 = 34；
                 # - d=1 (25~34 台, K=8): min(16, ceil(M/8)+6) = 10~11，根除 d=1 92.7% 坍缩成 m=2 (14+14)！
                 pigeonhole_plus_quantum = (
-                    ceil(self.total_machines / self.K) + _N_ZERO_SURV
+                    ceil(self.total_machines / self.K) + SMALL_LEAF_MACHINES
                 )
                 if self.total_machines <= self.K * C_LEAF_MAX:
                     self.cap = (
@@ -1089,14 +951,7 @@ class FreeRectPartitioner:
             self.is_to_leaf = bool(is_to_leaf)
 
         br = self.raw_parent["边界规则"]
-        self.fp = facility_policy or FacilityPolicy(
-            half_leaf_three_way=bool(
-                br.get("half_leaf_three_way", FacilityPolicy.half_leaf_three_way)
-            ),
-            allow_product_merge=bool(
-                br.get("allow_product_merge", FacilityPolicy.allow_product_merge)
-            ),
-        )
+        self.fp = (facility_policy or FacilityPolicy()).restricted_by(br)
         if power_policy is not None:
             pp = (
                 PowerPolicy(power_policy)
@@ -1150,7 +1005,7 @@ class FreeRectPartitioner:
         self.model = cp.CpModel()
         self.literals: dict[Any, Any] = {}
         self._installed_bare_keys: set[tuple[tuple[int, int, int], int, int]] = set()
-        self._warm_hint_values: list[int] | None = None
+        self._installed_arith_families: set[str] = set()
 
         self.active: list[Any] = []
         self.rects: list[tuple[Any, Any, Any, Any]] = []
@@ -1173,7 +1028,6 @@ class FreeRectPartitioner:
         self.reserve_area: list[Any] = []
         self.splitter_terms: list[list[Any]] = [[] for _ in range(self.K)]
         self.merger_terms: list[list[Any]] = [[] for _ in range(self.K)]
-        self.product_merger_vars: list[list[Any]] = [[] for _ in range(self.K)]
         self.reserve_intersections: list[list[tuple[Any, Any, Any, Any, Any]]] = [
             [] for _ in range(self.K)
         ]
@@ -1212,6 +1066,10 @@ class FreeRectPartitioner:
             self._build_flows()
             self._build_core_seam_flow_bounds()
             self._build_block_validity_and_objective()
+            # 上层已给定墙口时，分配子块就能用沿墙条件。整厂尚在选墙口，
+            # 先检查提案，第一次确实遇到冲突时再把整族条件加入求解模型。
+            if not self.root_decide and self.raw_parent.get("墙口"):
+                self._install_wall_front_bounds()
         self.t_build_elapsed = max(_WATCHDOG_POLL_S, monotonic() - self.t_build_start)
 
     def _var(self, lo: int, hi: int, name: str = "") -> Any:
@@ -1281,19 +1139,12 @@ class FreeRectPartitioner:
         self.model.add_bool_or(lits)
 
     def _check_early_prune(self) -> None:
-        if self.best_lower_bound[0] <= 0 or self.optimize_empty_rect:
-            return
-        if self.target_empty_rect is not None:
-            if len(self.target_empty_rect) == 2:
-                rw, rh = self.target_empty_rect
-            elif len(self.target_empty_rect) == 4:
-                _, _, rw, rh = self.target_empty_rect
-            else:
-                raise ValueError(f"非法 target_empty_rect: {self.target_empty_rect}")
-            if can_prune_empty_rect_branch(
-                rw * rh, min(rw, rh), self.best_lower_bound
-            ):
-                self.pruned_by_bound = True
+        if self.target_empty_rect is not None and len(self.target_empty_rect) not in (2, 4):
+            raise ValueError(f"非法 target_empty_rect: {self.target_empty_rect}")
+        if self.target_empty_rect is not None and self.best_lower_bound[0] > 0:
+            self.pruned_by_bound = can_prune_empty_rect_branch(
+                *empty_score_upper_bound(self.raw_parent), self.best_lower_bound
+            )
 
     def _build_geometry(self) -> None:
         W, H = self.W, self.H
@@ -1480,49 +1331,19 @@ class FreeRectPartitioner:
         else:
             self._build_fixed_parent_facilities()
 
+        # 成品和中间物料共用一种汇流器计数。没有相应来源时不生成空的
+        # 合流选项，也不会为不存在的成品带建立整张块间网络。
         if self.fp.allow_product_merge:
+            choices = product_merger_inputs(self.raw_parent)
             for i in range(self.K):
-                act = self.active[i]
-                is_opt_slot = self.optional_slots and i >= self.m_min
-                m_b8 = self._var(0, 1)
-                m_b12_3 = self._var(0, 1)
-                m_b12_2 = self._var(0, 1)
-                self.demand[i]["高容谷地电池", 4].extend([2 * m_b8, 3 * m_b12_3, m_b12_2])
-                self.supply[i]["高容谷地电池", 8].append(m_b8)
-                self.demand[i]["高容谷地电池", 8].append(m_b12_2)
-                self.supply[i]["高容谷地电池", 12].extend([m_b12_3, m_b12_2])
-
-                m_c8 = self._var(0, 1)
-                m_c7 = self._var(0, 1)
-                m_c11_3 = self._var(0, 1)
-                m_c11_83 = self._var(0, 1)
-                m_c11_74 = self._var(0, 1)
-                self.demand[i]["精选荞愈胶囊", 4].extend(
-                    [2 * m_c8, m_c7, 2 * m_c11_3, m_c11_74]
-                )
-                self.demand[i]["精选荞愈胶囊", 3].extend([m_c7, m_c11_3, m_c11_83])
-                self.supply[i]["精选荞愈胶囊", 8].append(m_c8)
-                self.demand[i]["精选荞愈胶囊", 8].append(m_c11_83)
-                self.supply[i]["精选荞愈胶囊", 7].append(m_c7)
-                self.demand[i]["精选荞愈胶囊", 7].append(m_c11_74)
-                self.supply[i]["精选荞愈胶囊", 11].extend(
-                    [m_c11_3, m_c11_83, m_c11_74]
-                )
-                p_mergers = [
-                    m_b8,
-                    m_b12_3,
-                    m_b12_2,
-                    m_c8,
-                    m_c7,
-                    m_c11_3,
-                    m_c11_83,
-                    m_c11_74,
-                ]
-                if is_opt_slot:
-                    for mv in p_mergers:
-                        self.model.add(mv == 0).only_enforce_if(~act)
-                self.product_merger_vars[i].extend(p_mergers)
-                self.merger_terms[i].extend(p_mergers)
+                for item, inputs in choices:
+                    merge = self._flag()
+                    if self.optional_slots and i >= self.m_min:
+                        self.model.add_implication(merge, self.active[i])
+                    for rate, n in Counter(inputs).items():
+                        self.demand[i][item, rate].append(n * merge)
+                    self.supply[i][item, sum(inputs)].append(merge)
+                    self.merger_terms[i].append(merge)
 
     def _build_half_rate_junctions(self) -> None:
         """为所有含半速端口的非成品物料补充 1x1 分流器与汇流器完备转换（每座占 1 格）。"""
@@ -2488,71 +2309,76 @@ class FreeRectPartitioner:
         self.cross_expr = sum(all_internal_flows)
 
     def _build_core_seam_flow_bounds(self) -> None:
-        """精确建模核心取货面/存货面紧贴子块内部分界线（gap == 0 或窄缝 gap == 1）的跨缝流量守恒必要界。"""
+        """核心贴边时，必须有足够的同矿种直出带；窄缝还要有足够的转出通路。"""
         if self.cx_var is None:
             return
+        per_side = CORE_OUTLET_TOTAL // 2
+        fixed: Counter[tuple[str, str]] = Counter()
         if self.root_decide:
-            for i in range(self.K):
-                on = self.core_owners[i]
-                x, y, u, v = self.rects[i]
-                for ax_val, d_side, gap_expr, no_port_strip, lat_specs in (
-                    (
-                        1,
-                        0,
-                        self.cy_var - y,
-                        1,
-                        ((3, self.cx_var - x), (1, u - (self.cx_var + _CORE_W))),
-                    ),
-                    (
-                        1,
-                        2,
-                        v - (self.cy_var + _CORE_H),
-                        self._literal(v, "le", self.H - 1),
-                        ((3, self.cx_var - x), (1, u - (self.cx_var + _CORE_W))),
-                    ),
-                    (
-                        0,
-                        3,
-                        self.cx_var - x,
-                        self._ge(x, 1),
-                        ((0, self.cy_var - y), (2, v - (self.cy_var + _CORE_H))),
-                    ),
-                    (
-                        0,
-                        1,
-                        u - (self.cx_var + _CORE_W),
-                        1,
-                        ((0, self.cy_var - y), (2, v - (self.cy_var + _CORE_H))),
-                    ),
-                ):
-                    ax_lit = self.axis_ud_var if ax_val == 1 else ~self.axis_ud_var
-                    g0_lit = self._literal(gap_expr, "eq", 0)
-                    g1_lit = self._literal(gap_expr, "eq", 1)
-                    g2_lit = self._literal(gap_expr, "eq", 2)
-                    ore_out = self._side_flow_expr(
-                        i, d_side, "出", ("源矿", RATE_UNIT)
-                    ) + self._side_flow_expr(i, d_side, "出", ("蓝铁矿", RATE_UNIT))
-                    if self.direct_mode == "none":
-                        self.model.add(gap_expr >= 1).only_enforce_if([on, ax_lit])
-                    else:
-                        self.model.add(
-                            ore_out >= CORE_OUTLET_TOTAL // 2
-                        ).only_enforce_if([on, ax_lit, g0_lit])
-                    g1_conds = [on, ax_lit, g1_lit]
-                    if not isinstance(no_port_strip, int):
-                        g1_conds.append(no_port_strip)
-                    self.model.add(ore_out >= 1).only_enforce_if(g1_conds)
-                    for d_lat, lat_gap in lat_specs:
-                        lat0_lit = self._literal(lat_gap, "eq", 0)
-                        lat_ore = self._side_flow_expr(
-                            i, d_lat, "出", ("源矿", RATE_UNIT)
-                        ) + self._side_flow_expr(i, d_lat, "出", ("蓝铁矿", RATE_UNIT))
-                        g2_conds = [on, ax_lit, g2_lit, lat0_lit]
-                        if not isinstance(no_port_strip, int):
-                            g2_conds.append(no_port_strip)
-                        self.model.add(ore_out + lat_ore >= 1).only_enforce_if(
-                            g2_conds
+            totals = {"源矿": self.core_src_var, "蓝铁矿": self.core_iron_var}
+        else:
+            totals = dict.fromkeys(ORES, 0)
+            for side, ore, count in parse_core_ores(self.raw_parent["核心"]["出矿"]):
+                totals[ore] += count
+                if side is not None:
+                    fixed[side, ore] += count
+
+        for i, on in enumerate(self.core_owners):
+            x, y, u, v = self.global_rects[i]
+            gaps = (
+                self.cy_var - y,
+                u - self.cx_var - _CORE_W,
+                v - self.cy_var - _CORE_H,
+                self.cx_var - x,
+            )
+            for axis, sides, lateral in ((1, (0, 2), (3, 1)), (0, (3, 1), (0, 2))):
+                if not self.root_decide and self.axis_ud_var != axis:
+                    continue
+                guards = [on]
+                if self.root_decide:
+                    guards.append(self.axis_ud_var if axis else ~self.axis_ud_var)
+                both_ends = list(guards)
+                joint = dict.fromkeys(ORES, 0)
+                for side in sides:
+                    touch = self._literal(gaps[side], "eq", 0)
+                    both_ends.append(touch)
+                    exits = {
+                        ore: (
+                            self._side_flow_expr(i, side, "出", (ore, RATE_UNIT))
+                            if self.direct_mode != "none"
+                            else 0
                         )
+                        for ore in ORES
+                    }
+                    # 对边至多接三口，且指定给对边的其他矿种还要占其中一部分。
+                    # 外来的同种矿可以借道，故这里只要求出带数达到下界。
+                    opposite = OPPOSITE_SIDE[SIDES[side]]
+                    required = [*guards, touch]
+                    self.model.add(
+                        sum(exits.values()) >= sum(totals.values()) - per_side
+                    ).only_enforce_if(required)
+                    for ore in ORES:
+                        reserved = sum(fixed[opposite, other] for other in ORES if other != ore)
+                        self.model.add(
+                            exits[ore] >= totals[ore] - per_side + reserved
+                        ).only_enforce_if(required)
+                        if fixed[SIDES[side], ore]:
+                            self.model.add(
+                                exits[ore] >= fixed[SIDES[side], ore]
+                            ).only_enforce_if(required)
+                        joint[ore] += exits[ore]
+                    if self.root_decide:
+                        # 取货面距分界线一格或两格，沿用走廊端部的通行能力界。
+                        corridor = list(guards)
+                        if side == 2:
+                            corridor.append(self._literal(v, "le", self.H - 1))
+                        if side == 3:
+                            corridor.append(self._ge(x, 1))
+                        self._constrain_core_corridor(i, side, lateral, gaps, corridor)
+                for ore in ORES:
+                    self.model.add(joint[ore] >= totals[ore]).only_enforce_if(both_ends)
+
+            if self.root_decide:
                 both_in_lr = [
                     on,
                     self.axis_ud_var,
@@ -2590,38 +2416,29 @@ class FreeRectPartitioner:
                     self.model.add(in_ud >= self.core_sinks_total_expr).only_enforce_if(
                         both_in_ud
                     )
-        else:
-            core = self.raw_parent.get("核心")
-            if core is None:
-                return
-            cx, cy = int(self.cx_var), int(self.cy_var)
-            tot_core_ores = sum(
-                num for _, _, num in parse_core_ores(core.get("出矿", []))
+
+    def _constrain_core_corridor(
+        self,
+        i: int,
+        side: int,
+        lateral: tuple[int, int],
+        gaps: Sequence[Any],
+        guards: list[Any],
+    ) -> None:
+        def ore_out(direction: int) -> Any:
+            return sum(
+                self._side_flow_expr(i, direction, "出", (ore, RATE_UNIT)) for ore in ORES
             )
-            min_per_out_side = max(0, tot_core_ores - (CORE_OUTLET_TOTAL // 2))
-            out_specs = (
-                ((0, cy, 1), (2, cy + _CORE_H, -1))
-                if self.axis_ud_var == 1
-                else ((3, cx, 1), (1, cx + _CORE_W, -1))
+
+        out = ore_out(side)
+        gap_one = self._literal(gaps[side], "eq", 1)
+        gap_two = self._literal(gaps[side], "eq", 2)
+        self.model.add(out >= 1).only_enforce_if([*guards, gap_one])
+        for adjacent in lateral:
+            closed = self._literal(gaps[adjacent], "eq", 0)
+            self.model.add(out + ore_out(adjacent) >= 1).only_enforce_if(
+                [*guards, gap_two, closed]
             )
-            for i in range(self.K):
-                on = self.core_owners[i]
-                X, Y, U, V = self.global_rects[i]
-                coord_by_d = {0: Y, 2: V, 3: X, 1: U}
-                for d_side, c_edge, sign in out_specs:
-                    gap_expr = (c_edge - coord_by_d[d_side]) * sign
-                    g0_lit = self._literal(gap_expr, "eq", 0)
-                    if self.direct_mode == "none" and min_per_out_side > 0:
-                        self.model.add(gap_expr >= 1).only_enforce_if(on)
-                    elif min_per_out_side > 0:
-                        ore_out = self._side_flow_expr(
-                            i, d_side, "出", ("源矿", RATE_UNIT)
-                        ) + self._side_flow_expr(
-                            i, d_side, "出", ("蓝铁矿", RATE_UNIT)
-                        )
-                        self.model.add(ore_out >= min_per_out_side).only_enforce_if(
-                            [on, g0_lit]
-                        )
 
     def _build_outer_pins(self) -> None:
         outer_pins = self.raw_parent.get("过界带", [])
@@ -2899,39 +2716,34 @@ class FreeRectPartitioner:
             # 3) 贴墙源口带 1 格扣除后的净刚体宽高硬界
             r0, r1, r2 = self.rigid_shape[i]
             rigid_area_i = s0_area * r0 + s1_area * r1 + s2_area * r2
-            has_wall_i = self._ge(self.wall_count[i], 1)
-            t_left_outer = (
-                self.touch_outer[i][3]
-                if self.ox == 0
-                else self.model.new_constant(0)
-            )
-            t_bot_outer = (
-                self.touch_outer[i][2]
-                if (self.oy + self.H == self.h_root)
-                else self.model.new_constant(0)
-            )
             has_any_rig = self._ge(r0 + r1 + r2, 1)
             has_r1 = self._ge(r1, 1)
             has_r2 = self._ge(r2, 1)
-            min_s2 = min(s2_w, s2_h)
-            self.model.add(self.widths[i] >= s0_w + 1).only_enforce_if(
-                [act, has_wall_i, t_left_outer, has_any_rig]
-            )
-            self.model.add(self.widths[i] >= s1_w + 1).only_enforce_if(
-                [act, has_wall_i, t_left_outer, has_r1]
-            )
-            self.model.add(self.widths[i] >= min_s2 + 1).only_enforce_if(
-                [act, has_wall_i, t_left_outer, has_r2]
-            )
-            self.model.add(self.heights[i] >= s0_h + 1).only_enforce_if(
-                [act, has_wall_i, t_bot_outer, has_any_rig]
-            )
-            self.model.add(self.heights[i] >= s1_h + 1).only_enforce_if(
-                [act, has_wall_i, t_bot_outer, has_r1]
-            )
-            self.model.add(self.heights[i] >= min_s2 + 1).only_enforce_if(
-                [act, has_wall_i, t_bot_outer, has_r2]
-            )
+            active_wall_ch_i = sum(self.block_wall_ore_vars[i].values())
+            # 分面计算。某边余下不足三格才足以断言这条边放不下任何机身。
+            # 角落只含另一面取货口时，不能同时扣掉本边。
+            for span, length, cnt, min_size in (
+                (
+                    self.widths[i],
+                    self.heights[i],
+                    self._get_left_wall_count(i),
+                    (s0_w, s1_w, min(s2_w, s2_h)),
+                ),
+                (
+                    self.heights[i],
+                    self.widths[i],
+                    self._get_bot_wall_count(i),
+                    (s0_h, s1_h, min(s2_w, s2_h)),
+                ),
+            ):
+                if isinstance(cnt, int) and not cnt:
+                    continue
+                blocked = self._literal(length - 3 * cnt, "le", 2)
+                present = self._ge(cnt, 1)
+                for size, use in zip(min_size, (has_any_rig, has_r1, has_r2)):
+                    self.model.add(span >= size + 1).only_enforce_if(
+                        [act, present, blocked, use]
+                    )
 
             # 3b) 子块/叶切分层 6x4 双对侧端口机型精确净空定理（《求解约束:63-74》 & 精确块/model.py:774-838，100% 零假割）：
             # 任意有进有出的 6x4 制造机在横置 (6x4) 时上下两面均须接带或直连过界口，竖置 (4x6) 时自身高为 6 >= 5；
@@ -2963,10 +2775,6 @@ class FreeRectPartitioner:
             # 4) 《求解约束:84》完整 LP 对偶传输格凸包下界 T_min（含活跃墙口与核心收出端口）
             s_mach_i = sum(self.counts[i][sp] * spec_out_ch[sp] for sp in p_specs)
             r_mach_i = sum(self.counts[i][sp] * spec_in_ch[sp] for sp in p_specs)
-            active_wall_ch_i = (
-                self.block_wall_ore_vars[i]["蓝铁矿"]
-                + self.block_wall_ore_vars[i]["源矿"]
-            )
             if self.fp.allow_product_merge:
                 box_in_lb_i: Any = self.box_count[i]
             elif self.root_decide:
@@ -3000,10 +2808,8 @@ class FreeRectPartitioner:
             out_pins_i = sum(v for vs in self.out_flows[i].values() for v in vs)
             s_junc_i = sum(self.splitter_terms[i]) if self.splitter_terms[i] else 0
             m_junc_i = sum(self.merger_terms[i]) if self.merger_terms[i] else 0
-            p_junc_i = (
-                sum(self.product_merger_vars[i]) if self.product_merger_vars[i] else 0
-            )
-            junc_area_i = s_junc_i + m_junc_i + p_junc_i
+            # merger_terms 已含成品汇流器，每个实物只占一格。
+            junc_area_i = s_junc_i + m_junc_i
 
             t_min_i = self._var(0, self.W * self.H, f"tmin_{i}")
             self.model.add(t_min_i >= junc_area_i)
@@ -3062,21 +2868,22 @@ class FreeRectPartitioner:
             self.net_free_vars.append(nf_i)
 
             if not self.proof_mode:
-                # 全层级统一真物理定理保底赤字（《求解约束:102》桩占格 + 《求解约束:91》181/876 端口增量 + 非叶层子切缝走带）
+                # 估计需要留出的空间。沿用过去的端口均摊权重作软目标，不能据此证明单块无解。
                 d_i = self._var(0, self.W * self.H, f"def_{i}")
-                extra_t91_i = self._var(0, self.W * self.H)
-                self.model.add(876 * extra_t91_i >= 181 * n_mach_i)
+                port_margin_i = self._var(0, self.W * self.H)
+                self.model.add(876 * port_margin_i >= 181 * n_mach_i)
                 if self.is_to_leaf:
                     sub_seam_walk_i: Any = 0
                 else:
                     sub_seam_walk_i = self._var(0, self.W * self.H)
-                    self.model.add(sub_seam_walk_i >= n_units_i - _N_ZERO_SURV)
-                theorem_floor_i = (
+                    self.model.add(sub_seam_walk_i >= n_units_i - SMALL_LEAF_MACHINES)
+                estimated_extra_i = (
                     _POLE_AREA * poles_share_i
-                    + extra_t91_i
+                    - min_pole_hard_i
+                    + port_margin_i
                     + (0 if self.is_to_leaf else sub_seam_walk_i)
                 )
-                self.model.add(nf_i + d_i >= theorem_floor_i).only_enforce_if(
+                self.model.add(nf_i + d_i >= estimated_extra_i).only_enforce_if(
                     [act, has_real_entity]
                 )
                 if is_opt_slot:
@@ -3084,7 +2891,7 @@ class FreeRectPartitioner:
                 self.model.add(d_i == 0).only_enforce_if(~has_real_entity)
                 self.deficits.append(d_i)
 
-                # 零魔数内生 1:1 格等比例余量配平项（直接耦合单目标变量 max_starve_var，零辅助松弛变量防 LNS 锁死）：
+                # 按 1:1 估计跨带与余量的相对代价（直接耦合单目标变量 max_starve_var，零辅助松弛变量防 LNS 锁死）：
                 if self.max_starve_var is not None:
                     m0_i, m1_i, m2_i = self.shape[i]
                     r_machine_i = s0_area * m0_i + s1_area * m1_i + s2_area * m2_i
@@ -3130,7 +2937,6 @@ class FreeRectPartitioner:
         else:
             primary_partition_obj = u_parity_bound * self.max_def_var + parity_expr
 
-        self._has_periodic_wall_strip = False
         if not self.root_decide:
             p_walls_a1 = self.raw_parent.get("墙口") or []
             if p_walls_a1:
@@ -3168,7 +2974,6 @@ class FreeRectPartitioner:
                 can_sl = self.ox == 0 and any(w["边"] == "左" for w in p_walls_a1) and _mf_a1(self.oy, self.oy + self.H - 1, l_occ) < 3
                 can_sb = (self.oy + self.H) == self.h_root and any(w["边"] == "下" for w in p_walls_a1) and _mf_a1(self.ox, self.ox + self.W - 1, b_occ) < 3
                 if can_sl or can_sb:
-                    self._has_periodic_wall_strip = True
                     for i_s in range(self.K):
                         act_s = self.active[i_s]
                         r0_s, r1_s, r2_s = self.rigid_shape[i_s]
@@ -3216,12 +3021,36 @@ class FreeRectPartitioner:
         self.bot_wall_count[i] = bwc
         return bwc
 
+    def _install_wall_front_bounds(self) -> None:
+        family = "mandatory_wall_front_packing"
+        if family in self._installed_arith_families:
+            return
+        self._installed_arith_families.add(family)
+        for i, act in enumerate(self.active):
+            active_total = sum(self.block_wall_ore_vars[i].values())
+            for span, length, count in (
+                (self.widths[i], self.heights[i], self._get_left_wall_count(i)),
+                (self.heights[i], self.widths[i], self._get_bot_wall_count(i)),
+            ):
+                if isinstance(count, int) and not count:
+                    continue
+                # 另一面的墙口即使用满，本面仍要提供这么多。负下界自然放松两式。
+                active_lb = active_total - (self.wall_count[i] - count)
+                area_excess, depth_excess = wall_front_excess(
+                    self.rigid_shape[i], self.has_core[i], self.areas[i], length, active_lb
+                )
+                self.model.add(area_excess <= 0).only_enforce_if([act, self._ge(span, 2)])
+                self.model.add(depth_excess <= 0).only_enforce_if(
+                    [act, self._literal(span, "le", 7)]
+                )
+
     def install_lazy_arith_cut(self, bad_qb: dict[str, Any], reason: str) -> None:
-        """零变量膨胀惰性算术割：无固定物几何违例注入 5 文字刚体包络子句，非双直连 6x4 注入跨度下界；其余由 contract_bad 零变量精确排除。"""
+        """将观察到的算术冲突推广到其他槽位，具体提案另由原条件排除。"""
         if not reason:
             return
-        if getattr(self, "_installed_arith_families", None) is None:
-            self._installed_arith_families: set[str] = set()
+        if reason == "mandatory_wall_front_packing":
+            self._install_wall_front_bounds()
+            return
 
         if reason.startswith("A") or reason.startswith("D2_") or reason == "bare_table_on_eff_dims":
             inv = rigid_counts(bad_qb)
@@ -3263,7 +3092,6 @@ class FreeRectPartitioner:
                 self.model.add(self.widths[s_k] >= 5).only_enforce_if([act_k, hr2_k])
             return
 
-
     def add_geometry_hints(
         self, boxes: Sequence[tuple[int, int, int, int]] | None
     ) -> None:
@@ -3290,16 +3118,126 @@ class FreeRectPartitioner:
                 self.model.add_hint(self.heights[i], 0)
                 self.model.add_hint(self.areas[i], 0)
 
+    def _partition_violations(
+        self,
+        reader: Any,
+        resolved_parent: dict[str, Any],
+        blocks: Sequence[dict[str, Any]],
+        active_slots: Sequence[int],
+        cut_library: Any | None,
+    ) -> dict[str, Any] | None:
+        """初值、主搜索、证否搜索使用同一组条件。在模型改变前记录实际用到的赋值。"""
+        bare_bad: list[tuple[int, dict[str, Any]]] = []
+        core_bad: list[int] = []
+        empty_bad = False
+        contract_bad: list[int] = []
+        arith_bad: list[tuple[int, dict[str, Any], str]] = []
+
+        if self.root_decide and "核心" in resolved_parent:
+            er_list = resolved_parent.get("空地", [])
+            core_pos_idx = next((idx for idx, b in enumerate(blocks) if "核心" in b), 0)
+            core_slot = active_slots[core_pos_idx] if active_slots else 0
+            if er_list and not empty_rect_valid(
+                er_list[0],
+                (self.w_root, self.h_root),
+                has_full_walls=True,
+                wall_ports=resolved_parent.get("墙口", []),
+                core=resolved_parent["核心"],
+            ):
+                empty_bad = True
+            elif not core_bound_valid(resolved_parent):
+                core_bad.append(core_slot)
+            else:
+                try:
+                    validate_subblock_contract(resolved_parent)
+                except ValueError:
+                    contract_bad.append(core_slot)
+
+        for slot_i, qb in zip(active_slots, blocks):
+            if is_bare_impossible(rigid_counts(qb), qb["框"][2], qb["框"][3]):
+                bare_bad.append((slot_i, qb))
+                continue
+            if "核心" in qb and not core_bound_valid(qb):
+                core_bad.append(slot_i)
+                continue
+            inf_l1, rsn_l1 = check_arith_l1_plus_infeasible(qb)
+            if inf_l1:
+                arith_bad.append((slot_i, qb, rsn_l1))
+                if not rsn_l1.startswith(_FLOW_INDEPENDENT_ARITH_PREFIXES):
+                    contract_bad.append(slot_i)
+                continue
+            try:
+                validate_subblock_contract(qb)
+            except ValueError:
+                contract_bad.append(slot_i)
+
+        cut_hits: list[tuple[int, dict[str, Any], dict[str, Any]]] = []
+        if cut_library is not None:
+            finder = getattr(
+                cut_library,
+                "find_violations",
+                getattr(cut_library, "violations", None),
+            )
+            if finder is not None:
+                for b_pos, rl in finder(blocks):
+                    cut_hits.append((active_slots[b_pos], rl, blocks[b_pos]))
+
+        if bare_bad or empty_bad or core_bad or contract_bad or arith_bad or cut_hits:
+            excl_terms_list: list[list[tuple[Any, str, int]]] = []
+            if empty_bad:
+                et = self._empty_rect_violation_terms(reader)
+                if et:
+                    excl_terms_list.append(et)
+            for core_s in set(core_bad):
+                excl_terms_list.append(self._core_bound_violation_terms(reader, core_s))
+            full_c_slots = set(contract_bad)
+            geom_only_slots = {
+                a_s
+                for a_s, _aq, a_rsn in arith_bad
+                if a_rsn.startswith(_FLOW_INDEPENDENT_ARITH_PREFIXES)
+                and a_s not in full_c_slots
+            }
+            arith_slots = {a_s for a_s, _aq, _arsn in arith_bad}
+            for c_slot in full_c_slots:
+                excl_terms_list.append(
+                    self._exact_block_assignment_terms(
+                        reader,
+                        c_slot,
+                        include_flows=True,
+                        allow_translation_invariance=(c_slot in arith_slots),
+                    )
+                )
+            for g_slot in geom_only_slots:
+                excl_terms_list.append(
+                    self._exact_block_assignment_terms(
+                        reader, g_slot, include_flows=False, allow_translation_invariance=True
+                    )
+                )
+            hit_slot_terms: dict[int, list[tuple[Any, str, int]]] = {}
+            for h_slot, _vr, _hq in cut_hits:
+                if h_slot not in hit_slot_terms:
+                    hit_slot_terms[h_slot] = self._exact_block_assignment_terms(reader, h_slot)
+            return {
+                "bare_bad": bare_bad,
+                "empty_bad": empty_bad,
+                "core_bad": core_bad,
+                "contract_bad": contract_bad,
+                "arith_bad": arith_bad,
+                "cut_hits": cut_hits,
+                "excl_terms_list": excl_terms_list,
+                "hit_slot_terms": hit_slot_terms,
+            }
+        return None
+
     def _populate_warm_hints(
         self,
         seed: int,
         rem_budget_s: float,
         workers: int = 2,
         est_verify_s: float | None = None,
+        cut_library: Any | None = None,
     ) -> None:
-        """零混杂热提示：仅在 70x70 219 台根层 (root_decide=True) 上执行无偏 seed%47 + >=11x11 核框 LNS 唤醒；
-        中小模型绝不跑锁框 warm.clone()，仅对固定槽给纯几何框软提示。
-        """
+        """先给出几何提示。整厂可尝试补全流量，通过和主搜索相同的检查才使用完整提示。"""
         if not self.root_decide:
             hulls = []
             for wp in self.raw_parent.get("墙口", []):
@@ -3319,7 +3257,7 @@ class FreeRectPartitioner:
             m_hint = (
                 max(
                     self.m_min,
-                    min(self.K, ceil(max(1, n_tot_u) / _N_ZERO_SURV)),
+                    min(self.K, ceil(max(1, n_tot_u) / SMALL_LEAF_MACHINES)),
                 )
                 if self.optional_slots
                 else self.K
@@ -3383,7 +3321,7 @@ class FreeRectPartitioner:
         self.add_geometry_hints(candidates[0])
         self.model.add_hint(self.gap_idx_var, g0.index)
 
-        # 用无锁主模型的快速克隆快照补齐完整多商品流初值以首毫秒唤醒 LNS（受实测构模耗时或验证估计约束）
+        # 固定框只作用于临时模型，不限制之后的重分。
         t_build = max(_WATCHDOG_POLL_S, monotonic() - self.t_build_start)
         cap_ref = (
             float(est_verify_s)
@@ -3425,6 +3363,12 @@ class FreeRectPartitioner:
             ws.parameters.max_time_in_seconds = rem_w / rem_cands
             wst = ws.solve(warm)
             if ws.status_name(wst) in OK_STATUS:
+                parent, blocks, _, slots = self.decode_with_slots(ws)
+                if (
+                    self._partition_violations(ws, parent, blocks, slots, cut_library)
+                    is not None
+                ):
+                    continue
                 sol_w = [int(val) for val in ws.response_proto.solution]
                 if self.max_starve_var is not None and self.r_parent > 0:
                     eff_nfr_w = min(self.nf_ref, self.r_parent)
@@ -3445,9 +3389,8 @@ class FreeRectPartitioner:
                             if st_req > ms_tight:
                                 ms_tight = st_req
                     sol_w[self.max_starve_var.index] = min(eff_nfr_w, ms_tight)
-                self._warm_hint_values = sol_w
                 self.model.clear_hints()
-                for v_idx, val in enumerate(self._warm_hint_values):
+                for v_idx, val in enumerate(sol_w):
                     self.model.add_hint(
                         self.model.get_int_var_from_proto_index(v_idx), val
                     )
@@ -3519,7 +3462,7 @@ class FreeRectPartitioner:
             return False
         if rh is not None and int(rh) < 1:
             return False
-        if not _rule_is_dim_monotone(variant_rule):
+        if not _cuts_mod.is_rule_dim_monotone(variant_rule):
             if rw is not None and int(rw) > self.W:
                 return False
             if rh is not None and int(rh) > self.H:
@@ -3617,7 +3560,9 @@ class FreeRectPartitioner:
             # 含 1 格空隙相位的特定局部偏移：枚举全部合法 (gap_idx, Y_i, V_i) 三元组（每个 gap 至多 1 个位置，总数 <= 24）
             triples_l: list[tuple[int, int, int]] = []
             max_h_chk = int(rh) if rh is not None else self.H
-            exact_h_only = not _rule_is_dim_monotone({"kind": kind, "fixture": {"walls": req_walls, "reserves": []}})
+            exact_h_only = not _cuts_mod.is_rule_dim_monotone(
+                {"kind": kind, "fixture": {"walls": req_walls, "reserves": []}}
+            )
             for g in self.active_wall_layouts:
                 cuts_l = g.allowed_left_cuts
                 for idx_a, y_s in enumerate(cuts_l):
@@ -3644,7 +3589,9 @@ class FreeRectPartitioner:
                 return {"mode": "bot_zero_gap", "n_bot": n_bot, "exact_w": 3 * n_bot}
             triples_b: list[tuple[int, int, int]] = []
             max_w_chk = int(rw) if rw is not None else self.W
-            exact_w_only = not _rule_is_dim_monotone({"kind": kind, "fixture": {"walls": req_walls, "reserves": []}})
+            exact_w_only = not _cuts_mod.is_rule_dim_monotone(
+                {"kind": kind, "fixture": {"walls": req_walls, "reserves": []}}
+            )
             for g in self.active_wall_layouts:
                 cuts_b = g.allowed_bottom_cuts
                 for idx_a, x_s in enumerate(cuts_b):
@@ -3714,7 +3661,8 @@ class FreeRectPartitioner:
                 return False
             if variant_rule.get("pinned_segments") is not None:
                 return False
-            if fix.get("fixed_wall_ores") and has_free_wall_quota:
+            # 逐口固定矿不能只按块级配额编译；使用逐口匹配和精确分配排除。
+            if fix.get("fixed_wall_ores"):
                 return False
             req_specs = variant_rule.get("specs") or {}
             if any(
@@ -3747,7 +3695,7 @@ class FreeRectPartitioner:
         if len(req_res) > len(self.active_reserve_rects):
             return False
 
-        dim_op = "le" if _rule_is_dim_monotone(variant_rule) else "eq"
+        dim_op = "le" if _cuts_mod.is_rule_dim_monotone(variant_rule) else "eq"
         rw, rh = variant_rule.get("w"), variant_rule.get("h")
 
         root_wall_plan: dict[str, Any] | None = None
@@ -4277,50 +4225,8 @@ class FreeRectPartitioner:
             self.exclude_conjunction(terms)
 
     def _core_bound_violation_terms(self, val_reader: Any, block_idx: int) -> list[tuple[Any, str, int]]:
-        V = val_reader.value
-        terms: list[tuple[Any, str, int]] = []
-        if self.optional_slots and block_idx >= self.m_min:
-            terms.append((self.active[block_idx], "eq", int(V(self.active[block_idx]))))
-        for z in self.rects[block_idx]:
-            terms.append((z, "eq", V(z)))
-        if not isinstance(self.has_core[block_idx], int):
-            terms.append((self.has_core[block_idx], "eq", V(self.has_core[block_idx])))
-        if self.root_decide:
-            terms.extend(
-                [
-                    (self.cx_var, "eq", V(self.cx_var)),
-                    (self.cy_var, "eq", V(self.cy_var)),
-                    (self.axis_ud_var, "eq", V(self.axis_ud_var)),
-                    (self.core_src_var, "eq", V(self.core_src_var)),
-                    (self.gap_idx_var, "eq", V(self.gap_idx_var)),
-                    (self.rx_var, "eq", V(self.rx_var)),
-                    (self.ry_var, "eq", V(self.ry_var)),
-                    (self.rw_var, "eq", V(self.rw_var)),
-                    (self.rh_var, "eq", V(self.rh_var)),
-                ]
-            )
-            for rv in self.core_bat_vars.values():
-                terms.append((rv, "eq", V(rv)))
-            for rv in self.core_cap_vars.values():
-                terms.append((rv, "eq", V(rv)))
-        for ore in ORES:
-            wv = self.block_wall_ore_vars[block_idx][ore]
-            if not isinstance(wv, int):
-                terms.append((wv, "eq", V(wv)))
-        for other in range(self.K):
-            if other == block_idx:
-                continue
-            for tag in self.tags:
-                if tag[0] in ORES or tag[0] in PRODUCTS:
-                    f1 = self.pair_flows[block_idx, other, tag]
-                    f2 = self.pair_flows[other, block_idx, tag]
-                    terms.append((f1, "eq", V(f1)))
-                    terms.append((f2, "eq", V(f2)))
-        for g_idx, grp in enumerate(self.outer_groups):
-            if grp["item"] in ORES or grp["item"] in PRODUCTS:
-                zf = self.outer_flows[block_idx, g_idx]
-                terms.append((zf, "eq", V(zf)))
-        return terms
+        # 核心出矿、收货的边与可用格段也依赖邻块，不单独维护一份不完整的投影。
+        return self._exact_block_assignment_terms(val_reader, block_idx)
 
     def exclude_core_bound_violation(self, val_reader: Any, block_idx: int) -> None:
         """精确排除违反 core_bound_valid 的全部依赖变量支撑集（框+核心位姿/收出矿+墙口/空地+矿与成品过界流，100% 零假割）。"""
@@ -4347,6 +4253,7 @@ class FreeRectPartitioner:
         p_pw = self.raw_parent.get("供电") or {}
         is_pure_floating = (
             allow_translation_invariance
+            and not include_flows
             and hc_val == 0
             and wc_val == 0
             and ra_val == 0
@@ -4396,15 +4303,38 @@ class FreeRectPartitioner:
                 if V(ow_c[block_idx]):
                     for rv in r_map.values():
                         terms.append((rv, "eq", V(rv)))
+        if self.root_decide and hc_val:
+            for z in (*self.core_bat_vars.values(), *self.core_cap_vars.values()):
+                terms.append((z, "eq", V(z)))
+        if not self.root_decide:
+            for owners in self.fixed_box_owners:
+                z = owners[block_idx]
+                terms.append((z, "eq", V(z)))
         if include_flows:
+            # 同一对槽的流量不决定接在哪条边、占哪段。固定有流邻居的位置，
+            # 并保留同标签其余边，防止消环结果在本块流量不变时改变。
+            used_tags = set()
             for other in range(self.K):
                 if other == block_idx:
                     continue
+                touches = False
                 for tag in self.tags:
                     f1 = self.pair_flows[block_idx, other, tag]
                     f2 = self.pair_flows[other, block_idx, tag]
                     terms.append((f1, "eq", V(f1)))
+                    if V(f1) or V(f2):
+                        used_tags.add(tag)
+                        touches = True
                     terms.append((f2, "eq", V(f2)))
+                if touches:
+                    for z in self.rects[other]:
+                        terms.append((z, "eq", V(z)))
+            for tag in sorted(used_tags):
+                for i in range(self.K):
+                    for j in range(self.K):
+                        if i != j and block_idx not in (i, j):
+                            z = self.pair_flows[i, j, tag]
+                            terms.append((z, "eq", V(z)))
             for g_idx in range(len(self.outer_groups)):
                 zf = self.outer_flows[block_idx, g_idx]
                 terms.append((zf, "eq", V(zf)))
@@ -4756,7 +4686,6 @@ class FreeRectPartitioner:
                         )
 
         blocks_out: list[dict[str, Any]] = []
-        parent_forbids = resolved_parent["边界规则"].get("forbid_mouth_cells", [])
         parent_forbid_poles = resolved_parent["供电"].get("forbidden_poles", [])
 
         for i in range(m_act):
@@ -4777,16 +4706,6 @@ class FreeRectPartitioner:
                 for px, py in parent_forbid_poles
                 if bx - 6 <= int(px) <= bu + 4 and by - 6 <= int(py) <= bv + 4
             ]
-            sub_forbid_mouths = [
-                [int(gx), int(gy), str(sd)]
-                for gx, gy, sd in parent_forbids
-                if (
-                    (sd == "左" and gx == bx and by <= gy < bv)
-                    or (sd == "右" and gx == bu - 1 and by <= gy < bv)
-                    or (sd == "上" and gy == by and bx <= gx < bu)
-                    or (sd == "下" and gy == bv - 1 and bx <= gx < bu)
-                )
-            ]
 
             q_i: dict[str, Any] = {
                 "根框": [self.w_root, self.h_root],
@@ -4806,7 +4725,7 @@ class FreeRectPartitioner:
                     "allow_boundary_bridge": self.allow_boundary_bridge,
                     "allow_product_merge": self.fp.allow_product_merge,
                     "half_leaf_three_way": self.fp.half_leaf_three_way,
-                    "forbid_mouth_cells": sub_forbid_mouths,
+                    **local_boundary_bans(child_frames[i], resolved_parent["边界规则"]),
                 },
             }
             if block_wall_quotas[i] is not None:
@@ -4982,14 +4901,15 @@ class FreeRectPartitioner:
         if not self.proof_mode:
             rem0 = max(0.0, deadline - monotonic())
             self._populate_warm_hints(
-                seed, rem0, workers=workers, est_verify_s=cal_verify_s
+                seed, rem0, workers=workers, est_verify_s=cal_verify_s, cut_library=cut_library
             )
         t_base_build = max(_WATCHDOG_POLL_S, monotonic() - self.t_build_start)
 
         lazy_rounds = 0
         last_status = "UNKNOWN"
         clean_for_proof = (
-            not avoid_plans
+            self.proof_mode
+            and not avoid_plans
             and self.cap >= self.total_machines
             and not self.optimize_empty_rect
         )
@@ -5004,7 +4924,8 @@ class FreeRectPartitioner:
         tier_el_s: float | None = None
         floor_calibrated = False
         last_improve_t: float | None = None
-        best_valid_sol_values: list[int] | None = (None if getattr(self, '_has_periodic_wall_strip', False) else self._warm_hint_values)
+        # 热启动只是一次建议。惰性回割后只保留主搜索真正接受过的结果。
+        best_valid_sol_values: list[int] | None = None
 
         while True:
             if max_lazy_rounds is not None and lazy_rounds >= int(max_lazy_rounds):
@@ -5075,17 +4996,6 @@ class FreeRectPartitioner:
                     rem_eff = min(rem_stag, rem_tier)
                 round_budget = min(rem, max(_WATCHDOG_POLL_S, rem_eff))
 
-            if lazy_rounds > 0:
-                if best_valid_sol_values is not None:
-                    n_vars_now = len(self.model.proto.variables)
-                    self.model.clear_hints()
-                    for v_idx in range(min(len(best_valid_sol_values), n_vars_now)):
-                        self.model.add_hint(
-                            self.model.get_int_var_from_proto_index(v_idx),
-                            best_valid_sol_values[v_idx],
-                        )
-                elif getattr(self, "_has_periodic_wall_strip", False):
-                    self.model.clear_hints()
             solver = cp.CpSolver()
             solver.parameters.num_workers = max(1, int(workers))
             if not self.proof_mode:
@@ -5103,38 +5013,10 @@ class FreeRectPartitioner:
                 resolved_parent, blocks, flows, active_slots = (
                     self.decode_with_slots(solver)
                 )
-                bare_bad = [
-                    (s_i, qb)
-                    for s_i, qb in zip(active_slots, blocks)
-                    if is_bare_impossible(
-                        rigid_counts(qb), qb["框"][2], qb["框"][3]
-                    )
-                ]
-                contract_bad = []
-                arith_bad_pm: list[tuple[dict[str, Any], str]] = []
-                for s_i, qb in zip(active_slots, blocks):
-                    if any(b_i == s_i for b_i, _ in bare_bad):
-                        continue
-                    inf_l1, rsn_l1 = check_arith_l1_plus_infeasible(qb)
-                    if inf_l1:
-                        contract_bad.append(s_i)
-                        arith_bad_pm.append((s_i, qb, rsn_l1))
-                        continue
-                    try:
-                        _validate_contract_sound(qb)
-                    except ValueError:
-                        contract_bad.append(s_i)
-                cut_hits = []
-                if cut_library is not None:
-                    finder = getattr(
-                        cut_library,
-                        "find_violations",
-                        getattr(cut_library, "violations", None),
-                    )
-                    if finder is not None:
-                        for b_pos, rl in finder(blocks):
-                            cut_hits.append((active_slots[b_pos], rl, blocks[b_pos]))
-                if not bare_bad and not contract_bad and not cut_hits:
+                violation = self._partition_violations(
+                    solver, resolved_parent, blocks, active_slots, cut_library
+                )
+                if violation is None:
                     return self._build_plan_from_decoded(
                         resolved_parent,
                         blocks,
@@ -5144,12 +5026,6 @@ class FreeRectPartitioner:
                         installed_cuts=len(installed_cut_keys),
                         objective_val=0.0,
                     )
-                violation = {
-                    "bare_bad": bare_bad,
-                    "contract_bad": contract_bad,
-                    "arith_bad": arith_bad_pm,
-                    "cut_hits": cut_hits,
-                }
             else:
                 cb = _StagnationWatchdogCallback(
                     self,
@@ -5213,20 +5089,10 @@ class FreeRectPartitioner:
             lazy_rounds += 1
             for _, bad_qb in violation["bare_bad"]:
                 self.install_bare_envelope_cut(bad_qb)
-            for arith_item in violation.get("arith_bad", ()):
-                bad_aq, rsn_a = (arith_item[1], arith_item[2]) if len(arith_item) == 3 else arith_item
+            for _, bad_aq, rsn_a in violation["arith_bad"]:
                 self.install_lazy_arith_cut(bad_aq, rsn_a)
-
-            if "excl_terms_list" in violation:
-                for et_terms in violation["excl_terms_list"]:
-                    self.exclude_conjunction(et_terms)
-            else:
-                if violation.get("empty_bad"):
-                    self.exclude_empty_rect_violation(solver)
-                for core_s in set(violation.get("core_bad", ())):
-                    self.exclude_core_bound_violation(solver, core_s)
-                for c_slot in set(violation["contract_bad"]):
-                    self.exclude_exact_block_assignment(solver, c_slot)
+            for terms in violation["excl_terms_list"]:
+                self.exclude_conjunction(terms)
 
             for hit_slot, v_rule, _hit_qb in violation["cut_hits"]:
                 to_install = [v_rule]
@@ -5258,18 +5124,10 @@ class FreeRectPartitioner:
                     else:
                         self.exclude_exact_block_assignment(solver, hit_slot)
 
-            if (
-                not self.proof_mode
-                and best_valid_sol_values is not None
-                and len(best_valid_sol_values) <= len(self.model.proto.variables)
-            ):
-                self.model.clear_hints()
-                for v_idx, val in enumerate(best_valid_sol_values):
-                    self.model.add_hint(
-                        self.model.get_int_var_from_proto_index(v_idx), val
-                    )
-            elif not self.proof_mode and cb.best_valid_boxes is not None:
-                self.add_geometry_hints(cb.best_valid_boxes)
+            self.model.clear_hints()
+            if best_valid_sol_values is not None:
+                for idx, value in enumerate(best_valid_sol_values):
+                    self.model.add_hint(self.model.get_int_var_from_proto_index(idx), value)
 
         if best_valid_decoded is not None:
             rp, blks, flws = best_valid_decoded
@@ -5299,7 +5157,7 @@ class FreeRectPartitioner:
 def propose_partition(
     parent_q: dict[str, Any],
     *,
-    m: int = 8,
+    m: int = DEFAULT_MAX_SLOTS,
     optional_slots: bool | None = None,
     max_machines: int | None = None,
     is_to_leaf: bool | None = None,
@@ -5319,8 +5177,8 @@ def propose_partition(
 ) -> PartitionPlan:
     """统一零魔数自由长方形切分顶层入口（默认 K_max=8 内生可选槽位）。"""
     if int(m) == 1:
-        norm_p = normalize_contract(parent_q)
-        _validate_contract_sound(norm_p)
+        norm_p = normalize_contract(parent_q, facility_policy=facility_policy)
+        validate_subblock_contract(norm_p)
         er = (
             norm_p["空地"][0]
             if (norm_p.get("空地") and len(norm_p["空地"][0]) == 4)

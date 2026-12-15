@@ -1656,8 +1656,6 @@ elif cmd == "ssh":
             self.assertIn("setsid nohup bash", launched_txt)
 
 
-
-
 class TestStageBZeroMagicFleetUpgrades(unittest.TestCase):
     def test_219_default_6x6_no_schedule_no_modulo_shards_and_continuous_climbing(
         self,
@@ -1850,7 +1848,7 @@ class TestStageBZeroMagicFleetUpgrades(unittest.TestCase):
                 variant="GPU",
             )
             harness.sessions["ep-alpha-stale"] = ServerSession(
-                name="zmd-alpha-stale-0",
+                name="zmd-alpha-s9-g4-0",
                 endpoint="ep-alpha-stale",
                 hardware="G4",
                 shape="Standard",
@@ -2036,7 +2034,6 @@ class TestStageBZeroMagicFleetUpgrades(unittest.TestCase):
             self.assertNotIn(w_bad["id"], whub.records_by_id)
             orch.shutdown_all_and_verify_zero(reason="ISA_TEST_DONE")
 
-
     def test_zero_downtime_hot_adoption_pushes_updated_bundle_without_colab_stop(
         self,
     ) -> None:
@@ -2080,7 +2077,7 @@ class TestStageBZeroMagicFleetUpgrades(unittest.TestCase):
             )
             # 同时混入一个未登记旧残留实例验证 sweep_unmanaged_orphans 只扫未接管残留，绝不误杀 s0/s1！
             harness.sessions["ep-unmanaged-stale"] = ServerSession(
-                name="zmd-219-prod-stale-99",
+                name="zmd-219-prod-s99-g4-0",
                 endpoint="ep-unmanaged-stale",
                 hardware="G4",
                 shape="Standard",
