@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 from collections import defaultdict
 import os
 from pathlib import Path
@@ -427,9 +428,9 @@ class TestUnlockedHandcuffsAndCorridors(unittest.TestCase):
                 "墙口": [],
                 "空地": [],
                 "过界带": [
-                    {"id": 0, "边": "左", "向": "进", "货": "砂叶", "速": 10, "段": [10, 12], "格": None},
-                    {"id": 1, "边": "左", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 12], "格": None},
-                    {"id": 2, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 12], "格": None},
+                    {"id": 0, "边": "下", "向": "进", "货": "砂叶", "速": 10, "段": [10, 10 + w - 1], "格": None},
+                    {"id": 1, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 10 + w - 1], "格": None},
+                    {"id": 2, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 10 + w - 1], "格": None},
                     {"id": 3, "边": "上", "向": "出", "货": "砂叶粉末", "速": 10, "段": [10, 10 + w - 1], "格": None},
                     {"id": 4, "边": "上", "向": "出", "货": "砂叶粉末", "速": 10, "段": [10, 10 + w - 1], "格": None},
                     {"id": 5, "边": "上", "向": "出", "货": "砂叶粉末", "速": 10, "段": [10, 10 + w - 1], "格": None},
@@ -608,6 +609,9 @@ class TestUnlockedHandcuffsAndCorridors(unittest.TestCase):
 
 
 class TestIsomorphicPartitionerAndRoot219Policies(unittest.TestCase):
+    def setUp(self) -> None:
+        upper.clear_warm_cut_cache()
+
     def test_benchmarks_18_24_44_and_strict_dag_flows(self) -> None:
         for case, m_val, cap_val in (("18", 3, 8), ("24", 4, 8), ("44", 5, 12)):
             q = spec.make_problem(case)
@@ -797,6 +801,9 @@ class TestIsomorphicPartitionerAndRoot219Policies(unittest.TestCase):
 
 
 class TestLazyCutSeparationAndCompleteness(unittest.TestCase):
+    def setUp(self) -> None:
+        upper.clear_warm_cut_cache()
+
     def test_lazy_l1_and_exact_relaxed_cut_separation_with_assumption_guard(self) -> None:
         lib = cuts.CutLibrary()
         q18 = spec.make_problem("18")
@@ -1201,6 +1208,257 @@ class TestLazyCutSeparationAndCompleteness(unittest.TestCase):
         for b in plan.blocks:
             self.assertFalse(bare_table.is_bare_impossible(b))
             spec.validate_subblock_contract(b)
+
+
+class TestStrictLinearInequalitiesD0WallCutsAndColorProjection(unittest.TestCase):
+    def test_three_strict_counterexamples_feasible_and_strict_violations_pruned(self) -> None:
+        from 重写 import leaf
+
+        # 1) A6_strict 边界可行反例：11x10 框，左中 [0,2,6,6] 空地 (ow_blk5=6)，右 5x10 叠放 2 台 5x5
+        q_a6 = {
+            "根框": [70, 70],
+            "框": [10, 10, 11, 10],
+            "规格": {"砂叶整圈种植": 2},
+            "成品箱": [],
+            "墙口": [],
+            "空地": [[10, 12, 6, 6]],
+            "过界带": [
+                {"id": 0, "边": "上", "向": "进", "货": "砂叶种子", "速": 20, "段": [10, 20], "格": None},
+                {"id": 1, "边": "下", "向": "进", "货": "砂叶种子", "速": 20, "段": [10, 20], "格": None},
+                {"id": 2, "边": "右", "向": "出", "货": "砂叶", "速": 20, "段": [10, 19], "格": None},
+                {"id": 3, "边": "右", "向": "出", "货": "砂叶", "速": 20, "段": [10, 19], "格": None},
+            ],
+            "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
+            "边界规则": spec.default_boundary_rules(direct_mode="both"),
+        }
+        # 2) B2_strict 边界可行反例：7x3 框，中部 [3,0,1,1] 1 格空地 (ow_blk3=1, ow_full3=0)，左右 2 台横向 3x3 串联
+        q_b2 = {
+            "根框": [70, 70],
+            "框": [10, 10, 7, 3],
+            "规格": {"炼蓝铁块": 1, "碎蓝铁块": 1},
+            "成品箱": [],
+            "墙口": [],
+            "空地": [[13, 10, 1, 1]],
+            "过界带": [
+                {"id": 0, "边": "左", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 12], "格": None},
+                {"id": 1, "边": "右", "向": "出", "货": "蓝铁粉末", "速": 20, "段": [10, 12], "格": None},
+            ],
+            "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
+            "边界规则": spec.default_boundary_rules(direct_mode="both"),
+        }
+        # 3) D3_strict 边界可行反例：8x5 框，左 1 台横向 5x5 + 右上 1 台竖向 3x3（下方留 2 行走带缝，d_L=1, d_R=0）
+        q_d3 = {
+            "根框": [70, 70],
+            "框": [10, 10, 8, 5],
+            "规格": {"砂叶整圈种植": 1, "炼蓝铁块": 1},
+            "成品箱": [],
+            "墙口": [],
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "左", "向": "进", "货": "砂叶种子", "速": 20, "段": [10, 14], "格": None},
+                {"id": 1, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 17], "格": None},
+                {"id": 2, "边": "下", "向": "出", "货": "砂叶", "速": 20, "段": [10, 17], "格": None},
+                {"id": 3, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 17], "格": None},
+            ],
+            "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
+            "边界规则": spec.default_boundary_rules(direct_mode="both"),
+        }
+
+        for lbl, q_ce in (("A6_strict", q_a6), ("B2_strict", q_b2), ("D3_strict", q_d3)):
+            self.assertFalse(bare_table.check_arith_l1_plus_infeasible(q_ce)[0], lbl)
+            res_ce = leaf.solve_leaf(q_ce, budget_s=10.0, workers=1)
+            self.assertEqual(res_ce.status, "FEASIBLE", lbl)
+
+            x0, y0, wc, hc = q_ce["框"]
+            p_two = copy.deepcopy(q_ce)
+            p_two["框"] = [x0, y0, wc + 5, hc]
+            p_two["规格"]["炼蓝铁块"] = p_two["规格"].get("炼蓝铁块", 0) + 1
+            nid = len(p_two["过界带"])
+            p_two["过界带"].extend(
+                [
+                    {"id": nid, "边": "右", "向": "进", "货": "蓝铁矿", "速": 20, "段": [y0, y0 + hc - 1], "格": None},
+                    {"id": nid + 1, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [y0, y0 + hc - 1], "格": None},
+                ]
+            )
+            for pin in p_two["过界带"]:
+                if pin["边"] in ("上", "下"):
+                    pin["段"] = [x0, x0 + wc + 4]
+            plan_two = upper.propose_partition(
+                p_two, m=2, optional_slots=False, max_machines=10, is_to_leaf=True, budget_s=5.0, workers=2
+            )
+            self.assertEqual(plan_two.status, "FEASIBLE", lbl)
+
+        # 真违例必须被 14 条线性不等式 0ms 源头秒杀：
+        # (i) A6_strict 真违例：10x10 框 + [0,2,6,6] 空地 (ow_blk5=6) + 2 台 5x5 -> 5*ceil(2/2)+6 = 11 > 10
+        q_a6_bad = copy.deepcopy(q_a6)
+        q_a6_bad["框"] = [10, 10, 10, 10]
+        for pin in q_a6_bad["过界带"]:
+            if pin["边"] in ("上", "下"):
+                pin["段"] = [10, 19]
+        self.assertTrue(bare_table.check_arith_l1_plus_infeasible(q_a6_bad)[0])
+
+        # (ii) B1 真违例：12x4 框 + 1 台 研致密蓝铁，但引脚全在左右边（上下 0 流）
+        q_b1_bad = {
+            "根框": [70, 70],
+            "框": [10, 10, 12, 4],
+            "规格": {"研致密蓝铁": 1},
+            "成品箱": [],
+            "墙口": [],
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "左", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [10, 13], "格": None},
+                {"id": 1, "边": "左", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [10, 13], "格": None},
+                {"id": 2, "边": "左", "向": "进", "货": "砂叶粉末", "速": 20, "段": [10, 13], "格": None},
+                {"id": 3, "边": "右", "向": "出", "货": "致密蓝铁粉末", "速": 20, "段": [10, 13], "格": None},
+            ],
+            "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
+            "边界规则": spec.default_boundary_rules(direct_mode="both"),
+        }
+        self.assertTrue(bare_table.check_arith_l1_plus_infeasible(q_b1_bad)[0])
+
+        # (iii) C1 真违例：[0, 6, 4, 6] 贴满 2 座活跃左墙 + 1 台 3x3 -> 1 + 4 + 2 = 7 > 6
+        q_c1_bad = {
+            "根框": [70, 70],
+            "框": [0, 6, 4, 6],
+            "规格": {"炼蓝铁块": 1},
+            "成品箱": [],
+            "墙口": [{"边": "左", "起": 6, "矿": "蓝铁矿"}, {"边": "左", "起": 9, "矿": "蓝铁矿"}],
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [6, 11], "格": None},
+                {"id": 1, "边": "右", "向": "出", "货": "蓝铁矿", "速": 20, "段": [6, 11], "格": None},
+            ],
+            "供电": spec.default_power_spec(spec.PowerPolicy.SHARED_RELAXED_CUT),
+            "边界规则": spec.default_boundary_rules(direct_mode="both"),
+        }
+        self.assertTrue(bare_table.check_arith_l1_plus_infeasible(q_c1_bad)[0])
+
+    def test_d0_root_decide_wall_cut_preinstallation_and_color_projection_translation_invariance(self) -> None:
+        q219 = spec.make_problem("219")
+        part_d0 = upper.FreeRectPartitioner(
+            q219, m=4, optional_slots=False, max_machines=80, is_to_leaf=False, root_decide_facilities=True
+        )
+        # 1) d=0 根层必须放行并平移不变编译周期墙割、零墙隙大区割（含左<->底旋转变体）及左下双墙割
+        macro_wall_rule = {
+            "kind": "exact_relaxed",
+            "static_only": True,
+            "w": 15,
+            "h": 12,
+            "fixture": {
+                "walls": [["左", 0, "左"], ["左", 3, "左"], ["左", 6, "左"], ["左", 9, "左"]],
+                "wall_ore_quota": [2, 2],
+                "core": None,
+                "reserves": [],
+            },
+            "shapes": [20, 0, 0],
+            "specs": {"炼蓝铁块": 2, "碎源矿": 2},
+            "boxes": [],
+            "face": [["右", "出", "蓝铁块", 20, 2], ["右", "出", "源石粉末", 20, 2]],
+            "pinned_segments": None,
+            "power_scope": "relaxed_ignore",
+            "direct_mode": "both",
+            "allow_boundary_bridge": True,
+            "allow_product_merge": True,
+            "half_leaf_three_way": True,
+        }
+        for mv in cuts.symmetric_variants(macro_wall_rule):
+            self.assertTrue(part_d0._rule_reachable_on_parent(mv))
+            self.assertTrue(part_d0.install_cut_variant(mv))
+
+        per_wall_l1 = {
+            "kind": "L1",
+            "static_only": True,
+            "w": 5,
+            "h": None,
+            "periodic_wall_axes": ["h"],
+            "fixture": {
+                "walls": [["左", 0, "左"], ["左", 3, "左"], ["左", 6, "左"]],
+                "core": None,
+                "reserves": [],
+            },
+            "shapes": [0, 1, 0],
+        }
+        for pv in cuts.symmetric_variants(per_wall_l1):
+            self.assertTrue(part_d0._rule_reachable_on_parent(pv))
+            self.assertTrue(part_d0.install_cut_variant(pv))
+
+        # 2) 平移不变 + 颜色投影子集单调排除：在 Y=6 偏移父块 [0, 6, 14, 12] 上，含额外无关机器 (碎源矿) 与借道带的子块仍被周期/颜色投影割源头拦截！
+        lib_er = cuts.CutLibrary()
+        per_er_rule = {
+            "kind": "exact_relaxed",
+            "static_only": True,
+            "w": 6,
+            "h": None,
+            "periodic_wall_axes": ["h"],
+            "fixture": {
+                "walls": [["左", 0, "左"], ["左", 3, "左"]],
+                "wall_ore_quota": [2, 0],
+                "core": None,
+                "reserves": [],
+            },
+            "shapes": [0, 0, 1],
+            "specs": {"研致密蓝铁": 1},
+            "boxes": [],
+            "face": [
+                ["右", "出", "致密蓝铁粉末", 20, 1],
+                ["右", "出", "蓝铁矿", 20, 2],
+                ["右", "进", "砂叶粉末", 20, 1],
+                ["右", "进", "蓝铁粉末", 20, 2],
+            ],
+            "pinned_segments": None,
+            "power_scope": "relaxed_ignore",
+            "direct_mode": "none",
+            "allow_boundary_bridge": False,
+            "allow_product_merge": False,
+            "half_leaf_three_way": False,
+        }
+        lib_er.publish(per_er_rule, {"engine": "CP-SAT", "status": "INFEASIBLE", "mode": "unit_per_cp"})
+
+        p_shifted = {
+            "根框": [70, 70],
+            "框": [0, 6, 14, 12],
+            "规格": {"研致密蓝铁": 1, "碎源矿": 1},
+            "成品箱": [],
+            "墙口": [
+                {"边": "左", "起": 6, "矿": "蓝铁矿"},
+                {"边": "左", "起": 9, "矿": "蓝铁矿"},
+                {"边": "左", "起": 12, "矿": "源矿"},
+                {"边": "左", "起": 15, "矿": "源矿"},
+            ],
+            "墙口配额": {"蓝铁矿": 2, "源矿": 2},
+            "空地": [],
+            "过界带": [
+                {"id": 0, "边": "右", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [6, 17], "格": None},
+                {"id": 1, "边": "右", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [6, 17], "格": None},
+                {"id": 2, "边": "右", "向": "进", "货": "砂叶粉末", "速": 20, "段": [6, 17], "格": None},
+                {"id": 3, "边": "右", "向": "出", "货": "致密蓝铁粉末", "速": 20, "段": [6, 17], "格": None},
+                {"id": 4, "边": "右", "向": "出", "货": "蓝铁矿", "速": 20, "段": [6, 17], "格": None},
+                {"id": 5, "边": "右", "向": "出", "货": "蓝铁矿", "速": 20, "段": [6, 17], "格": None},
+                {"id": 6, "边": "右", "向": "出", "货": "源石粉末", "速": 20, "段": [6, 17], "格": None},
+                {"id": 7, "边": "右", "向": "出", "货": "源矿", "速": 20, "段": [6, 17], "格": None},
+            ],
+            "供电": {"mode": "relaxed_ignore", "fixed_poles": [], "forbidden_poles": []},
+            "边界规则": {
+                "direct_mode": "none",
+                "allow_boundary_bridge": False,
+                "allow_product_merge": False,
+                "half_leaf_three_way": False,
+                "forbid_mouth_cells": [],
+            },
+        }
+        plan_sh = upper.propose_partition(
+            p_shifted,
+            m=2,
+            optional_slots=False,
+            max_machines=2,
+            is_to_leaf=True,
+            cut_library=lib_er,
+            budget_s=5.0,
+            workers=2,
+        )
+        self.assertEqual(plan_sh.status, "FEASIBLE")
+        self.assertEqual(plan_sh.lazy_rounds, 0)
+        self.assertEqual(lib_er.find_violations(plan_sh.blocks), [])
 
 
 class TestOwnedFilesHygieneAndZeroLegacyCoupling(unittest.TestCase):

@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from functools import lru_cache
 from itertools import product
@@ -21,8 +21,13 @@ from ortools.sat.python import cp_model as cp
 
 from .spec import (
     CORE_OUTLET_OFFSETS,
+    SPECS,
+    check_material_balance,
     compute_exact_t_min,
+    extract_wall_ore_quota,
     min_machine_io_channels,
+    parse_core_sinks,
+    spec_loads,
     wall_port_rect,
 )
 
@@ -516,6 +521,255 @@ def frontier_clauses_for_totals(
     return clauses
 
 
+
+
+@lru_cache(maxsize=1)
+def _spec_port_counters() -> tuple[
+    tuple[str, ...],
+    tuple[str, ...],
+    tuple[str, ...],
+    dict[str, Counter[tuple[str, int]]],
+    dict[str, Counter[tuple[str, int]]],
+]:
+    sh_map = spec_shape_map()
+    s3 = tuple(sp for sp, idx in sh_map.items() if idx == 0)
+    s5 = tuple(sp for sp, idx in sh_map.items() if idx == 1)
+    s64 = tuple(sp for sp, idx in sh_map.items() if idx == 2)
+    in_ports: dict[str, Counter[tuple[str, int]]] = {}
+    out_ports: dict[str, Counter[tuple[str, int]]] = {}
+    for sp, row in SPECS.items():
+        in_ports[sp] = Counter(spec_loads(row["进货"]))
+        out_ports[sp] = Counter(spec_loads(row["出货"]))
+    return s3, s5, s64, in_ports, out_ports
+
+
+def _count_mandatory_junctions_lb(q: dict[str, Any]) -> int:
+    """精确计算物料守恒子块中不可省略的 1x1 分流器/汇流器必占格数下界（严守半圈种植与 half_leaf_three_way 免分流特权）。"""
+    br = q.get("边界规则") or {}
+    half_three = bool(br.get("half_leaf_three_way", False))
+    balance: Counter[tuple[str, int]] = Counter()
+    half: Counter[str] = Counter()
+    half_crusher = 0
+
+    for sp, raw_n in (q.get("规格") or {}).items():
+        n = int(raw_n)
+        if n <= 0:
+            continue
+        row = SPECS.get(sp)
+        if row is None:
+            return 0
+        ins = spec_loads(row["进货"])
+        outs = spec_loads(row["出货"])
+        if "半圈种植" in sp:
+            half[outs[0][0]] += n
+        elif half_three and sp == "砂叶半载粉碎":
+            half_crusher += n
+        for t in outs:
+            balance[t] += n
+        for t in ins:
+            balance[t] -= n
+
+    for r in q.get("过界带") or []:
+        t = (str(r["货"]), int(r["速"]))
+        balance[t] += 1 if str(r["向"]) == "进" else -1
+
+    raw_wq = q.get("墙口配额")
+    if raw_wq is None and isinstance(br, dict):
+        raw_wq = br.get("墙口配额")
+    if raw_wq is not None:
+        wq_d = extract_wall_ore_quota(q)
+        if isinstance(wq_d, dict):
+            for ore_k, cnt_v in wq_d.items():
+                if int(cnt_v) > 0:
+                    balance[(str(ore_k), 20)] += int(cnt_v)
+    else:
+        for wp in q.get("墙口") or []:
+            ore = wp.get("矿")
+            if ore is not None:
+                balance[(str(ore), 20)] += int(wp.get("数", 1))
+
+    core = q.get("核心")
+    if core is not None:
+        for r in core.get("出矿") or []:
+            if isinstance(r, dict):
+                cnt = int(r.get("数", 0))
+                if cnt > 0:
+                    balance[(str(r["矿"]), 20)] += cnt
+            elif isinstance(r, (list, tuple)) and len(r) >= 2:
+                ore_n = str(r[0]) if len(r) == 2 else str(r[1])
+                cnt = int(r[1]) if len(r) == 2 else int(r[2])
+                if cnt > 0:
+                    balance[(ore_n, 20)] += cnt
+        for it, rt in parse_core_sinks(core.get("收货") or []):
+            balance[(str(it), int(rt))] -= 1
+
+    for b in q.get("成品箱") or []:
+        if "带" in b:
+            for it, rt in b["带"]:
+                balance[(str(it), int(rt))] -= 1
+        elif "收货" in b:
+            for it, rt in parse_core_sinks(b["收货"]):
+                balance[(str(it), int(rt))] -= 1
+
+    for item, count in half.items():
+        k = min(count, max(0, balance[(item, 20)]))
+        if k > 0:
+            balance[(item, 20)] -= k
+            balance[(item, 10)] += 2 * k
+    if half_crusher > 0:
+        sc = min(half_crusher, max(0, balance[("砂叶粉末", 20)]))
+        if sc > 0:
+            balance[("砂叶粉末", 20)] -= sc
+            balance[("砂叶粉末", 10)] += 2 * sc
+
+    by_item: dict[str, list[tuple[int, int]]] = defaultdict(list)
+    for (item, rate), cnt in sorted(balance.items()):
+        if cnt != 0:
+            by_item[item].append((rate, cnt))
+    if not by_item:
+        return 0
+
+    mand_junc = 0
+    for item, rows in by_item.items():
+        if sum(rate * cnt for rate, cnt in rows) != 0:
+            return 0
+        rem: list[int] = []
+        dst: list[int] = []
+        for rate, cnt in sorted(rows, reverse=True):
+            if cnt > 0:
+                rem.extend([rate] * cnt)
+            elif cnt < 0:
+                dst.extend([rate] * (-cnt))
+        if not rem or not dst:
+            continue
+        bysrc: dict[int, int] = defaultdict(int)
+        bydst: dict[int, int] = defaultdict(int)
+        a_i = b_i = 0
+        left = rem[0]
+        right = dst[0]
+        while a_i < len(rem):
+            q_v = min(left, right)
+            bysrc[a_i] += 1
+            bydst[b_i] += 1
+            left -= q_v
+            right -= q_v
+            if left == 0:
+                a_i += 1
+                if a_i < len(rem):
+                    left = rem[a_i]
+            if right == 0:
+                b_i += 1
+                if b_i < len(dst):
+                    right = dst[b_i]
+        for deg in bysrc.values():
+            if deg >= 2:
+                mand_junc += (deg - 1 + 1) // 2
+        for deg in bydst.values():
+            if deg >= 2:
+                mand_junc += (deg - 1 + 1) // 2
+    return mand_junc
+
+
+def _max_direct_oriented_3x3_on_q(
+    specs_d: dict[str, int],
+    boxes_l: list[dict[str, Any]],
+    flow: Counter[tuple[str, str, tuple[str, int]]],
+    direct_mode: str,
+    half_three: bool,
+    s_a: str,
+    s_b: str,
+) -> tuple[int, int]:
+    s3, _, _, in_ports, out_ports = _spec_port_counters()
+    can_in = direct_mode == "both"
+    can_out = direct_mode in ("both", "out_only")
+
+    v_mach = 0
+    if can_in and can_out:
+        tot_out_ab = sum(n for (sd, io, _), n in flow.items() if sd in (s_a, s_b) and io == "出")
+        tot_in_ab = sum(n for (sd, io, _), n in flow.items() if sd in (s_a, s_b) and io == "进")
+        sum_sp = 0
+        for sp in s3:
+            cnt = specs_d.get(sp, 0)
+            if cnt <= 0:
+                continue
+            in_p = in_ports[sp]
+            out_p = out_ports[sp]
+
+            def side_out_cap(sd: str) -> int:
+                if sp == "砂叶半载粉碎" and half_three:
+                    t10 = ("砂叶粉末", 10)
+                    t20 = ("砂叶粉末", 20)
+                    c_std = min(flow[(sd, "出", t20)], flow[(sd, "出", t10)])
+                    c_3w = flow[(sd, "出", t10)] // 3
+                    return c_std + c_3w
+                return min(flow[(sd, "出", t)] // p for t, p in out_p.items())
+
+            def side_in_cap(sd: str) -> int:
+                return min(flow[(sd, "进", t)] // p for t, p in in_p.items())
+
+            cap_a = min(side_out_cap(s_a), side_in_cap(s_b))
+            cap_b = min(side_out_cap(s_b), side_in_cap(s_a))
+            sum_sp += min(cnt, cap_a + cap_b)
+        v_mach = min(sum_sp, tot_out_ab, tot_in_ab)
+
+    v_box = 0
+    if can_in and boxes_l:
+        avail_in_a = Counter({t: n for (sd, io, t), n in flow.items() if sd == s_a and io == "进"})
+        avail_in_b = Counter({t: n for (sd, io, t), n in flow.items() if sd == s_b and io == "进"})
+        tot_in_ab = sum(avail_in_a.values()) + sum(avail_in_b.values())
+        b_sum = 0
+        for b in boxes_l:
+            lanes = (
+                [(str(it), int(rt)) for it, rt in b["带"]]
+                if "带" in b
+                else parse_core_sinks(b.get("收货") or [])
+            )
+            need = Counter(lanes)
+            ca = min(avail_in_a[t] // c for t, c in need.items()) if need else 0
+            cb = min(avail_in_b[t] // c for t, c in need.items()) if need else 0
+            if ca + cb >= 1:
+                b_sum += 1
+        v_box = min(len(boxes_l), b_sum, tot_in_ab)
+
+    return v_mach, v_box
+
+
+def _max_direct_oriented_5x5_on_q(
+    specs_d: dict[str, int],
+    flow: Counter[tuple[str, str, tuple[str, int]]],
+    direct_mode: str,
+    s_a: str,
+    s_b: str,
+) -> int:
+    if direct_mode != "both":
+        return 0
+    _, s5, _, in_ports, out_ports = _spec_port_counters()
+    tot_out_ab = sum(n for (sd, io, _), n in flow.items() if sd in (s_a, s_b) and io == "出")
+    tot_in_ab = sum(n for (sd, io, _), n in flow.items() if sd in (s_a, s_b) and io == "进")
+    sum_sp = 0
+    for sp in s5:
+        cnt = specs_d.get(sp, 0)
+        if cnt <= 0:
+            continue
+        in_p = in_ports[sp]
+        out_p = out_ports[sp]
+
+        def side_out_cap(sd: str) -> int:
+            if "半圈种植" in sp:
+                ((it_o, _),) = out_p.items()
+                plant_name = it_o[0]
+                return flow[(sd, "出", (plant_name, 20))] + (flow[(sd, "出", (plant_name, 10))] // 2)
+            return min(flow[(sd, "出", t)] // p for t, p in out_p.items())
+
+        def side_in_cap(sd: str) -> int:
+            return min(flow[(sd, "进", t)] // p for t, p in in_p.items())
+
+        cap_a = min(side_out_cap(s_a), side_in_cap(s_b))
+        cap_b = min(side_out_cap(s_b), side_in_cap(s_a))
+        sum_sp += min(cnt, cap_a + cap_b)
+    return min(sum_sp, tot_out_ab, tot_in_ab)
+
+
 def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
     """0ms 严密零假割算术、贴墙净宽/净高、面积+T_min 与四边 Hall 区间容量筛（任意供电模式均成立）。
 
@@ -608,12 +862,273 @@ def check_arith_l1_plus_infeasible(q: dict[str, Any]) -> tuple[bool, str]:
         if is_bare_impossible((n0, n1, n2), w_eff, h_eff):
             return True, "bare_table_on_eff_dims"
 
+    # 计算净内部区域 [gx_lo..gx_hi] x [gy_lo..gy_hi] 上的固定物阻断列/行（ow_blk/oh_blk 与全封死无走带列 ow_full/oh_full）
+    gx_lo = x0 + strip_left
+    gx_hi = x0 + w - 1
+    gy_lo = y0
+    gy_hi = y0 + h - 1 - strip_bot
+    ow_blk = {3: 0, 4: 0, 5: 0}
+    oh_blk = {3: 0, 4: 0, 5: 0}
+    ow_full = 0
+    oh_full = 0
+    if w_eff > 0 and h_eff > 0:
+        for gx in range(gx_lo, gx_hi + 1):
+            m_run = cur_run = 0
+            for gy in range(gy_lo, gy_hi + 1):
+                if (gx, gy) in fixed_cells:
+                    cur_run = 0
+                else:
+                    cur_run += 1
+                    if cur_run > m_run:
+                        m_run = cur_run
+            if m_run < 3:
+                ow_blk[3] += 1
+            if m_run < 4:
+                ow_blk[4] += 1
+            if m_run < 5:
+                ow_blk[5] += 1
+            if m_run == 0 and all((gx, gy) in fixed_cells for gy in range(y0, y0 + h)):
+                ow_full += 1
+        for gy in range(gy_lo, gy_hi + 1):
+            m_run = cur_run = 0
+            for gx in range(gx_lo, gx_hi + 1):
+                if (gx, gy) in fixed_cells:
+                    cur_run = 0
+                else:
+                    cur_run += 1
+                    if cur_run > m_run:
+                        m_run = cur_run
+            if m_run < 3:
+                oh_blk[3] += 1
+            if m_run < 4:
+                oh_blk[4] += 1
+            if m_run < 5:
+                oh_blk[5] += 1
+            if m_run == 0 and all((gx, gy) in fixed_cells for gx in range(x0, x0 + w)):
+                oh_full += 1
+
+    # 族 A (A1..A5, A6_strict) & 族 D2：一维/窄中跨度传感器行 LP 对偶刚体加权线性不等式
+    if (n0 + n1 + n2) > 0:
+        if w_eff - ow_blk[3] < 3 or h_eff - oh_blk[3] < 3:
+            return True, "A1_clear_span_lt_3"
+        k0_half = (n0 + 1) // 2
+        for s_eff, l_eff, ob in ((h_eff, w_eff, ow_blk), (w_eff, h_eff, oh_blk)):
+            if s_eff == 3:
+                if n1 > 0 or n2 > 0 or 3 * n0 + ob[3] > l_eff:
+                    return True, "A2_span_3_packing"
+            elif s_eff == 4:
+                if n1 > 0 or 3 * n0 + 6 * n2 + ob[3] > l_eff:
+                    return True, "A3_span_4_packing"
+            elif s_eff == 5:
+                if 3 * n0 + 5 * n1 + 6 * n2 + ob[3] > l_eff:
+                    return True, "A4_span_5_packing"
+            elif s_eff == 6:
+                if 3 * k0_half + 5 * n1 + 4 * n2 + ob[3] > l_eff:
+                    return True, "A5_span_6_dual"
+            elif s_eff == 7:
+                if (
+                    5 * n1 + 4 * n2 + ob[4] > l_eff
+                    or 3 * n0 + 10 * n1 + 12 * n2 + 3 * ob[3] > 3 * l_eff
+                    or 3 * n0 + 10 * n1 + 6 * n2 + 2 * ob[3] > 2 * l_eff
+                ):
+                    return True, "A5_span_7_dual"
+            elif s_eff == 8:
+                if (
+                    5 * n1 + 3 * n2 + ob[4] > l_eff
+                    or 3 * n0 + 5 * n1 + 6 * n2 + 2 * ob[3] > 2 * l_eff
+                    or 3 * n0 + 10 * n1 + 12 * n2 + 4 * ob[3] > 4 * l_eff
+                ):
+                    return True, "D2_span_8_dual"
+            elif s_eff == 9:
+                if 3 * n0 + 10 * n1 + 6 * n2 + 3 * ob[3] > 3 * l_eff:
+                    return True, "D2_span_9_dual"
+            elif s_eff == 10:
+                if (
+                    3 * n0 + 10 * n1 + 6 * n2 + 4 * ob[3] > 4 * l_eff
+                    or 5 * n1 + 4 * n2 + 2 * ob[4] > 2 * l_eff
+                ):
+                    return True, "D2_span_10_dual"
+            elif s_eff == 11:
+                if 3 * n0 + 5 * n1 + 6 * n2 + 3 * ob[3] > 3 * l_eff:
+                    return True, "D2_span_11_dual"
+        if n1 > 0:
+            my = h_eff // 5
+            if my == 0 or (ow_blk[5] > 0 and 5 * ((n1 + my - 1) // my) + ow_blk[5] > w_eff):
+                return True, "A6_strict_5x5_col_block"
+            mx = w_eff // 5
+            if mx == 0 or (oh_blk[5] > 0 and 5 * ((n1 + mx - 1) // mx) + oh_blk[5] > h_eff):
+                return True, "A6_strict_5x5_row_block"
+
+    br = q.get("边界规则") or {}
+    direct_mode = str(br.get("direct_mode", "both"))
+    half_three = bool(br.get("half_leaf_three_way", False))
+
+    # 族 B1（无需过界流配平即可判定的非 both 模式 6x4 跨度=4 禁令）
+    if n2 > 0 and (w == 4 or h == 4) and direct_mode != "both":
+        return True, "B1_span4_6x4_requires_direct_both"
+
+    # 族 C1 & C2（几何部分）：贴墙 w=4 活跃取货口中行对偶阻断 & w=5 左隙 4x6 槽位上限
+    nw_left_in = sum(
+        1 for wp in walls if wp["边"] == "左" and y0 <= int(wp["起"]) and int(wp["起"]) + 3 <= y0 + h
+    )
+    nw_bot_in = sum(
+        1 for wp in walls if wp["边"] == "下" and x0 <= int(wp["起"]) and int(wp["起"]) + 3 <= x0 + w
+    )
+    _, _, active_wall_lb, _ = min_machine_io_channels(q)
+    all_walls_inside = len(walls) == (nw_left_in + nw_bot_in)
+    act_left_lb = max(0, active_wall_lb - nw_bot_in) if (all_walls_inside and nw_left_in > 0) else 0
+    act_bot_lb = max(0, active_wall_lb - nw_left_in) if (all_walls_inside and nw_bot_in > 0) else 0
+
+    if (n0 + n1 + n2) > 0:
+        if w == 4 and nw_left_in >= 1 and act_left_lb >= 1:
+            if n0 + 2 * n2 + 2 * nw_left_in + act_left_lb > h:
+                return True, "C1_left_wall_w4_active_row_block"
+        if h == 4 and nw_bot_in >= 1 and act_bot_lb >= 1:
+            if n0 + 2 * n2 + 2 * nw_bot_in + act_bot_lb > w:
+                return True, "C1_bot_wall_h4_active_row_block"
+
+    if w == 5 and strip_left == 1 and n2 > max(0, h - 3 * nw_left_in):
+        return True, "C2_left_wall_w5_6x4_gap_cap"
+    if h == 5 and strip_bot == 1 and n2 > max(0, w - 3 * nw_bot_in):
+        return True, "C2_bot_wall_h5_6x4_gap_cap"
+
+    is_balanced = not check_material_balance(q)
+    mand_junc_lb = _count_mandatory_junctions_lb(q) if is_balanced else 0
+
     rigid_area = 9 * n0 + 25 * n1 + 24 * n2
-    t_min = compute_exact_t_min(q)
+    t_min = max(compute_exact_t_min(q), mand_junc_lb)
     if rigid_area + len(fixed_cells) + unplaced_fixed_area + t_min > w * h:
         return True, "area_plus_tmin_overflow"
 
-    direct_mode = str((q.get("边界规则") or {}).get("direct_mode", "both"))
+    # 族 B1 (端口流消元) / B2_strict / C2 (右/上边直连容量) / D3_strict / D4（仅在完整物料守恒契约上启用）
+    if is_balanced and (n0 + n1 + n2) > 0:
+        specs_d = {str(k): int(v) for k, v in (q.get("规格") or {}).items() if int(v) > 0}
+        boxes_l = list(q.get("成品箱") or [])
+        s3, _, s64, in_ports, out_ports = _spec_port_counters()
+        flow: Counter[tuple[str, str, tuple[str, int]]] = Counter()
+        side_pin_cnt: Counter[str] = Counter()
+        for p in q.get("过界带") or []:
+            sd_p = str(p["边"])
+            flow[(sd_p, str(p["向"]), (str(p["货"]), int(p["速"])))] += 1
+            side_pin_cnt[sd_p] += 1
+
+        # B1: h==4 (sym w==4) 下 6x4 端口 100% 直连对边过界流 + 异侧消元不等式
+        if n2 > 0:
+            for span_val, s_a, s_b in ((h, "上", "下"), (w, "左", "右")):
+                if span_val != 4:
+                    continue
+                in_dem: Counter[tuple[str, int]] = Counter()
+                out_dem: Counter[tuple[str, int]] = Counter()
+                for sp in s64:
+                    cnt = specs_d.get(sp, 0)
+                    if cnt <= 0:
+                        continue
+                    for t, p_c in in_ports[sp].items():
+                        in_dem[t] += p_c * cnt
+                    for t, p_c in out_ports[sp].items():
+                        out_dem[t] += p_c * cnt
+                    ((t_out, _),) = out_ports[sp].items()
+                    for t_in, p_in in in_ports[sp].items():
+                        if p_in * cnt > p_in * flow[(s_a, "出", t_out)] + flow[(s_a, "进", t_in)]:
+                            return True, "B1_span4_6x4_cross_side_ports"
+                        if p_in * cnt > p_in * flow[(s_b, "出", t_out)] + flow[(s_b, "进", t_in)]:
+                            return True, "B1_span4_6x4_cross_side_ports"
+                for t, dem in in_dem.items():
+                    if dem > flow[(s_a, "进", t)] + flow[(s_b, "进", t)]:
+                        return True, "B1_span4_6x4_in_port_sum"
+                for t, dem in out_dem.items():
+                    if dem > flow[(s_a, "出", t)] + flow[(s_b, "出", t)]:
+                        return True, "B1_span4_6x4_out_port_sum"
+
+        # C2: 贴左墙 w=5 (对称贴底墙 h=5) 下 4x6 右侧/上侧 100% 直连过界容量
+        if n2 > 0 and w == 5 and strip_left == 1:
+            if direct_mode == "none":
+                return True, "C2_left_wall_w5_no_direct"
+            g0 = max(0, h - 3 * nw_left_in)
+            for sp in s64:
+                cnt = specs_d.get(sp, 0)
+                if cnt <= 0:
+                    continue
+                ((t_out, _),) = out_ports[sp].items()
+                n_in_tot = sum(in_ports[sp].values())
+                cap_r = min(flow[("右", "出", t_out)], g0 // n_in_tot) if direct_mode in ("both", "out_only") else 0
+                cap_l = (
+                    min(g0, min(flow[("右", "进", t)] // p_c for t, p_c in in_ports[sp].items()))
+                    if direct_mode == "both"
+                    else 0
+                )
+                if cnt > cap_r + cap_l:
+                    return True, "C2_left_wall_w5_right_direct_cap"
+        if n2 > 0 and h == 5 and strip_bot == 1:
+            if direct_mode == "none":
+                return True, "C2_bot_wall_h5_no_direct"
+            g0 = max(0, w - 3 * nw_bot_in)
+            for sp in s64:
+                cnt = specs_d.get(sp, 0)
+                if cnt <= 0:
+                    continue
+                ((t_out, _),) = out_ports[sp].items()
+                n_in_tot = sum(in_ports[sp].values())
+                cap_t = min(flow[("上", "出", t_out)], g0 // n_in_tot) if direct_mode in ("both", "out_only") else 0
+                cap_b = (
+                    min(g0, min(flow[("上", "进", t)] // p_c for t, p_c in in_ports[sp].items()))
+                    if direct_mode == "both"
+                    else 0
+                )
+                if cnt > cap_t + cap_b:
+                    return True, "C2_bot_wall_h5_top_direct_cap"
+
+        # B2_strict: h==3 (sym w==3) 3x3 竖向直连上限与横向走线列耦合（仅扣全封死无走带列 ow_full/oh_full）
+        can_any_direct = direct_mode != "none"
+        n_mach3 = sum(specs_d.get(sp, 0) for sp in s3)
+        n_box = len(boxes_l)
+        if n0 > 0 and h == 3:
+            v_m, v_b = _max_direct_oriented_3x3_on_q(specs_d, boxes_l, flow, direct_mode, half_three, "上", "下")
+            d_left = 1 if (can_any_direct and strip_left == 0 and side_pin_cnt["左"] > 0) else 0
+            d_right = 1 if (can_any_direct and side_pin_cnt["右"] > 0) else 0
+            w_clear = w_eff - ow_full
+            if 6 * n0 + 2 * n_mach3 + n_box > 2 * w_clear + 2 * v_m + v_b + d_left + d_right:
+                return True, "B2_strict_h3_3x3_track_cols"
+        if n0 > 0 and w == 3:
+            v_m, v_b = _max_direct_oriented_3x3_on_q(specs_d, boxes_l, flow, direct_mode, half_three, "左", "右")
+            d_top = 1 if (can_any_direct and side_pin_cnt["上"] > 0) else 0
+            d_bot = 1 if (can_any_direct and strip_bot == 0 and side_pin_cnt["下"] > 0) else 0
+            h_clear = h_eff - oh_full
+            if 6 * n0 + 2 * n_mach3 + n_box > 2 * h_clear + 2 * v_m + v_b + d_top + d_bot:
+                return True, "B2_strict_w3_3x3_track_rows"
+
+        # D3_strict: h==5 (sym w==5) 5x5 直连上限与 3x3/6x4 缝隙走带供给耦合（仅扣 ow_full/oh_full）
+        if n1 > 0 and h == 5:
+            v5 = _max_direct_oriented_5x5_on_q(specs_d, flow, direct_mode, "上", "下")
+            d_left = 1 if (can_any_direct and strip_left == 0 and side_pin_cnt["左"] > 0) else 0
+            d_right = 1 if (can_any_direct and side_pin_cnt["右"] > 0) else 0
+            if 4 * n0 + 12 * n1 + 10 * n2 + 2 * ow_full > 2 * w_eff + 2 * v5 + d_left + d_right:
+                return True, "D3_strict_h5_5x5_track_cols"
+        if n1 > 0 and w == 5:
+            v5 = _max_direct_oriented_5x5_on_q(specs_d, flow, direct_mode, "左", "右")
+            d_top = 1 if (can_any_direct and side_pin_cnt["上"] > 0) else 0
+            d_bot = 1 if (can_any_direct and strip_bot == 0 and side_pin_cnt["下"] > 0) else 0
+            if 4 * n0 + 12 * n1 + 10 * n2 + 2 * oh_full > 2 * h_eff + 2 * v5 + d_top + d_bot:
+                return True, "D3_strict_w5_5x5_track_rows"
+
+        # D4: 贴满墙 w==4, h==3*nw_left (对称 h==4, w==3*nw_bot) 零墙隙封死 3x3 制造机横向朝向
+        if n_mach3 > 0 and w == 4 and nw_left_in >= 1 and h == 3 * nw_left_in:
+            if h == 3:
+                v_m, _ = _max_direct_oriented_3x3_on_q(specs_d, boxes_l, flow, direct_mode, half_three, "上", "下")
+                if n_mach3 > v_m:
+                    return True, "D4_left_wall_w4_h3_no_horiz"
+            elif h == 6 and act_left_lb >= 1:
+                if direct_mode == "none" or (side_pin_cnt["上"] + side_pin_cnt["下"]) == 0:
+                    return True, "D4_left_wall_w4_h6_no_horiz"
+        if n_mach3 > 0 and h == 4 and nw_bot_in >= 1 and w == 3 * nw_bot_in:
+            if w == 3:
+                v_m, _ = _max_direct_oriented_3x3_on_q(specs_d, boxes_l, flow, direct_mode, half_three, "左", "右")
+                if n_mach3 > v_m:
+                    return True, "D4_bot_wall_h4_w3_no_horiz"
+            elif w == 6 and act_bot_lb >= 1:
+                if direct_mode == "none" or (side_pin_cnt["左"] + side_pin_cnt["右"]) == 0:
+                    return True, "D4_bot_wall_h4_w6_no_horiz"
+
     direct_out_ok = direct_mode in ("out_only", "both")
     # w==1 左墙取货口中格朝右直出、h==1 下墙取货口中格朝上直出（仅限 direct_out_ok 且该侧有出矿过界带）
     wall_direct_mouths: dict[str, set[tuple[int, int]]] = {

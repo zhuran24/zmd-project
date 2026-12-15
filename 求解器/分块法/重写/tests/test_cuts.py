@@ -31,8 +31,10 @@ from 重写.cuts import (
     is_rule_dim_monotone,
     normalize_cut_rule,
     reconstruct_contract_from_rule,
+    rule_involved_items,
     rule_matches_contract,
     rule_subsumes,
+    symmetric_variants,
     validate_external_cut_record,
 )
 from 重写.leaf import prove_relaxation_infeasible
@@ -543,10 +545,10 @@ class TestMonotonicityAntichainThreeStepAblationAndL1Mis(unittest.TestCase):
         lib = CutLibrary()
         ev = {"engine": "CP-SAT", "status": "INFEASIBLE", "mode": "test"}
         lib.publish(narrow_exact, ev)
-        self.assertEqual(len(lib.active_variants()), 2)  # 6x7 与 7x6 转置变体
+        self.assertEqual(len(lib.active_variants()), 4)  # D4 四向流变体（左->右, 右->左, 上->下, 下->上）
         lib.publish(base_exact, ev)
-        # 8x8 的两个主对角转置变体应完全吞并 6x7 与 7x6 两个旧窄变体（总活跃变体保持 2 而非 4，且全部为 8x8）！
-        self.assertEqual(len(lib.active_variants()), 2)
+        # 8x8 的四个 D4 流向变体应完全吞并 6x7/7x6 四个旧窄变体（总活跃变体保持 4 而非 8，且全部为 8x8）！
+        self.assertEqual(len(lib.active_variants()), 4)
         self.assertTrue(all(v["w"] == 8 and v["h"] == 8 for _, v in lib.active_variants()))
 
     def test_3x3_fit_5x5_three_step_ablation_emits_two_orthogonal_single_axis_cuts_never_double_none(
@@ -941,6 +943,389 @@ class TestAcceptParallelSplitAndCulpritExtraction(unittest.TestCase):
         assert r_unp is not None
         self.assertEqual((r_unp["w"], r_unp["h"]), (6, 6))
         self.assertEqual(calls_unproven, [(6, 6)])
+
+
+class TestBandwidthOverhaulD4HypergraphPeriodicAndMis(unittest.TestCase):
+    def test_d4_full_symmetry_group_core_axis_flip_and_wall_rotations(self) -> None:
+        # 1) 无固定物非对称规则 -> 完整 D4 8 变体
+        asym_empty = {
+            "kind": "exact_relaxed",
+            "static_only": True,
+            "w": 6,
+            "h": 8,
+            "fixture": {"walls": [], "wall_ore_quota": [0, 0], "core": None, "reserves": []},
+            "shapes": [1, 0, 0],
+            "specs": {"炼蓝铁块": 1},
+            "boxes": [],
+            "face": [["上", "出", "蓝铁块", 20, 1], ["左", "进", "蓝铁矿", 20, 1]],
+            "pinned_segments": None,
+            "power_scope": "relaxed_ignore",
+            "direct_mode": "both",
+            "allow_boundary_bridge": True,
+            "allow_product_merge": True,
+            "half_leaf_three_way": True,
+        }
+        self.assertEqual(len(symmetric_variants(asym_empty)), 8)
+
+        # 2) 定框含核非对称规则 -> 完整 D4 8 变体，对角/90度旋转自动翻转取货轴 "左右" <-> "上下" 及出矿边向
+        core_rule = {
+            "kind": "exact_relaxed",
+            "static_only": True,
+            "w": 11,
+            "h": 12,
+            "fixture": {
+                "walls": [],
+                "wall_ore_quota": [0, 0],
+                "core": {
+                    "rel_pos": [1, 2],
+                    "取货轴": "左右",
+                    "出矿": [["左", 1, "源矿"]] if False else [["源矿", 1, "左"]],
+                    "收货": [["高容谷地电池", 4, 1]],
+                },
+                "reserves": [],
+            },
+            "shapes": [0, 0, 0],
+            "specs": {},
+            "boxes": [],
+            "face": [["下", "进", "高容谷地电池", 4, 1], ["左", "出", "源矿", 20, 1]],
+            "pinned_segments": None,
+            "power_scope": "relaxed_ignore",
+            "direct_mode": "both",
+            "allow_boundary_bridge": True,
+            "allow_product_merge": True,
+            "half_leaf_three_way": True,
+        }
+        v_core = symmetric_variants(core_rule)
+        self.assertEqual(len(v_core), 8)
+        axes_seen = {v["fixture"]["core"]["取货轴"] for v in v_core}
+        self.assertEqual(axes_seen, {"左右", "上下"})
+        self.assertTrue(
+            any(
+                v["w"] == 12
+                and v["h"] == 11
+                and v["fixture"]["core"]["取货轴"] == "上下"
+                and v["fixture"]["core"]["出矿"] == [["源矿", 1, "上"]]
+                for v in v_core
+            )
+        )
+
+        # 3) 单侧墙非对称规则 -> D4 4 变体（含左墙 <-> 底墙 90 度旋转互通）
+        single_wall_rule = {
+            "kind": "exact_relaxed",
+            "static_only": True,
+            "w": 6,
+            "h": 8,
+            "fixture": {
+                "walls": [["左", 1, "左"]],
+                "wall_ore_quota": [1, 0],
+                "core": None,
+                "reserves": [],
+            },
+            "shapes": [1, 0, 0],
+            "specs": {"炼蓝铁块": 1},
+            "boxes": [],
+            "face": [["上", "出", "蓝铁块", 20, 1]],
+            "pinned_segments": None,
+            "power_scope": "relaxed_ignore",
+            "direct_mode": "both",
+            "allow_boundary_bridge": True,
+            "allow_product_merge": True,
+            "half_leaf_three_way": True,
+        }
+        v_sw = symmetric_variants(single_wall_rule)
+        self.assertEqual(len(v_sw), 4)
+        self.assertTrue(any(v["w"] == 8 and v["h"] == 6 and v["fixture"]["walls"][0][0] == "下" for v in v_sw))
+
+        # 4) 左+底双墙非对称规则 -> 副对角翻折 2 变体
+        double_wall_rule = {
+            "kind": "L1",
+            "static_only": True,
+            "w": 6,
+            "h": 8,
+            "fixture": {
+                "walls": [["下", 1, "下"], ["左", 4, "左下"]],
+                "core": None,
+                "reserves": [],
+            },
+            "shapes": [0, 1, 0],
+        }
+        v_dw = symmetric_variants(double_wall_rule)
+        self.assertEqual(len(v_dw), 2)
+        self.assertTrue(
+            any(
+                v["w"] == 8
+                and v["h"] == 6
+                and v["fixture"]["walls"] == [["下", 2, "下"], ["左", 3, "左下"]]
+                for v in v_dw
+            )
+        )
+
+    def test_1c9ee003_heterochromatic_parallel_witness_not_killed_and_flex_split_boundary(self) -> None:
+        from 重写.leaf import solve_leaf
+
+        # 真实割 6e22a459（7x6 贴左双墙，炼蓝铁块->碎蓝铁块 异色串联无解）旋转后为 6x7 贴底双墙；
+        # 真实见证 1c9ee003（6x5 贴底双墙，2 台碎源矿同色并联可行）在严格标签双射超图下绝不被误杀！
+        cut_6e22a459 = {
+            "kind": "exact_relaxed",
+            "static_only": True,
+            "w": 7,
+            "h": 6,
+            "fixture": {
+                "core": None,
+                "reserves": [],
+                "wall_ore_quota": [2, 0],
+                "walls": [["左", 0, "左"], ["左", 3, "左"]],
+            },
+            "shapes": [2, 0, 0],
+            "specs": {"炼蓝铁块": 1, "碎蓝铁块": 1},
+            "boxes": [],
+            "face": [["右", "出", "蓝铁矿", 20, 1], ["右", "出", "蓝铁粉末", 20, 1]],
+            "pinned_segments": None,
+            "power_scope": "relaxed_ignore",
+            "direct_mode": "both",
+            "allow_boundary_bridge": True,
+            "allow_product_merge": True,
+            "half_leaf_three_way": True,
+        }
+        self.assertTrue(cold_reverify_rule(cut_6e22a459, timeout_s=10.0))
+
+        lib = CutLibrary()
+        lib.publish(cut_6e22a459, {"engine": "CP-SAT", "status": "INFEASIBLE", "mode": "unit_6e22a459"})
+
+        q_1c9ee003 = _make_q(
+            [25, 65, 6, 5],
+            {"碎源矿": 2},
+            walls=[
+                {"边": "下", "起": 25, "矿": "源矿"},
+                {"边": "下", "起": 28, "矿": "源矿"},
+            ],
+            pins=[
+                {"id": 0, "边": "上", "向": "出", "货": "源石粉末", "速": 20, "段": [25, 30], "格": None},
+                {"id": 1, "边": "上", "向": "出", "货": "源石粉末", "速": 20, "段": [25, 30], "格": None},
+            ],
+            power_mode="relaxed_shared_pool",
+            direct_mode="both",
+            allow_boundary_bridge=True,
+            half_leaf_three_way=True,
+        )
+        res_1c9 = solve_leaf(q_1c9ee003, budget_s=10.0, workers=1)
+        self.assertEqual(res_1c9.status, "FEASIBLE")
+        self.assertEqual(lib.violated_by(q_1c9ee003), [])
+
+        # flex_split 红线：5x5 框砂叶整圈种植 (左进@20 -> 上出@20) 无解，但 5x5 砂叶半圈种植 (左进@20 -> 右双出@10) 可行绝不误杀；
+        # 而真正同构的 5x5 荞花整圈种植 (下进@20 -> 右出@20) 必须通过跨色超图双射命中并返回原生颜色变体！
+        q_full_plant_5x5 = _make_q(
+            [10, 10, 5, 5],
+            {"砂叶整圈种植": 1},
+            pins=[
+                {"id": 0, "边": "左", "向": "进", "货": "砂叶种子", "速": 20, "段": [10, 14], "格": None},
+                {"id": 1, "边": "上", "向": "出", "货": "砂叶", "速": 20, "段": [10, 14], "格": None},
+            ],
+            allow_boundary_bridge=False,
+            allow_product_merge=False,
+        )
+        r_fp = lib.record_infeasible(q_full_plant_5x5, budget_s=15.0)
+        self.assertIsNotNone(r_fp)
+
+        q_half_plant_5x5 = _make_q(
+            [10, 10, 5, 5],
+            {"砂叶半圈种植": 1},
+            pins=[
+                {"id": 0, "边": "左", "向": "进", "货": "砂叶种子", "速": 20, "段": [10, 14], "格": None},
+                {"id": 1, "边": "右", "向": "出", "货": "砂叶", "速": 10, "段": [10, 14], "格": None},
+                {"id": 2, "边": "右", "向": "出", "货": "砂叶", "速": 10, "段": [10, 14], "格": None},
+            ],
+            allow_boundary_bridge=False,
+            allow_product_merge=False,
+        )
+        self.assertFalse(prove_relaxation_infeasible(q_half_plant_5x5, 5.0))
+        self.assertEqual(lib.violated_by(q_half_plant_5x5), [])
+
+        q_iso_buckwheat = _make_q(
+            [10, 10, 5, 5],
+            {"荞花整圈种植": 1},
+            pins=[
+                {"id": 0, "边": "下", "向": "进", "货": "荞花种子", "速": 20, "段": [10, 14], "格": None},
+                {"id": 1, "边": "右", "向": "出", "货": "荞花", "速": 20, "段": [10, 14], "格": None},
+            ],
+            allow_boundary_bridge=False,
+            allow_product_merge=False,
+        )
+        hits_iso = lib.violated_by(q_iso_buckwheat)
+        self.assertEqual(len(hits_iso), 1)
+        self.assertEqual(hits_iso[0]["specs"], {"荞花整圈种植": 1})
+
+    def test_periodic_wall_sandbox_single_axis_ablation_and_passthrough_mis_color_projection(self) -> None:
+        # 1) L1 贴周期左墙单轴消融：[0, 0, 5, 9] 含 3 座左墙 + 1 台 5x5 -> 解锁 {w: 5, h: None, periodic_wall_axes: ["h"]}
+        lib_l1 = CutLibrary()
+        q_l1_per = _make_q(
+            [0, 0, 5, 9],
+            {"砂叶整圈种植": 1},
+            walls=[{"边": "左", "起": 3 * j, "矿": "源矿"} for j in range(3)],
+        )
+        st_l1, r_l1 = lib_l1.l1_screen(q_l1_per, budget_s=10.0)
+        self.assertEqual(st_l1, "INFEASIBLE")
+        assert r_l1 is not None
+        self.assertEqual(r_l1["w"], 5)
+        self.assertIsNone(r_l1["h"])
+        self.assertEqual(r_l1.get("periodic_wall_axes"), ["h"])
+        for v_l1 in symmetric_variants(r_l1):
+            self.assertTrue(cold_reverify_rule(v_l1, timeout_s=10.0))
+
+        # 命中更高周期左墙 [0, 0, 5, 15] 与旋转周期底墙 [0, 65, 15, 5]，严格放行稀疏墙 [0, 0, 5, 15]
+        self.assertGreaterEqual(
+            len(
+                lib_l1.violated_by(
+                    _make_q(
+                        [0, 0, 5, 15],
+                        {"砂叶整圈种植": 1},
+                        walls=[{"边": "左", "起": 3 * j, "矿": "源矿"} for j in range(5)],
+                    )
+                )
+            ),
+            1,
+        )
+        self.assertGreaterEqual(
+            len(
+                lib_l1.violated_by(
+                    _make_q(
+                        [0, 65, 15, 5],
+                        {"砂叶整圈种植": 1},
+                        walls=[{"边": "下", "起": 3 * j, "矿": "源矿"} for j in range(5)],
+                    )
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            lib_l1.violated_by(
+                _make_q(
+                    [0, 0, 5, 15],
+                    {"砂叶整圈种植": 1},
+                    walls=[{"边": "左", "起": 0, "矿": "源矿"}],
+                )
+            ),
+            [],
+        )
+
+        # 2) exact_relaxed 纯借道带对 MIS 剥离 + 周期左墙消高 + 颜色投影子集单调匹配 + D4 底墙旋转命中！
+        lib_er = CutLibrary()
+        q_er_noisy = _make_q(
+            [0, 6, 6, 6],
+            {"研致密蓝铁": 1},
+            walls=[
+                {"边": "左", "起": 6, "矿": "蓝铁矿"},
+                {"边": "左", "起": 9, "矿": "蓝铁矿"},
+            ],
+            wall_ore_quota={"蓝铁矿": 2, "源矿": 0},
+            pins=[
+                {"id": 0, "边": "右", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [6, 11], "格": None},
+                {"id": 1, "边": "右", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [6, 11], "格": None},
+                {"id": 2, "边": "右", "向": "进", "货": "砂叶粉末", "速": 20, "段": [6, 11], "格": None},
+                {"id": 3, "边": "右", "向": "出", "货": "致密蓝铁粉末", "速": 20, "段": [6, 11], "格": None},
+                {"id": 4, "边": "右", "向": "出", "货": "蓝铁矿", "速": 20, "段": [6, 11], "格": None},
+                {"id": 5, "边": "右", "向": "出", "货": "蓝铁矿", "速": 20, "段": [6, 11], "格": None},
+                {"id": 6, "边": "上", "向": "进", "货": "荞花粉末", "速": 20, "段": [1, 5], "格": None},
+                {"id": 7, "边": "下", "向": "出", "货": "荞花粉末", "速": 20, "段": [1, 5], "格": None},
+                {"id": 8, "边": "右", "向": "进", "货": "钢质瓶", "速": 20, "段": [6, 11], "格": None},
+                {"id": 9, "边": "下", "向": "出", "货": "钢质瓶", "速": 20, "段": [1, 5], "格": None},
+            ],
+            direct_mode="none",
+            allow_boundary_bridge=False,
+            allow_product_merge=False,
+            half_leaf_three_way=False,
+        )
+        r_er = lib_er.record_infeasible(q_er_noisy, budget_s=25.0)
+        self.assertIsNotNone(r_er)
+        assert r_er is not None
+        self.assertEqual(r_er["kind"], "exact_relaxed")
+        inv_items = rule_involved_items(r_er)
+        self.assertNotIn("荞花粉末", inv_items)
+        self.assertNotIn("钢质瓶", inv_items)
+        self.assertEqual(r_er["w"], 6)
+        self.assertIsNone(r_er["h"])
+        self.assertEqual(r_er.get("periodic_wall_axes"), ["h"])
+        for v_er in symmetric_variants(r_er):
+            self.assertTrue(cold_reverify_rule(v_er, timeout_s=15.0))
+
+        # 额外携带无关机器 (碎源矿) + 源矿墙口 + 钢块借道流的更高块 [0, 6, 6, 15] 及底墙旋转块 [0, 64, 15, 6] 均单调命中
+        q_tall_extra = _make_q(
+            [0, 6, 6, 15],
+            {"研致密蓝铁": 1, "碎源矿": 1},
+            walls=[
+                {"边": "左", "起": 6 + 3 * j, "矿": ("蓝铁矿" if j < 2 else "源矿")}
+                for j in range(5)
+            ],
+            wall_ore_quota={"蓝铁矿": 2, "源矿": 3},
+            pins=[
+                {"id": 0, "边": "右", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [6, 20], "格": None},
+                {"id": 1, "边": "右", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [6, 20], "格": None},
+                {"id": 2, "边": "右", "向": "进", "货": "砂叶粉末", "速": 20, "段": [6, 20], "格": None},
+                {"id": 3, "边": "右", "向": "出", "货": "致密蓝铁粉末", "速": 20, "段": [6, 20], "格": None},
+                {"id": 4, "边": "右", "向": "出", "货": "蓝铁矿", "速": 20, "段": [6, 20], "格": None},
+                {"id": 5, "边": "右", "向": "出", "货": "蓝铁矿", "速": 20, "段": [6, 20], "格": None},
+                {"id": 6, "边": "右", "向": "出", "货": "源石粉末", "速": 20, "段": [6, 20], "格": None},
+                {"id": 7, "边": "右", "向": "出", "货": "源矿", "速": 20, "段": [6, 20], "格": None},
+                {"id": 8, "边": "右", "向": "出", "货": "源矿", "速": 20, "段": [6, 20], "格": None},
+                {"id": 9, "边": "上", "向": "进", "货": "钢块", "速": 20, "段": [1, 5], "格": None},
+                {"id": 10, "边": "下", "向": "出", "货": "钢块", "速": 20, "段": [1, 5], "格": None},
+            ],
+            direct_mode="none",
+            allow_boundary_bridge=False,
+            allow_product_merge=False,
+            half_leaf_three_way=False,
+        )
+        self.assertGreaterEqual(len(lib_er.violated_by(q_tall_extra)), 1)
+
+        q_bot_extra = _make_q(
+            [0, 64, 15, 6],
+            {"研致密蓝铁": 1},
+            walls=[
+                {"边": "下", "起": 3 * j, "矿": ("蓝铁矿" if j < 2 else "源矿")}
+                for j in range(5)
+            ],
+            wall_ore_quota={"蓝铁矿": 2, "源矿": 3},
+            pins=[
+                {"id": 0, "边": "上", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [0, 14], "格": None},
+                {"id": 1, "边": "上", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [0, 14], "格": None},
+                {"id": 2, "边": "上", "向": "进", "货": "砂叶粉末", "速": 20, "段": [0, 14], "格": None},
+                {"id": 3, "边": "上", "向": "出", "货": "致密蓝铁粉末", "速": 20, "段": [0, 14], "格": None},
+                {"id": 4, "边": "上", "向": "出", "货": "蓝铁矿", "速": 20, "段": [0, 14], "格": None},
+                {"id": 5, "边": "上", "向": "出", "货": "蓝铁矿", "速": 20, "段": [0, 14], "格": None},
+                {"id": 6, "边": "上", "向": "出", "货": "源矿", "速": 20, "段": [0, 14], "格": None},
+                {"id": 7, "边": "上", "向": "出", "货": "源矿", "速": 20, "段": [0, 14], "格": None},
+                {"id": 8, "边": "上", "向": "出", "货": "源矿", "速": 20, "段": [0, 14], "格": None},
+            ],
+            direct_mode="none",
+            allow_boundary_bridge=False,
+            allow_product_merge=False,
+            half_leaf_three_way=False,
+        )
+        self.assertGreaterEqual(len(lib_er.violated_by(q_bot_extra)), 1)
+
+        # 稀疏左墙 [0, 6, 6, 15]（仅 2 座墙，下方白地可横放 6x4）绝不误杀！
+        q_sparse = _make_q(
+            [0, 6, 6, 15],
+            {"研致密蓝铁": 1},
+            walls=[
+                {"边": "左", "起": 6, "矿": "蓝铁矿"},
+                {"边": "左", "起": 9, "矿": "蓝铁矿"},
+            ],
+            wall_ore_quota={"蓝铁矿": 2, "源矿": 0},
+            pins=[
+                {"id": 0, "边": "右", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [6, 20], "格": None},
+                {"id": 1, "边": "右", "向": "进", "货": "蓝铁粉末", "速": 20, "段": [6, 20], "格": None},
+                {"id": 2, "边": "右", "向": "进", "货": "砂叶粉末", "速": 20, "段": [6, 20], "格": None},
+                {"id": 3, "边": "右", "向": "出", "货": "致密蓝铁粉末", "速": 20, "段": [6, 20], "格": None},
+                {"id": 4, "边": "右", "向": "出", "货": "蓝铁矿", "速": 20, "段": [6, 20], "格": None},
+                {"id": 5, "边": "右", "向": "出", "货": "蓝铁矿", "速": 20, "段": [6, 20], "格": None},
+            ],
+            direct_mode="none",
+            allow_boundary_bridge=False,
+            allow_product_merge=False,
+            half_leaf_three_way=False,
+        )
+        self.assertEqual(lib_er.violated_by(q_sparse), [])
 
 
 if __name__ == "__main__":

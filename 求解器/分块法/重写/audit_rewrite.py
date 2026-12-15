@@ -426,7 +426,7 @@ def _is_excluded_subpath(path: Path, runs_root: Path) -> bool:
     rel_parts = path.relative_to(runs_root).parts
     if not rel_parts:
         return False
-    return rel_parts[0] in {"tmp", "build", "gate1", "lower_build", "lower_run", "lower_indep", "lower_indep_build"}
+    return rel_parts[0] in {"tmp", "bw_tmp", "bw_worktree", "audit_lab", "build", "gate1", "lower_build", "lower_run", "lower_indep", "lower_indep_build"}
 
 
 def collect_new_benchmark_positives(runs_root: Path) -> dict[str, dict[str, Any]]:
