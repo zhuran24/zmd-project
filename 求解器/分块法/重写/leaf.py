@@ -2037,13 +2037,20 @@ def _racer_relax_prover_entry(
             conn.send(("UNDETERMINED", "timeout"))
             return
 
-        # 2) 再跑完整逐格无桩 `relaxed_ignore`（保留当前块全部定口与局部禁口/禁桥前提）
+        # 2) 再跑完整逐格纯无桩 `relaxed_ignore`（显式将副本供电设为 relaxed_ignore，且 _skip_l1_plus=True 免重复跑 L1+）
+        q_pure_rel = copy.deepcopy(qn)
+        q_pure_rel["供电"] = {
+            "mode": "relaxed_ignore",
+            "fixed_poles": [],
+            "forbidden_poles": [],
+        }
         is_inf = prove_relaxation_infeasible(
-            qn,
+            q_pure_rel,
             rem,
             workers=n_threads,
             drop_pin_slots=False,
             drop_seam_forbids=False,
+            _skip_l1_plus=True,
         )
         if is_inf:
             conn.send(("INFEASIBLE", "relaxed_ignore"))
@@ -2116,8 +2123,8 @@ def solve_leaf(
     """`E3_HybridRace` 零比例魔数单块并发竞速求解器（支持 `墙口配额` 与 `forbid_bridge_cells`）。
 
     - 入口 0ms 跑 `check_arith_l1_plus_infeasible`（无解即 `status="INFEASIBLE", proven_infeasible=True, power_mode="relaxed_ignore"`）；
-    - 核槽 >= 3 核时：`1E 核 C++ router.cpp` || `1E 核 L1+ + 逐格 relaxed_ignore` || `其余核带桩精确 CP-SAT` 三路零预扣并发竞速；
-    - 核槽 == 2 核（或核槽 == 1 核且刚体总数 >= 3）时：`C++ router.cpp` || `带桩精确 CP-SAT` 双路零预扣并发竞速（严格共享绑在当前分配核集内，绝不越界偷核）；
+    - `pmode != "relaxed_ignore"` 且启用并发竞速（核槽 >= 2 核，或核槽 == 1 核且刚体总数 >= 3）时：`C++ router.cpp` || `L1+ + 逐格 relaxed_ignore 无桩快速证死器` || `带桩精确 CP-SAT` 三路零预扣并发竞速（>=3 核独占分核；2 核槽 [c0, c1] 下 exact 独占首核 P 核 [c0]、cpp_heur 与 relax 共享次核 [c1] 分时竞速；1 核槽 [c0] 下三路同绑 [c0]，绝不越界偷核，确保无桩证死器 100% 在场）；
+    - `pmode == "relaxed_ignore"` 且启用并发竞速时：`C++ router.cpp` || `无桩精确 CP-SAT` 双路零预扣并发竞速；
     - 核槽 == 1 核且刚体总数 <= 2 时：进程内干净精确 CP-SAT；
     - 完备性铁律：唯有零多样化排除约束的完备模型严格证死时 `proven_infeasible=True`；超时/启发式未搜出一律 `UNKNOWN`。
     """
@@ -2182,7 +2189,7 @@ def solve_leaf(
             workers=n_workers,
         )
 
-    # E3_HybridRace: P 核优先给带桩精确 CP-SAT，尾部 E 核分给 1 核 C++ router 与（>=3 核时）1 核无桩证死器
+    # E3_HybridRace: 只要 pmode != "relaxed_ignore"，任何并发核槽（含 2 核与 1 核槽）均 100% 保持三路竞速
     rem_race = deadline - monotonic()
     if rem_race <= 0.0:
         return LeafResult(
@@ -2200,10 +2207,25 @@ def solve_leaf(
     ppid = os.getpid()
     racers: list[tuple[str, Connection, multiprocessing.Process]] = []
 
-    if pmode != "relaxed_ignore" and n_workers >= 3:
-        c_heur = [ordered_c[-1]] if ordered_c else []
-        c_rel = [ordered_c[-2]] if len(ordered_c) >= 2 else []
-        c_ex = ordered_c[:-2] if len(ordered_c) >= 3 else []
+    if pmode != "relaxed_ignore":
+        if len(ordered_c) >= 3:
+            c_heur = [ordered_c[-1]]
+            c_rel = [ordered_c[-2]]
+            c_ex = ordered_c[:-2]
+        elif len(ordered_c) == 2:
+            # 2 核槽 [c0, c1]：exact 独占首核 P 核 [c0]，cpp_heur 与 relax 共享尾核 [c1] 分时竞速（严格绑在 ordered_c 内零越界）
+            c_ex = [ordered_c[0]]
+            c_heur = [ordered_c[1]]
+            c_rel = [ordered_c[1]]
+        elif len(ordered_c) == 1:
+            # 1 核槽 [c0]：三路同绑 [c0] 由 OS 分时竞速，严禁空亲和集越界偷核
+            c_ex = [ordered_c[0]]
+            c_heur = [ordered_c[0]]
+            c_rel = [ordered_c[0]]
+        else:
+            c_heur = []
+            c_rel = []
+            c_ex = []
         ex_threads = max(1, n_workers - 2)
 
         r_h, w_h = ctx.Pipe(duplex=False)
@@ -2372,6 +2394,7 @@ def prove_relaxation_infeasible(
     *,
     drop_pin_slots: bool = False,
     drop_seam_forbids: bool = True,
+    _skip_l1_plus: bool = False,
 ) -> bool:
     """单核/多核严密无桩放宽证死器（专供 `CutLibrary` 提炼零误杀永久宽割、冷重解复核与 `E3_HybridRace` 无桩证死）。"""
     q_rel = copy.deepcopy(q)
@@ -2409,22 +2432,23 @@ def prove_relaxation_infeasible(
         return False
 
     deadline_rel = monotonic() + max(0.0, float(budget_s))
-    if _check_entry_arith_l1_plus_infeasible(qn):
-        return True
+    if not _skip_l1_plus:
+        if _check_entry_arith_l1_plus_infeasible(qn):
+            return True
 
-    from .bare_table import solve_l1_plus_cpsat
+        from .bare_table import solve_l1_plus_cpsat
 
-    rem_l1p = max(0.0, deadline_rel - monotonic())
-    if rem_l1p <= 0.0:
-        return False
-    out_l1p = solve_l1_plus_cpsat(
-        qn,
-        budget_s=rem_l1p,
-        workers=max(1, int(workers)),
-    )
-    st_l1p = out_l1p[0] if isinstance(out_l1p, tuple) else out_l1p
-    if st_l1p == "INFEASIBLE":
-        return True
+        rem_l1p = max(0.0, deadline_rel - monotonic())
+        if rem_l1p <= 0.0:
+            return False
+        out_l1p = solve_l1_plus_cpsat(
+            qn,
+            budget_s=rem_l1p,
+            workers=max(1, int(workers)),
+        )
+        st_l1p = out_l1p[0] if isinstance(out_l1p, tuple) else out_l1p
+        if st_l1p == "INFEASIBLE":
+            return True
 
     rem_blk = deadline_rel - monotonic()
     if rem_blk <= 0.0:

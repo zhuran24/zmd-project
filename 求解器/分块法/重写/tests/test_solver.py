@@ -1447,6 +1447,136 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
         for b_seen in seen_leaf_cut_budgets:
             self.assertLessEqual(b_seen, 1)
 
+    def test_composite_layer_tau_child_per_wave_luby_no_inflation_and_full_8_waves_join(
+        self,
+    ) -> None:
+        """复合子树层彻底消除 rem_after_part / m_act 首轮膨胀：每波独立享有 Luby(k)*tau_child，坏分法首波即停换分法，好分法 8 波累计超单波标尺仍全员合拢！"""
+        from time import sleep as _sleep
+        import 重写.solver as solver_mod
+        from 重写.parallel import is_atomic_leaf
+        from 重写.seam import SeamJoinResult
+        from 重写.upper import PartitionPlan
+
+        q_root = make_problem("219", empty_rect=[6, 6])
+        # 构造 8 个 > C_LEAF_MAX (24 台) 的复合大区子块（无内部跨缝带以便聚焦波次调度与合拢）
+        districts_p1 = [
+            normalize_contract(
+                {
+                    "根框": [70, 70],
+                    "框": [0, idx * 8, 70, 8],
+                    "规格": {"炼蓝铁块": 24},
+                    "成品箱": [],
+                    "墙口": [],
+                    "空地": [],
+                    "过界带": [],
+                }
+            )
+            for idx in range(8)
+        ]
+        districts_p2 = [
+            normalize_contract(
+                {
+                    "根框": [70, 70],
+                    "框": [idx * 8, 0, 8, 70],
+                    "规格": {"炼蓝铁块": 24},
+                    "成品箱": [],
+                    "墙口": [],
+                    "空地": [],
+                    "过界带": [],
+                }
+            )
+            for idx in range(8)
+        ]
+        for qd in districts_p1 + districts_p2:
+            self.assertFalse(is_atomic_leaf(qd))
+
+        orig_propose = solver_mod.propose_partition
+        orig_join = solver_mod.solve_and_join_children
+        seen_avoids: list[int] = []
+        seen_per_child_budgets: list[float | None] = []
+        seen_cancel_flags: list[bool | None] = []
+        seen_total_budgets: list[float] = []
+        part_calls = {"n": 0}
+
+        w_ok = _FallbackWitness(
+            manifest={"版本": 1, "施工": [], "开局": []},
+            pins=[],
+            poles=[],
+            new_poles=[],
+            occupied_cells=set(),
+            exposed_ports=[],
+            nets=[],
+            bodies=[],
+        )
+
+        def _fake_comp_propose(q_arg: dict[str, Any], **kw: Any) -> PartitionPlan:
+            part_calls["n"] += 1
+            seen_avoids.append(len(kw.get("avoid_plans") or []))
+            blks = districts_p1 if part_calls["n"] == 1 else districts_p2
+            return PartitionPlan(
+                status="FEASIBLE",
+                parent_q=q_arg,
+                blocks=[copy.deepcopy(b) for b in blks],
+                tiling_kind=f"comp_{part_calls['n']}",
+                cross_belts=0,
+                elapsed_s=1 / 4,
+            )
+
+        def _fake_comp_join(
+            parent_q_arg: dict[str, Any], blocks_arg: list[dict[str, Any]], **kw: Any
+        ) -> SeamJoinResult:
+            per_cb = kw.get("per_child_budget_s")
+            seen_per_child_budgets.append(float(per_cb) if per_cb is not None else None)
+            seen_cancel_flags.append(kw.get("cancel_on_unknown"))
+            seen_total_budgets.append(float(kw["budget_s"]))
+            if len(seen_per_child_budgets) == 1:
+                # k=1 (luby=1): 模拟第 1 波大区耗尽单波窗口 (0.25s) 返回 UNKNOWN 并立即止损
+                return SeamJoinResult(
+                    status="CHILD_UNKNOWN",
+                    unknown_indices=list(range(8)),
+                    verified_time_s=1 / 4,
+                    stats={"cancelled_early": True, "trigger_unknown_idx": 0},
+                )
+            # k=2 (luby=1): 模拟好分法 8 波大区依次各花 0.12s (单波 < 0.25s，8 波累计 0.96s > 3 * 0.25s！) 连续解通合拢！
+            _sleep(1 / 10)
+            return SeamJoinResult(
+                status="FEASIBLE",
+                witness=w_ok,
+                child_witnesses=[w_ok for _ in range(8)],
+                pools={i: [w_ok] for i in range(8)},
+                block_obs_s={i: 3 / 25 for i in range(8)},
+                verified_time_s=24 / 25,
+            )
+
+        cut_lib = CutLibrary()
+        try:
+            solver_mod.propose_partition = _fake_comp_propose  # type: ignore[assignment]
+            solver_mod.solve_and_join_children = _fake_comp_join  # type: ignore[assignment]
+            out = solve_node(
+                q_root,
+                config=SolverConfig(workers=16, total_workers=16, portfolio_lanes=1),
+                cut_library=cut_lib,
+                deadline=monotonic() + 320,
+                root_k=8,
+                solve_leaf_fn=lambda *_a, **_kw: _StubLeafOut("UNKNOWN"),
+                prove_relaxed_fn=None,
+            )
+        finally:
+            solver_mod.propose_partition = orig_propose  # type: ignore[assignment]
+            solver_mod.solve_and_join_children = orig_join  # type: ignore[assignment]
+
+        self.assertEqual(out.status, "FEASIBLE")
+        self.assertEqual(len(cut_lib), 0)
+        self.assertEqual(len(seen_per_child_budgets), 2)
+        # 即使父 deadline 高达 320s (320/8 = 40s)，首轮单大区波次标尺也严格由 dt_part=0.25s 定标，绝无 40s 膨胀！
+        self.assertIsNotNone(seen_per_child_budgets[0])
+        self.assertAlmostEqual(float(seen_per_child_budgets[0] or 0.0), 1 / 4, places=2)
+        self.assertEqual(seen_cancel_flags, [True, True])
+        # 父级总封顶保持充裕 (> 300s)，保障好分法 8 波累计耗时 > 单波窗口时仍能一路 1/8 -> 8/8 合拢！
+        self.assertGreater(seen_total_budgets[1], 300)
+        # k=1 首波 UNKNOWN 后记入 timeout_avoid_plans，使同档 luby=1 的 k=2 自动避开坏分法旋转新分法！
+        self.assertEqual(seen_avoids, [0, 1])
+
     def test_gate1_zero_magic_and_source_hygiene_audit(self) -> None:
         hygiene = scan_source_hygiene_and_zero_coupling()
         zero_magic = scan_zero_magic_and_banned_symbols()

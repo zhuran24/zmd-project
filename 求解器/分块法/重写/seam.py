@@ -1296,6 +1296,87 @@ def _inject_static_illegal_poles(parent_q: dict[str, Any], working_qs: list[dict
                     fp_list.append([gx, gy])
 
 
+def _strip_temp_forbids_for_seam_cut(q: dict[str, Any]) -> dict[str, Any]:
+    q_clean = copy.deepcopy(q)
+    q_clean["供电"] = {
+        "mode": "relaxed_ignore",
+        "fixed_poles": [],
+        "forbidden_poles": [],
+    }
+    br_clean = dict(q_clean.get("边界规则") or {})
+    br_clean["forbid_mouth_cells"] = []
+    br_clean["forbid_bridge_cells"] = []
+    q_clean["边界规则"] = br_clean
+    return q_clean
+
+
+def _seam_l1p_prover(
+    q_c: dict[str, Any],
+    b_s: float,
+    workers: int = 1,
+    *,
+    drop_pin_slots: bool = False,
+    drop_seam_forbids: bool = True,
+    **_k: Any,
+) -> bool:
+    if b_s <= 0.0:
+        return False
+    from .bare_table import check_arith_l1_plus_infeasible, solve_l1_plus_cpsat
+
+    qw = copy.deepcopy(q_c)
+    if drop_seam_forbids:
+        br_w = dict(qw.get("边界规则") or {})
+        br_w["forbid_mouth_cells"] = []
+        br_w["forbid_bridge_cells"] = []
+        qw["边界规则"] = br_w
+    if drop_pin_slots:
+        xw, yw, ww, hw_c = (int(v) for v in qw["框"])
+        for bd in qw.get("过界带") or []:
+            sd_w = str(bd["边"])
+            bs_w, sp_w = (yw, hw_c) if sd_w in ("左", "右") else (xw, ww)
+            bd["格"] = None
+            bd["段"] = [bs_w, bs_w + max(1, sp_w) - 1]
+    if check_arith_l1_plus_infeasible(qw)[0]:
+        return True
+    return (
+        solve_l1_plus_cpsat(qw, budget_s=b_s, workers=max(1, int(workers)))[0]
+        == "INFEASIBLE"
+    )
+
+
+def _record_seam_l1_plus_infeasible(
+    cut_library: CutLibrary | None,
+    q_orig: dict[str, Any],
+    deadline_cap: float,
+    dt_prove: float,
+    stage_tag: str,
+    reason: str,
+) -> int:
+    if cut_library is None or cut_library.violated_by(q_orig):
+        return 0
+    before_n = len(cut_library)
+    rem_cut = max(0.0, deadline_cap - monotonic())
+    st_l1, _ = cut_library.l1_screen(
+        q_orig,
+        budget_s=rem_cut,
+        prove_elapsed_s=None,
+        ablate=True,
+        source={"stage": stage_tag},
+    )
+    if st_l1 != "INFEASIBLE":
+        q_clean = _strip_temp_forbids_for_seam_cut(q_orig)
+        cut_library.record_infeasible(
+            q_clean,
+            already_proven_relaxed=True,
+            prove_fn=_seam_l1p_prover,
+            power_scope="relaxed_ignore",
+            budget_s=max(0.0, deadline_cap - monotonic()),
+            prove_elapsed_s=max(float(dt_prove), 0.001),
+            source={"stage": stage_tag, "reason": reason},
+        )
+    return max(0, len(cut_library) - before_n)
+
+
 def solve_and_join_children(
     parent_q: dict[str, Any],
     blocks: Sequence[dict[str, Any]],
@@ -1309,6 +1390,9 @@ def solve_and_join_children(
     interface_policy: InterfacePolicy | str = InterfacePolicy.PARALLEL_POOL_JOIN,
     power_policy: PowerPolicy | str = PowerPolicy.SHARED_RELAXED_CUT,
     budget_s: float,
+    per_child_budget_s: float | None = None,
+    cancel_on_unknown: bool | None = None,
+    allow_composite_concentration: bool = True,
     max_witnesses: int = 1,
     workers: int = 1,
     threads_per_leaf: int = 1,
@@ -1316,7 +1400,7 @@ def solve_and_join_children(
     core_ids: Sequence[int] | None = None,
     max_conflict_rounds: int | None = None,
 ) -> SeamJoinResult:
-    """`A_SingleClean_K1` 零魔数跨缝合拢流水线（Stage A `S4` 单整洁见证 + Stage B 精确微型选口 + Stage C 最小覆盖选桩与批量消解）。"""
+    """`A_SingleClean_K1` 零魔数跨缝合拢流水线（含复合 AND 兄弟前置全员 Exact L1+ 快筛、集中配核与 UNKNOWN 立即止损）。"""
     t0 = monotonic()
     if solve_leaf_fn is None:
         from .leaf import solve_leaf as solve_leaf_fn  # type: ignore
@@ -1326,10 +1410,13 @@ def solve_and_join_children(
         except Exception:
             prove_relaxed_fn = None
 
+    from .bare_table import check_arith_l1_plus_infeasible, solve_l1_plus_cpsat
+    from .leaf import prove_relaxation_infeasible as _default_prove_relaxation
     from .parallel import (
         HardwareProfile,
         _compute_block_rho,
         execute_subblock_batch,
+        is_atomic_leaf,
     )
 
     ipol = (
@@ -1408,7 +1495,15 @@ def solve_and_join_children(
         func_indices = [i for i in range(m) if not pools[i]]
         corr_indices = []
 
-    todo_func: list[int] = []
+    has_composite = bool(allow_composite_concentration) and any(
+        not is_atomic_leaf(q) for q in blocks_list
+    )
+    eff_cancel_on_unknown = (
+        has_composite if cancel_on_unknown is None else bool(cancel_on_unknown)
+    )
+
+    # 前置全员快筛门禁 Pass 1：永久宽割库 -> WitnessHub 0ms 复用 -> 0ms 算术/Hall Exact L1+
+    unhit_func: list[int] = []
     for idx_pos, b_i in enumerate(func_indices):
         if cut_library is not None and ipol != InterfacePolicy.UPPER_PINNED:
             if cut_library.violated_by(blocks_list[b_i]):
@@ -1431,7 +1526,84 @@ def solve_and_join_children(
                 pools[b_i].extend(hits)
                 block_obs_s.setdefault(b_i, 0.0)
                 continue
-        todo_func.append(b_i)
+        if ipol != InterfacePolicy.UPPER_PINNED:
+            t_ar0 = monotonic()
+            arith_bad, arith_rsn = check_arith_l1_plus_infeasible(blocks_list[b_i])
+            dt_ar = monotonic() - t_ar0
+            if arith_bad:
+                cut_cap_ar = (
+                    min(deadline, monotonic() + float(per_child_budget_s))
+                    if (per_child_budget_s is not None and float(per_child_budget_s) > 0.0)
+                    else deadline
+                )
+                cuts_added += _record_seam_l1_plus_infeasible(
+                    cut_library,
+                    blocks_list[b_i],
+                    cut_cap_ar,
+                    dt_ar,
+                    "seam_pre_arith_l1_plus",
+                    arith_rsn,
+                )
+                dt_now = round(monotonic() - t0, 4)
+                return SeamJoinResult(
+                    status="CHILD_INFEASIBLE",
+                    pools=pools,
+                    failed_indices=[b_i],
+                    notes=[f"子块 {b_i} 前置 0ms 算术/Hall L1+ 证死 ({arith_rsn})"],
+                    cuts_added=cuts_added,
+                    elapsed_s=dt_now,
+                    verified_time_s=dt_now,
+                )
+        unhit_func.append(b_i)
+
+    # 前置全员快筛门禁 Pass 2：复合大区按波次重装上阵前，统一按 rho 最紧优先跑毫秒级 solve_l1_plus_cpsat
+    if has_composite and unhit_func and ipol != InterfacePolicy.UPPER_PINNED:
+        ordered_pre = sorted(
+            unhit_func,
+            key=lambda idx: (_compute_block_rho(working_qs[idx]), idx),
+        )
+        for pos_pre, b_i in enumerate(ordered_pre):
+            rem_pre = deadline - monotonic()
+            if rem_pre <= 0.0:
+                break
+            rem_cnt = max(1, len(ordered_pre) - pos_pre)
+            pool_pre = (
+                min(rem_pre, float(per_child_budget_s))
+                if (per_child_budget_s is not None and float(per_child_budget_s) > 0.0)
+                else rem_pre
+            )
+            bud_l1p = pool_pre / float(rem_cnt)
+            t_lp0 = monotonic()
+            st_lp, rsn_lp = solve_l1_plus_cpsat(
+                blocks_list[b_i], budget_s=bud_l1p, workers=1
+            )
+            dt_lp = monotonic() - t_lp0
+            if st_lp == "INFEASIBLE":
+                cut_cap_lp = (
+                    min(deadline, monotonic() + float(per_child_budget_s))
+                    if (per_child_budget_s is not None and float(per_child_budget_s) > 0.0)
+                    else deadline
+                )
+                cuts_added += _record_seam_l1_plus_infeasible(
+                    cut_library,
+                    blocks_list[b_i],
+                    cut_cap_lp,
+                    dt_lp,
+                    "seam_pre_l1_plus_cpsat",
+                    rsn_lp,
+                )
+                dt_now = round(monotonic() - t0, 4)
+                return SeamJoinResult(
+                    status="CHILD_INFEASIBLE",
+                    pools=pools,
+                    failed_indices=[b_i],
+                    notes=[f"子块 {b_i} 前置全员 Exact L1+ 二维刚体/矿格快筛证死 ({rsn_lp})"],
+                    cuts_added=cuts_added,
+                    elapsed_s=dt_now,
+                    verified_time_s=dt_now,
+                )
+
+    todo_func = list(unhit_func)
 
     if todo_func:
         rem_stage_a = max(0.0, deadline - monotonic())
@@ -1439,13 +1611,16 @@ def solve_and_join_children(
             todo_func,
             working_qs,
             stage_budget_s=rem_stage_a,
+            per_block_budget_s=per_child_budget_s,
             deadline=deadline,
             hw=lane_hw,
             solve_leaf_fn=solve_leaf_fn,
             max_witnesses=1,
             cancel_on_infeasible=True,
+            cancel_on_unknown=eff_cancel_on_unknown,
             lane_cores=eff_lane_cores,
             enable_boosters=True,
+            allow_composite_concentration=allow_composite_concentration,
         )
         for k_idx, obs_v in batch_a.block_obs_s.items():
             block_obs_s[int(k_idx)] = float(obs_v)
@@ -1476,45 +1651,18 @@ def solve_and_join_children(
                         res_winner in ("arith_l1_plus", "relax_L1_plus")
                         or (
                             b_units > 16
-                            and prove_relaxed_fn is prove_relaxation_infeasible
+                            and prove_relaxed_fn is _default_prove_relaxation
                         )
                     )
                     if use_pure_l1p:
-                        from .bare_table import check_arith_l1_plus_infeasible, solve_l1_plus_cpsat
-
-                        def _seam_l1p_prover(
-                            q_c: dict[str, Any],
-                            b_s: float,
-                            workers: int = 1,
-                            *,
-                            drop_pin_slots: bool = False,
-                            drop_seam_forbids: bool = True,
-                            **_k: Any,
-                        ) -> bool:
-                            if b_s <= 0.0:
-                                return False
-                            qw = copy.deepcopy(q_c)
-                            if drop_seam_forbids:
-                                br_w = dict(qw.get("边界规则") or {})
-                                br_w["forbid_mouth_cells"] = []
-                                br_w["forbid_bridge_cells"] = []
-                                qw["边界规则"] = br_w
-                            if drop_pin_slots:
-                                xw, yw, ww, hw_c = (int(v) for v in qw["框"])
-                                for bd in qw.get("过界带") or []:
-                                    sd_w = str(bd["边"])
-                                    bs_w, sp_w = (yw, hw_c) if sd_w in ("左", "右") else (xw, ww)
-                                    bd["格"] = None
-                                    bd["段"] = [bs_w, bs_w + max(1, sp_w) - 1]
-                            if check_arith_l1_plus_infeasible(qw)[0]:
-                                return True
-                            return solve_l1_plus_cpsat(qw, budget_s=b_s, workers=max(1, int(workers)))[0] == "INFEASIBLE"
-
                         eff_seam_prover: Any = _seam_l1p_prover
                         eff_seam_dt: float | None = max(float(obs_i), 0.001)
                     else:
                         eff_seam_prover = prove_relaxed_fn
                         eff_seam_dt = float(obs_i) if obs_i > 0.0 else None
+                    cut_bud_post = max(0.0, deadline - monotonic())
+                    if per_child_budget_s is not None and float(per_child_budget_s) > 0.0:
+                        cut_bud_post = min(cut_bud_post, float(per_child_budget_s))
                     rec = cut_library.record_infeasible(
                         blocks_list[idx],
                         already_proven_relaxed=(
@@ -1523,7 +1671,7 @@ def solve_and_join_children(
                         ),
                         prove_fn=eff_seam_prover,
                         power_scope=power_scope_for_cuts,
-                        budget_s=max(0.0, deadline - monotonic()),
+                        budget_s=cut_bud_post,
                         prove_elapsed_s=eff_seam_dt,
                     )
                     if rec is not None:
@@ -1580,7 +1728,11 @@ def solve_and_join_children(
                 pools=pools,
                 unknown_indices=unknown_list,
                 notes=[f"子块 {unknown_list} 直解超时 UNKNOWN（0 假割）"],
-                stats={"boosters_launched": batch_a.boosters_launched},
+                stats={
+                    "cancelled_early": batch_a.cancelled_early,
+                    "trigger_unknown_idx": batch_a.trigger_unknown_idx,
+                    "boosters_launched": batch_a.boosters_launched,
+                },
                 block_obs_s=block_obs_s,
                 verified_time_s=dt_now,
                 elapsed_s=dt_now,
@@ -1643,6 +1795,13 @@ def solve_and_join_children(
     }
 
     # Stage B + C: 微型精确选口 + 最小覆盖选桩 + 整车道批量消解（严格单调禁集收敛，0 硬编码轮数锁）
+    if per_child_budget_s is not None and float(per_child_budget_s) > 0.0:
+        bc_window = max(float(per_child_budget_s), float(fallback_tau))
+        bc_deadline = min(deadline, monotonic() + bc_window)
+    else:
+        bc_deadline = deadline
+    bc_timed_out = False
+
     conflict_pairs_seen: set[tuple[int, int]] = set()
     slot_working_qs: dict[tuple[tuple[int, int], ...], list[dict[str, Any]]] = {}
     slot_prev_facts: dict[tuple[tuple[int, int], ...], set[tuple[Any, ...]]] = defaultdict(set)
@@ -1652,7 +1811,8 @@ def solve_and_join_children(
     while True:
         if max_conflict_rounds is not None and rounds >= int(max_conflict_rounds):
             break
-        if rounds > 0 and monotonic() >= deadline:
+        if rounds > 0 and monotonic() >= bc_deadline:
+            bc_timed_out = True
             break
         rounds += 1
 
@@ -1662,7 +1822,8 @@ def solve_and_join_children(
         current_slots: dict[int, int] | None = None
 
         if chosen is None:
-            if monotonic() >= deadline:
+            if monotonic() >= bc_deadline:
+                bc_timed_out = True
                 break
             current_slots = propose_slots_micro_cpsat(
                 working_qs,
@@ -1670,7 +1831,7 @@ def solve_and_join_children(
                 pools,
                 forbidden_slot_sets,
                 block_obs_ms=block_obs_ms,
-                budget_s=max(0.01, deadline - monotonic()),
+                budget_s=max(0.01, bc_deadline - monotonic()),
             )
             if current_slots is None:
                 notes.append(f"轮{rounds}: 所有合法公共边格位组合已穷尽")
@@ -1712,21 +1873,25 @@ def solve_and_join_children(
                 if base_tau <= 0.0:
                     base_tau = fallback_tau
                 step_cap = luby_multiplier(rounds) * base_tau
-                rem_b = max(0.0, deadline - monotonic())
+                rem_b = max(0.0, bc_deadline - monotonic())
                 step_budget = min(rem_b, step_cap) if rem_b > 0.0 else 0.0
                 if step_budget <= 0.0:
+                    bc_timed_out = True
                     break
                 sub_batch = execute_subblock_batch(
                     need_resolve,
                     cur_slot_qs,
                     stage_budget_s=step_budget,
-                    deadline=monotonic() + step_budget,
+                    per_block_budget_s=(step_budget if has_composite else None),
+                    deadline=(bc_deadline if has_composite else (monotonic() + step_budget)),
                     hw=lane_hw,
                     solve_leaf_fn=solve_leaf_fn,
                     max_witnesses=1,
                     cancel_on_infeasible=True,
+                    cancel_on_unknown=eff_cancel_on_unknown,
                     lane_cores=eff_lane_cores,
                     enable_boosters=True,
+                    allow_composite_concentration=allow_composite_concentration,
                 )
                 slot_failed = False
                 for idx_r in need_resolve:
@@ -1873,7 +2038,7 @@ def solve_and_join_children(
             parent_q,
             cur_slot_qs,
             chosen,
-            budget_s=max(0.01, deadline - monotonic()),
+            budget_s=max(0.01, bc_deadline - monotonic()),
         )
         if unique_poles is None:
             pole_conflict_records = list(pole_cs)
@@ -1926,22 +2091,25 @@ def solve_and_join_children(
             if base_tau_c <= 0.0:
                 base_tau_c = fallback_tau
             step_cap_c = luby_multiplier(rounds) * base_tau_c
-            rem_c = max(0.0, deadline - monotonic())
+            rem_c = max(0.0, bc_deadline - monotonic())
             bud_c = min(rem_c, step_cap_c) if rem_c > 0.0 else 0.0
             if bud_c <= 0.0:
+                bc_timed_out = True
                 break
 
             cre_batch = execute_subblock_batch(
                 todo_b,
                 cur_slot_qs,
                 stage_budget_s=bud_c,
-                deadline=monotonic() + bud_c,
+                per_block_budget_s=(bud_c if has_composite else None),
+                deadline=(bc_deadline if has_composite else (monotonic() + bud_c)),
                 hw=lane_hw,
                 solve_leaf_fn=solve_leaf_fn,
                 max_witnesses=1,
                 cancel_on_infeasible=False,
                 lane_cores=eff_lane_cores,
                 enable_boosters=True,
+                allow_composite_concentration=allow_composite_concentration,
             )
 
             all_mod_ok = True
@@ -1986,7 +2154,7 @@ def solve_and_join_children(
                     continue
 
             # 若某个紧块（如 3x3 满载块）必须借用骑线桩而无法自行避让，尝试一次让挡路邻块固定该骑线桩腾格
-            if not all_mod_ok and pole_conflict_records and monotonic() < deadline:
+            if not all_mod_ok and pole_conflict_records and monotonic() < bc_deadline:
                 courtesy_ok = False
                 for pc in pole_conflict_records:
                     if int(pc["owner"]) in failed_mod_blocks and pc.get("peer") is not None:
@@ -2020,19 +2188,21 @@ def solve_and_join_children(
                                 q_peer["供电"]["fixed_poles"].append(bad_pole)
                             if q_peer["供电"]["mode"] == "self_contained":
                                 q_peer["供电"]["mode"] = "fixed_shared"
-                            rem_p = max(0.0, min(luby_multiplier(rounds) * fallback_tau, deadline - monotonic()))
+                            rem_p = max(0.0, min(luby_multiplier(rounds) * fallback_tau, bc_deadline - monotonic()))
                             if rem_p > 0.0:
                                 peer_batch = execute_subblock_batch(
                                     [0],
                                     [q_peer],
                                     stage_budget_s=rem_p,
-                                    deadline=monotonic() + rem_p,
+                                    per_block_budget_s=(rem_p if has_composite else None),
+                                    deadline=(bc_deadline if has_composite else (monotonic() + rem_p)),
                                     hw=lane_hw,
                                     solve_leaf_fn=solve_leaf_fn,
                                     max_witnesses=1,
                                     cancel_on_infeasible=False,
                                     lane_cores=eff_lane_cores,
                                     enable_boosters=False,
+                                    allow_composite_concentration=allow_composite_concentration,
                                 )
                                 lr_p = peer_batch.results.get(0)
                                 if (
@@ -2084,7 +2254,7 @@ def solve_and_join_children(
                     parent_q,
                     cur_slot_qs,
                     chosen_after,
-                    budget_s=max(0.01, deadline - monotonic()),
+                    budget_s=max(0.01, bc_deadline - monotonic()),
                 )
                 if up_after is not None:
                     chosen = chosen_after
@@ -2129,6 +2299,7 @@ def solve_and_join_children(
         pools=pools,
         conflict_pairs=sorted(conflict_pairs_seen),
         notes=notes,
+        stats={"timed_out": bc_timed_out},
         block_obs_s=block_obs_s,
         verified_time_s=dt_end,
         cuts_added=cuts_added,

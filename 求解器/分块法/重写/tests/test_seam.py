@@ -540,6 +540,144 @@ class TestZeroMagicSeamJoinPipeline(unittest.TestCase):
         for w_kept in res.pools[0]:
             self.assertTrue(_witness_satisfies_slot_forbids(w_kept, q_a_fb))
 
+    def test_composite_pre_wave_all_siblings_l1_plus_screen_kills_late_district_in_ms(self) -> None:
+        """复合 AND 兄弟前置全员 Exact L1+ 快筛：第 6 号大区 L1+ 无解时在 ~0.05s 当场证死记宽割，绝不在 0 号大区上浪费求解！"""
+        from 重写.bare_table import check_arith_l1_plus_infeasible
+        from 重写.parallel import is_atomic_leaf
+
+        parent_q = _mk_q([0, 0, 70, 70], {"炼蓝铁块": 182, "砂叶半载采种": 14})
+        # 大区 0..5 与 7 均为 L1+ 可行的 24~28 台复合大区（大区 0 含 28 台最紧，按 rho 原本排第 1 波）
+        districts: list[dict] = []
+        for idx in range(8):
+            if idx == 6:
+                # 第 6 号复合大区：28 台 (14 台 5x5 + 14 台 3x3) 在 [10, 10, 30, 19] 含中部横隔空地 [10, 18, 30, 2]，
+                # 0ms 算术检查放行，但二维刚体 L1+ (solve_l1_plus_cpsat) 几毫秒即严格证死！
+                pins_6 = (
+                    [{"id": 600 + i, "边": "上", "向": "进", "货": "砂叶", "速": 10, "段": [10, 39], "格": None} for i in range(14)]
+                    + [{"id": 620 + i, "边": "下", "向": "出", "货": "砂叶种子", "速": 20, "段": [10, 39], "格": None} for i in range(14)]
+                    + [{"id": 640 + i, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 39], "格": None} for i in range(14)]
+                    + [{"id": 660 + i, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 39], "格": None} for i in range(14)]
+                )
+                q6 = _mk_q(
+                    [10, 10, 30, 19],
+                    {"砂叶半载采种": 14, "炼蓝铁块": 14},
+                    pins=pins_6,
+                    empty=[[10, 18, 30, 2]],
+                )
+                self.assertFalse(check_arith_l1_plus_infeasible(q6)[0])
+                districts.append(q6)
+            else:
+                mc = 28 if idx == 0 else 24
+                pins_ok = (
+                    [{"id": idx * 100 + i, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [0, 29], "格": None} for i in range(mc)]
+                    + [{"id": idx * 100 + 40 + i, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [0, 29], "格": None} for i in range(mc)]
+                )
+                q_ok = _mk_q([0, 0, 30, 18], {"炼蓝铁块": mc}, pins=pins_ok)
+                districts.append(q_ok)
+            self.assertFalse(is_atomic_leaf(districts[-1]))
+
+        called_frames: list[list[int]] = []
+
+        def _forbid_heavy_solve(q_sub: dict, *_a, **_kw) -> _StubLeafRes:
+            called_frames.append(list(q_sub["框"]))
+            raise AssertionError("前置全员 Exact L1+ 快筛应在启动 0 号大区前直接拦住 6 号死区！")
+
+        cut_lib = CutLibrary()
+        res = solve_and_join_children(
+            parent_q,
+            districts,
+            cut_library=cut_lib,
+            solve_leaf_fn=_forbid_heavy_solve,
+            budget_s=20.0,
+            workers=8,
+        )
+        self.assertEqual(res.status, "CHILD_INFEASIBLE")
+        self.assertEqual(res.failed_indices, [6])
+        self.assertEqual(called_frames, [])
+        self.assertGreaterEqual(len(cut_lib), 1)
+        self.assertTrue(cut_lib.violated_by(districts[6]))
+        self.assertLess(res.elapsed_s, 1.0)
+
+    def test_composite_unknown_early_stop_persists_feasible_witness_hub_and_zero_fake_cuts(self) -> None:
+        """复合 AND 批次单区 UNKNOWN 立即止损：后续波次 0 执行、0 假割，且已解 FEASIBLE 大区已落盘 WitnessHub 供后续 0ms 命中！"""
+        from tempfile import TemporaryDirectory
+        from 重写.accept import safe_tmpdir
+        from 重写.leaf import verify_leaf_contract_in_memory
+        from 重写.parallel import WitnessHub, is_atomic_leaf
+
+        # 构造 17 台 (> C_LEAF_MAX=16，属真复合大区！) 炼蓝铁块大区 d0 ([10, 5, 51, 3]，顶进底出双侧直连)
+        n_m = 17
+        pins_d0 = (
+            [{"id": i, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 60], "格": None} for i in range(n_m)]
+            + [{"id": 100 + i, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 60], "格": None} for i in range(n_m)]
+        )
+        d0 = _mk_q([10, 5, 51, 3], {"炼蓝铁块": n_m}, pins=pins_d0, power_mode="relaxed_ignore")
+        self.assertFalse(is_atomic_leaf(d0))
+        lr_d0 = solve_leaf(d0, budget_s=6.0, max_witnesses=1, workers=2)
+        self.assertEqual(lr_d0.status, "FEASIBLE")
+        wit_d0 = lr_d0.witnesses[0]
+        self.assertTrue(verify_leaf_contract_in_memory(d0, wit_d0)["通过"])
+
+        # d1, d2, d3 依次更松 (rho 递增)：d0 最紧第 1 波 -> FEASIBLE；d1 次紧第 2 波 -> UNKNOWN；d2, d3 必须被早停跳过！
+        def _mk_loose_comp(tag_base: int, width_box: int) -> dict:
+            p_l = (
+                [{"id": tag_base + i, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 10 + width_box - 1], "格": None} for i in range(n_m)]
+                + [{"id": tag_base + 50 + i, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 10 + width_box - 1], "格": None} for i in range(n_m)]
+            )
+            return _mk_q([10, 20, width_box, 12], {"炼蓝铁块": n_m}, pins=p_l, power_mode="relaxed_ignore")
+
+        d1 = _mk_loose_comp(200, 22)
+        d2 = _mk_loose_comp(300, 26)
+        d3 = _mk_loose_comp(400, 30)
+        parent_q = _mk_q([0, 0, 70, 70], {"炼蓝铁块": n_m * 4}, power_mode="relaxed_ignore")
+
+        executed_widths: list[int] = []
+
+        def _wave_spy(q_sub: dict, *_a, **_kw):
+            w_box = int(q_sub["框"][2])
+            executed_widths.append(w_box)
+            if w_box == 51:
+                return lr_d0
+            return _StubLeafRes("UNKNOWN", [], proven_infeasible=False)
+
+        with TemporaryDirectory(dir=str(safe_tmpdir())) as td:
+            hub = WitnessHub.from_dirs(run_dir=Path(td) / "run", shared_hub_dir=Path(td) / "hub", resume=False)
+            cut_lib = CutLibrary()
+            res1 = solve_and_join_children(
+                parent_q,
+                [d0, d1, d2, d3],
+                cut_library=cut_lib,
+                witness_hub=hub,
+                solve_leaf_fn=_wave_spy,
+                budget_s=15.0,
+                per_child_budget_s=2.0,
+                workers=8,
+            )
+            self.assertEqual(res1.status, "CHILD_UNKNOWN")
+            # d0 (w=51) 解出 FEASIBLE，d1 (w=22) 返回 UNKNOWN 后当场早停，d2 (w=26) 与 d3 (w=30) 0 次执行！
+            self.assertEqual(executed_widths, [51, 22])
+            # 严守完备性铁律：UNKNOWN 早停绝不产任何假割！
+            self.assertEqual(len(cut_lib), 0)
+            # d0 的复合大区正例见证已持久化落盘至 WitnessHub！
+            self.assertEqual(len(hub), 1)
+            self.assertEqual(len(hub.lookup_witnesses(d0, max_witnesses=1)), 1)
+
+            # 第 2 轮重入时：d0 直接 0ms 命中 WitnessHub 跳过重算，仅启动 d1 (w=22)！
+            executed_widths.clear()
+            res2 = solve_and_join_children(
+                parent_q,
+                [d0, d1, d2, d3],
+                cut_library=cut_lib,
+                witness_hub=hub,
+                solve_leaf_fn=_wave_spy,
+                budget_s=15.0,
+                per_child_budget_s=2.0,
+                workers=8,
+            )
+            self.assertEqual(res2.status, "CHILD_UNKNOWN")
+            self.assertEqual(executed_widths, [22])
+            self.assertEqual(len(cut_lib), 0)
+
     def test_track2_source_hygiene_and_zero_magic_gate(self) -> None:
         """Track 2 负责的 6 份源码与单测文件零违禁词、零旧魔数符号、零字节码门禁。"""
         rewrite_dir = Path(__file__).resolve().parents[1]

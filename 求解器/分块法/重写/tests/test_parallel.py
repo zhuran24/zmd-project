@@ -41,8 +41,11 @@ from 重写.parallel import (
     WorkLeaseBook,
     detect_available_cores,
     detect_available_mem_gib,
+    composite_frontier_core_demand,
     detect_physical_p_e_cores,
+    estimate_composite_leaf_count,
     execute_subblock_batch,
+    is_atomic_leaf,
     luby_multiplier,
     measure_process_rss_gib,
     count_online_hub_sessions,
@@ -111,6 +114,45 @@ class _ProcProbeResult:
     elapsed_s: float = 0.0
     engine: str = "mp_probe"
     stats: dict = field(default_factory=dict)
+
+
+def _top_level_composite_wave_probe_worker(
+    q: dict,
+    budget_s: float,
+    max_witnesses: int = 1,
+    workers: int = 1,
+    *,
+    core_ids: list[int] | None = None,
+) -> _ProcProbeResult:
+    t0 = monotonic()
+    # 最紧块（规格含 32 台）耗时 0.12s 返回 FEASIBLE；次紧块（规格含 30 台）返回 UNKNOWN 触发 AND 早停
+    m_cnt = sum(int(v) for v in (q.get("规格") or {}).values())
+    sleep(0.10)
+    if m_cnt >= 32:
+        return _ProcProbeResult(
+            status="FEASIBLE",
+            witnesses=["dummy_wit"],
+            proven_infeasible=False,
+            elapsed_s=round(monotonic() - t0, 4),
+            stats={
+                "workers": int(workers),
+                "core_count": len(core_ids) if core_ids is not None else int(workers),
+                "received_budget_s": round(float(budget_s), 4),
+                "machines": m_cnt,
+            },
+        )
+    return _ProcProbeResult(
+        status="UNKNOWN",
+        witnesses=[],
+        proven_infeasible=False,
+        elapsed_s=round(monotonic() - t0, 4),
+        stats={
+            "workers": int(workers),
+            "core_count": len(core_ids) if core_ids is not None else int(workers),
+            "received_budget_s": round(float(budget_s), 4),
+            "machines": m_cnt,
+        },
+    )
 
 
 def _top_level_timed_worker(
@@ -641,6 +683,71 @@ class TestGlobalBestWorkUnitsAndPIDLeaseBook(unittest.TestCase):
             self.assertFalse(book1.try_acquire("u_remote", "shard0-main"))
             atomic_write_json(lease_hub / "active_sessions.json", {"online_shards": [0]})
             self.assertTrue(book1.try_acquire("u_remote", "shard0-main"))
+
+
+class TestCompositeSubtreeFrontierConcentrationAndUnknownEarlyStop(unittest.TestCase):
+    def test_composite_vs_atomic_core_quantum_and_unknown_and_early_stop(self) -> None:
+        """复合大区按 D_i = 3 * k_i 集中喂满车道核（消除除以 8 稀释），每波独立享有 per_block_budget_s 且单波 UNKNOWN 立即止损。"""
+        q_atomic = _make_subblock([0, 0, 14, 14], {"炼蓝铁块": 6})
+        self.assertTrue(is_atomic_leaf(q_atomic))
+        self.assertEqual(estimate_composite_leaf_count(q_atomic), 1)
+        self.assertEqual(composite_frontier_core_demand(q_atomic), 3)
+
+        # 构造 8 个典型 d=0 复合大区（26~32 台制造机，框约 25x22 = 550 格）
+        # idx=5 放 32 台最紧 (rho 最小 -> 第 1 波)，idx=2 放 30 台次紧 (-> 第 2 波返回 UNKNOWN)，其余 6 个放 26~28 台应被早停跳过！
+        machine_counts = [26, 27, 30, 26, 28, 32, 27, 26]
+        districts = [
+            _make_subblock([0, 0, 25, 22], {"炼蓝铁块": mc})
+            for mc in machine_counts
+        ]
+        for qd in districts:
+            self.assertFalse(is_atomic_leaf(qd))
+            self.assertGreaterEqual(estimate_composite_leaf_count(qd), 4)
+            self.assertGreaterEqual(composite_frontier_core_demand(qd), 12)
+
+        # 12 核与 16 核车道：单波集中全车道核攻坚 1 个大区 (par=1, threads=12/16, waves=8)
+        hw_12 = HardwareProfile.detect(total_workers=12, mem_gib=32.0, enable_portfolio=False)
+        self.assertEqual(hw_12.plan_batch(8, q_list=districts), (1, 12, 8))
+        hw_16 = HardwareProfile.detect(total_workers=16, mem_gib=64.0, enable_portfolio=False)
+        self.assertEqual(hw_16.plan_batch(8, q_list=districts), (1, 16, 8))
+        # 24 核大车道：并发 <= 2 个大区，每个在跑大区均分得 >= 12 核
+        hw_24 = HardwareProfile.detect(total_workers=24, mem_gib=80.0, enable_portfolio=False)
+        par_24, th_24, _ = hw_24.plan_batch(8, q_list=districts)
+        self.assertLessEqual(par_24, 2)
+        self.assertGreaterEqual(th_24, 12)
+        # 原子叶层保持 S4 8 兄弟同时铺满
+        atomic_8 = [copy.deepcopy(q_atomic) for _ in range(8)]
+        self.assertEqual(hw_16.plan_batch(8, q_list=atomic_8), (8, 2, 1))
+
+        # 实跑 16 核车道（模拟核令牌 0..15）：
+        # 第 1 波（idx=5, 32 台）拿到满 16 核与 1.5s 窗口解出 FEASIBLE（耗时 ~0.1s）；
+        # 第 2 波（idx=2, 30 台）同样拿到满 16 核与独立完整的 1.5s 窗口（绝不被第 1 波扣减！），返回 UNKNOWN 后立即早停剩余 6 波！
+        now0 = monotonic()
+        outcome = execute_subblock_batch(
+            list(range(8)),
+            districts,
+            stage_budget_s=120.0,
+            per_block_budget_s=1.5,
+            deadline=now0 + 120.0,
+            hw=hw_16,
+            solve_leaf_fn=_top_level_composite_wave_probe_worker,
+            cancel_on_infeasible=True,
+            cancel_on_unknown=True,
+            lane_cores=list(range(16)),
+        )
+        self.assertEqual(outcome.parallel_workers, 1)
+        self.assertEqual(outcome.threads_per_leaf, 16)
+        self.assertTrue(outcome.cancelled_early)
+        self.assertIsNone(outcome.trigger_infeasible_idx)
+        self.assertEqual(outcome.trigger_unknown_idx, 2)
+        self.assertEqual(set(outcome.results.keys()), {5, 2})
+        self.assertEqual(len(outcome.cancelled_indices), 6)
+        self.assertEqual(outcome.results[5].status, "FEASIBLE")
+        self.assertEqual(outcome.results[5].stats["workers"], 16)
+        self.assertAlmostEqual(outcome.results[5].stats["received_budget_s"], 1.5, delta=0.05)
+        self.assertEqual(outcome.results[2].status, "UNKNOWN")
+        self.assertEqual(outcome.results[2].stats["workers"], 16)
+        self.assertAlmostEqual(outcome.results[2].stats["received_budget_s"], 1.5, delta=0.05)
 
 
 class TestTrack2HygieneAndZeroBytecodeGate(unittest.TestCase):

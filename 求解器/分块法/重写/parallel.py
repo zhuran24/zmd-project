@@ -62,8 +62,10 @@ from .leaf import (
 from .seam import min_cost_bipartite_assign
 from .spec import (
     BOX_MAX_INLETS,
+    C_LEAF_MAX,
     CORE_INLET_TOTAL,
     CORE_OUTLET_TOTAL,
+    F_MIN_HONEST,
     FacilityPolicy,
     ORES,
     RATE_UNIT,
@@ -71,6 +73,7 @@ from .spec import (
     SPECS,
     UNIT_SIZES,
     boundary_cell,
+    compute_true_net_free,
     machine_body_area,
     normalize_contract,
     parse_core_ores,
@@ -83,6 +86,12 @@ _MIN_EMPTY_SHORT_SIDE: int = 6
 _MIN_EMPTY_AREA: int = _MIN_EMPTY_SHORT_SIDE * _MIN_EMPTY_SHORT_SIDE
 # 上层自由长方形切分默认内生槽位规模（与 FreeRectPartitioner K_max 对齐）
 _STRUCTURAL_PARTITION_SLOTS: int = 8
+# 原子叶 E3_HybridRace 三路异构竞速引擎数（cpp_heur, relax, exact）与非平凡切分最小槽数
+_E3_HYBRID_RACE_WAYS: int = 3
+_MIN_PARTITION_SLOTS: int = 2
+_N_ZERO_SURV_MACHINES: int = max(
+    idx for idx, val in enumerate(F_MIN_HONEST) if int(val) == 0
+)
 _KIB_PER_GIB: float = float(1024 * 1024)
 _BYTES_PER_GIB: float = float(1024 ** 3)
 
@@ -361,6 +370,128 @@ def _structural_max_slots() -> int:
     return _STRUCTURAL_PARTITION_SLOTS
 
 
+def is_atomic_leaf(q: dict[str, Any]) -> bool:
+    """判定子块契约是否为一步直解的原子叶（`n_units <= C_LEAF_MAX` 且满足 `F_MIN_HONEST`，或不可再几何切分）。"""
+    qn = normalize_contract(q)
+    total_machines = sum(int(v) for v in (qn.get("规格") or {}).values())
+    total_units = total_machines + len(qn.get("成品箱") or [])
+    w, h = int(qn["框"][2]), int(qn["框"][3])
+    if total_machines < _MIN_PARTITION_SLOTS or (w * h < _MIN_PARTITION_SLOTS):
+        return True
+    if total_units > C_LEAF_MAX:
+        return False
+    if total_machines <= _N_ZERO_SURV_MACHINES:
+        return True
+    nf = int(compute_true_net_free(qn)["net_free"])
+    return total_machines < len(F_MIN_HONEST) and nf >= int(F_MIN_HONEST[total_machines])
+
+
+def estimate_composite_leaf_count(q: dict[str, Any]) -> int:
+    """基于 `C_LEAF_MAX` 与 `F_MIN_HONEST` 零赤字叶量子求复合子树在下一层展开的诚实原子叶数 `k_i`（0 魔数）。"""
+    if is_atomic_leaf(q):
+        return 1
+    qn = normalize_contract(q)
+    m_mach = sum(int(v) for v in (qn.get("规格") or {}).values())
+    n_units = m_mach + len(qn.get("成品箱") or [])
+    k_max = _structural_max_slots()
+    k_cap = max(_MIN_PARTITION_SLOTS, (n_units + C_LEAF_MAX - 1) // C_LEAF_MAX)
+    k_honest = min(
+        k_max,
+        (m_mach + _N_ZERO_SURV_MACHINES - 1) // max(1, _N_ZERO_SURV_MACHINES),
+    )
+    return max(k_cap, k_honest)
+
+
+def composite_frontier_core_demand(q: dict[str, Any]) -> int:
+    """计算子块内在叶前沿异构竞速核需求：原子叶为 3 核（E3 三路），复合子树为 `D_i = 3 * k_i` 核。"""
+    return _E3_HYBRID_RACE_WAYS * estimate_composite_leaf_count(q)
+
+
+def _plan_wave_slot_allocations(
+    cand_indices: Sequence[int],
+    q_list: Sequence[dict[str, Any]],
+    avail_tokens: int,
+    lane_capacity: int,
+    *,
+    has_composite: bool,
+    allow_under_quantum_single: bool,
+) -> list[int]:
+    """规划当前波次可并发启动的前缀子块数与各槽分核数（原子叶全铺 S4；复合子树按 `min(C_lane, D_i)` 集中喂核）。"""
+    if not cand_indices or avail_tokens <= 0:
+        return []
+    if not has_composite:
+        p = max(1, min(avail_tokens, len(cand_indices)))
+        base_q, rem_q = divmod(avail_tokens, p)
+        return [base_q + (1 if s < rem_q else 0) for s in range(p)]
+
+    cap = max(1, int(lane_capacity))
+    reqs = [min(cap, composite_frontier_core_demand(q_list[bi])) for bi in cand_indices]
+    p = 0
+    acc = 0
+    for r_val in reqs:
+        if acc + r_val <= avail_tokens:
+            acc += r_val
+            p += 1
+        else:
+            break
+    if p == 0:
+        return [avail_tokens] if allow_under_quantum_single else []
+    if p == 1:
+        return [avail_tokens]
+    alloc = list(reqs[:p])
+    surplus = avail_tokens - sum(alloc)
+    for s in range(surplus):
+        alloc[s % p] += 1
+    return alloc
+
+
+def _distribute_tokens_by_quotas(
+    tokens_pool: Sequence[int | None], quotas: Sequence[int]
+) -> tuple[list[list[int | None]], list[int | None]]:
+    """将已按 P 核优先排好序的核令牌按 `quotas` 轮转交错装桶，保证各并发槽对称均衡获得物理 P/E 核。"""
+    p = len(quotas)
+    total_take = min(len(tokens_pool), sum(quotas))
+    buckets: list[list[int | None]] = [[] for _ in range(p)]
+    if p == 0 or total_take <= 0:
+        return buckets, list(tokens_pool)
+    cursor = 0
+    for tok in tokens_pool[:total_take]:
+        while len(buckets[cursor]) >= quotas[cursor]:
+            cursor = (cursor + 1) % p
+        buckets[cursor].append(tok)
+        cursor = (cursor + 1) % p
+    return buckets, list(tokens_pool[total_take:])
+
+
+def _count_planned_waves(
+    indices_seq: Sequence[int],
+    q_list: Sequence[dict[str, Any]],
+    total_tokens: int,
+    *,
+    has_composite: bool,
+) -> int:
+    if not indices_seq:
+        return 0
+    if not has_composite:
+        par = max(1, min(total_tokens, len(indices_seq)))
+        return (len(indices_seq) + par - 1) // par
+    waves_cnt = 0
+    pos = 0
+    n_items = len(indices_seq)
+    while pos < n_items:
+        alloc = _plan_wave_slot_allocations(
+            indices_seq[pos:],
+            q_list,
+            total_tokens,
+            total_tokens,
+            has_composite=True,
+            allow_under_quantum_single=True,
+        )
+        pos += max(1, len(alloc))
+        waves_cnt += 1
+    return max(1, waves_cnt)
+
+
 def _compute_block_rho(q: dict[str, Any]) -> float:
     """计算子块真实净余量率 `rho = net_free / area`（优先委托 `spec.compute_true_net_free`）。"""
     try:
@@ -524,10 +655,35 @@ class HardwareProfile:
             "e_cores": list(self.e_cores),
         }
 
-    def plan_batch(self, num_tasks: int) -> tuple[int, int, int]:
-        """对 `num_tasks` 个同层待解子块按零饥饿 S4 原则规划 `(并发进程数, 单子块基准核数, 波次数)`。"""
-        n = max(1, int(num_tasks))
+    def plan_batch(
+        self, num_tasks: int, q_list: Sequence[dict[str, Any]] | None = None
+    ) -> tuple[int, int, int]:
+        """对 `num_tasks` 个同层待解子块规划 `(并发进程数, 单子块基准核数, 波次数)`（原子叶 S4 全铺；复合子树集中喂核）。"""
         lane_budget = self.cores_per_lane
+        if q_list is not None and len(q_list) > 0:
+            ordered = sorted(
+                range(len(q_list)),
+                key=lambda i: (_compute_block_rho(q_list[i]), i),
+            )
+            has_comp = any(not is_atomic_leaf(q_list[i]) for i in ordered)
+            if has_comp:
+                alloc0 = _plan_wave_slot_allocations(
+                    ordered,
+                    q_list,
+                    lane_budget,
+                    lane_budget,
+                    has_composite=True,
+                    allow_under_quantum_single=True,
+                )
+                par = max(1, len(alloc0))
+                leaf_th = max(1, lane_budget // par)
+                while self.portfolio_lanes * par * leaf_th > self.total_cores and leaf_th > 1:
+                    leaf_th -= 1
+                waves = _count_planned_waves(
+                    ordered, q_list, lane_budget, has_composite=True
+                )
+                return par, leaf_th, waves
+        n = max(1, int(num_tasks))
         par = max(1, min(lane_budget, n))
         leaf_th = max(1, lane_budget // par)
         while self.portfolio_lanes * par * leaf_th > self.total_cores and leaf_th > 1:
@@ -744,11 +900,12 @@ def _child_subblock_entry(
 
 @dataclass
 class SubblockBatchOutcome:
-    """同层子块 S4 弹性并行求解批次结果（携带波次预算、Booster 增援次数、单块观测耗时与提前止损统计）。"""
+    """同层子块弹性并行求解批次结果（携带波次预算、Booster 增援次数、单块观测耗时与 INFEASIBLE/UNKNOWN 早停统计）。"""
 
     results: dict[int, Any] = field(default_factory=dict)
     cancelled_early: bool = False
     trigger_infeasible_idx: int | None = None
+    trigger_unknown_idx: int | None = None
     cancelled_indices: list[int] = field(default_factory=list)
     waves: int = 1
     parallel_workers: int = 1
@@ -778,12 +935,15 @@ def execute_subblock_batch(
     solve_leaf_fn: Callable[..., Any],
     max_witnesses: int = 1,
     cancel_on_infeasible: bool = True,
+    cancel_on_unknown: bool = False,
     force_multiprocess: bool = False,
+    per_block_budget_s: float | None = None,
     per_block_budget_fn: Callable[[int, dict[str, Any], float], float] | None = None,
     lane_cores: Sequence[int] | None = None,
     enable_boosters: bool = True,
+    allow_composite_concentration: bool = True,
 ) -> SubblockBatchOutcome:
-    """S4_ElasticAllSiblings_TightestFirst（全兄弟零饥饿铺核 + 零进度损失 Booster 动态增援 + 一死全停）。"""
+    """树形前沿配核调度器：原子叶层执行 `S4_ElasticAllSiblings_TightestFirst` 全铺竞速；复合子树层按 `min(C_lane, D_i)` 集中喂核并支持 AND 兄弟 `UNKNOWN` 早停。"""
     t_batch0 = monotonic()
     idx_list = [int(i) for i in indices]
     if not idx_list:
@@ -800,15 +960,32 @@ def execute_subblock_batch(
         core_tokens = [None] * max(1, hw.cores_per_lane)
 
     total_tokens = max(1, len(core_tokens))
-    n_total = len(idx_list)
-    par_init = max(1, min(total_tokens, n_total))
-    waves = (n_total + par_init - 1) // par_init
-    base_leaf_th = max(1, total_tokens // par_init)
-    per_block_s = float(stage_budget_s) / float(max(1, waves))
 
     # 按真净余量率 rho 升序（最紧 Fail-First）排列全部待解兄弟块
     rho_cache: dict[int, float] = {idx: _compute_block_rho(q_list[idx]) for idx in idx_list}
     ordered_indices = sorted(idx_list, key=lambda idx: (rho_cache[idx], idx))
+    has_composite = bool(allow_composite_concentration) and any(
+        not is_atomic_leaf(q_list[idx]) for idx in ordered_indices
+    )
+
+    init_alloc_pre = _plan_wave_slot_allocations(
+        ordered_indices,
+        q_list,
+        total_tokens,
+        total_tokens,
+        has_composite=has_composite,
+        allow_under_quantum_single=True,
+    )
+    par_init = max(1, len(init_alloc_pre))
+    waves = _count_planned_waves(
+        ordered_indices, q_list, total_tokens, has_composite=has_composite
+    )
+    base_leaf_th = max(1, total_tokens // par_init)
+    per_block_s = (
+        max(0.0, float(per_block_budget_s))
+        if per_block_budget_s is not None
+        else (float(stage_budget_s) / float(max(1, waves)))
+    )
 
     eff_budgets: dict[int, float] = {}
     runnable_indices: list[int] = []
@@ -837,10 +1014,27 @@ def execute_subblock_batch(
             elapsed_s=round(monotonic() - t_batch0, 4),
         )
 
-    par_init = max(1, min(total_tokens, len(runnable_indices)))
-    waves = (len(runnable_indices) + par_init - 1) // par_init
+    has_composite = bool(allow_composite_concentration) and any(
+        not is_atomic_leaf(q_list[idx]) for idx in runnable_indices
+    )
+    init_quotas = _plan_wave_slot_allocations(
+        runnable_indices,
+        q_list,
+        total_tokens,
+        total_tokens,
+        has_composite=has_composite,
+        allow_under_quantum_single=True,
+    )
+    par_init = max(1, len(init_quotas))
+    waves = _count_planned_waves(
+        runnable_indices, q_list, total_tokens, has_composite=has_composite
+    )
     base_leaf_th = max(1, total_tokens // par_init)
-    per_block_s = float(stage_budget_s) / float(max(1, waves))
+    per_block_s = (
+        max(0.0, float(per_block_budget_s))
+        if per_block_budget_s is not None
+        else (float(stage_budget_s) / float(max(1, waves)))
+    )
     for idx in runnable_indices:
         eff_budgets[idx] = (
             float(per_block_budget_fn(idx, q_list[idx], per_block_s))
@@ -858,15 +1052,26 @@ def execute_subblock_batch(
         block_obs_s: dict[int, float] = {}
         cancelled_early = False
         trigger_idx: int | None = None
+        trigger_unk_idx: int | None = None
         cancelled_rest: list[int] = []
         for pos, idx in enumerate(runnable_indices):
             rem_wall = deadline - monotonic()
             if rem_wall <= 0.0 and results:
                 results[idx] = _QuickProbeUnknown()
+                if cancel_on_unknown:
+                    cancelled_early = pos + 1 < len(runnable_indices)
+                    trigger_unk_idx = idx
+                    cancelled_rest = runnable_indices[pos + 1 :]
+                    break
                 continue
             bud = min(eff_budgets[idx], max(0.0, rem_wall)) if rem_wall > 0.0 else eff_budgets[idx]
             if bud <= 0.0:
                 results[idx] = _QuickProbeUnknown()
+                if cancel_on_unknown:
+                    cancelled_early = pos + 1 < len(runnable_indices)
+                    trigger_unk_idx = idx
+                    cancelled_rest = runnable_indices[pos + 1 :]
+                    break
                 continue
             t_i0 = monotonic()
             res = solve_leaf_fn(
@@ -879,10 +1084,20 @@ def execute_subblock_batch(
                 trigger_idx = idx
                 cancelled_rest = runnable_indices[pos + 1 :]
                 break
+            if (
+                cancel_on_unknown
+                and getattr(res, "status", "UNKNOWN") == "UNKNOWN"
+                and not getattr(res, "proven_infeasible", False)
+            ):
+                cancelled_early = pos + 1 < len(runnable_indices)
+                trigger_unk_idx = idx
+                cancelled_rest = runnable_indices[pos + 1 :]
+                break
         return SubblockBatchOutcome(
             results=results,
             cancelled_early=cancelled_early,
             trigger_infeasible_idx=trigger_idx,
+            trigger_unknown_idx=trigger_unk_idx,
             cancelled_indices=cancelled_rest,
             waves=waves,
             parallel_workers=par_init,
@@ -901,18 +1116,19 @@ def execute_subblock_batch(
     worker_pids: set[int] = set()
     cancelled_early = False
     trigger_idx = None
+    trigger_unk_idx = None
     cancelled_indices: list[int] = []
     boosters_launched = 0
     boosted_blocks: set[int] = set()
     feasible_obs_times: list[float] = []
 
-    # t=0: 按最紧优先轮转分配全部核令牌给前 par_init 个兄弟块（m <= total_tokens 时全部兄弟同时启动，0 饥饿！）
-    init_token_buckets: list[list[int | None]] = [[] for _ in range(par_init)]
-    for t_pos, tok in enumerate(core_tokens):
-        init_token_buckets[t_pos % par_init].append(tok)
+    # t=0: 按最紧优先及各槽配额交错分配物理 P/E 核令牌（原子叶全铺；复合子树集中喂满 min(C_lane, D_i) 核）
+    init_token_buckets, leftover_init = _distribute_tokens_by_quotas(
+        core_tokens, init_quotas
+    )
 
     pending = list(runnable_indices[par_init:])
-    free_tokens: list[int | None] = []
+    free_tokens: list[int | None] = list(leftover_init)
     # active: r_conn -> (block_idx, assigned_tokens, proc, is_booster)
     active: dict[Connection, tuple[int, list[int | None], multiprocessing.Process, bool]] = {}
     parent_pid = os.getpid()
@@ -1024,8 +1240,19 @@ def execute_subblock_batch(
                                     pass
                                 free_tokens.extend(dup_toks)
 
-                        if cancel_on_infeasible and getattr(leaf_res, "proven_infeasible", False):
-                            trigger_idx = ret_i
+                        is_infeas_kill = cancel_on_infeasible and bool(
+                            getattr(leaf_res, "proven_infeasible", False)
+                        )
+                        is_unknown_kill = (
+                            cancel_on_unknown
+                            and getattr(leaf_res, "status", "UNKNOWN") == "UNKNOWN"
+                            and not bool(getattr(leaf_res, "proven_infeasible", False))
+                        )
+                        if is_infeas_kill or is_unknown_kill:
+                            if is_infeas_kill:
+                                trigger_idx = ret_i
+                            else:
+                                trigger_unk_idx = ret_i
                             in_flight = sorted(
                                 {i_a for i_a, _, _, _ in active.values() if i_a not in results}
                             )
@@ -1043,7 +1270,7 @@ def execute_subblock_batch(
                     elif isinstance(msg, tuple) and len(msg) == 5 and msg[0] == "err":
                         raise RuntimeError(f"子块进程 {b_idx} 执行异常: {msg[3]}")
 
-                if trigger_idx is not None:
+                if trigger_idx is not None or trigger_unk_idx is not None:
                     break
 
                 # 清理意外退出的无消息子进程并回收核令牌
@@ -1063,15 +1290,31 @@ def execute_subblock_batch(
                     key=lambda c: (0 if (c is not None and c in p_ref) else 1, c if c is not None else 0)
                 )
 
-                # 1) 若 m > total_tokens 仍有待启动块，立即用空闲核补位启动
-                while pending and free_tokens:
-                    nxt_idx = pending.pop(0)
-                    share_n = max(1, len(free_tokens) // max(1, len(pending) + 1))
-                    give_toks = free_tokens[:share_n]
-                    free_tokens = free_tokens[share_n:]
-                    if not _spawn_worker(nxt_idx, give_toks, is_booster=False):
-                        free_tokens.extend(give_toks)
-                        break
+                # 1) 待启动波次补位（复合子树必须攒够 min(C_lane, D_i) 或当前已无在途进程时才满血启动，绝不零星饿核启动）
+                if pending and free_tokens:
+                    rep_quotas = _plan_wave_slot_allocations(
+                        pending,
+                        q_list,
+                        len(free_tokens),
+                        total_tokens,
+                        has_composite=has_composite,
+                        allow_under_quantum_single=(not active),
+                    )
+                    if rep_quotas:
+                        rep_buckets, free_tokens = _distribute_tokens_by_quotas(
+                            free_tokens, rep_quotas
+                        )
+                        launched_n = 0
+                        for slot_i, give_toks in enumerate(rep_buckets):
+                            nxt_idx = pending[slot_i]
+                            if _spawn_worker(nxt_idx, give_toks, is_booster=False):
+                                launched_n += 1
+                            else:
+                                free_tokens.extend(give_toks)
+                                break
+                        del pending[:launched_n]
+                        for unlaunched_toks in rep_buckets[launched_n:]:
+                            free_tokens.extend(unlaunched_toks)
 
                 # 2) 零进度损失弹性阶梯 Booster：不依赖 feasible_obs_times，只要无排队块、空闲核 >= 2 且距 deadline 有余量，
                 #    即为当前最缺核/最紧在途块派生（或合并旧小核增援翻倍升级）>= 2 倍核数的高核 Booster 竞速！
@@ -1139,6 +1382,7 @@ def execute_subblock_batch(
         results=results,
         cancelled_early=cancelled_early,
         trigger_infeasible_idx=trigger_idx,
+        trigger_unknown_idx=trigger_unk_idx,
         cancelled_indices=cancelled_indices,
         waves=waves,
         parallel_workers=par_init,

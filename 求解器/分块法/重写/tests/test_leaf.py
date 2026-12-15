@@ -766,5 +766,109 @@ class TestLeafEngines(unittest.TestCase):
         self.assertTrue(verify_leaf_contract_in_memory(q_18, res_18_1c.witnesses[0])["通过"])
 
 
+    def test_two_core_and_one_core_slot_keep_relax_fast_prover_active(self) -> None:
+        """2 核槽与 1 核槽 (>=3 刚体) 在 pmode != relaxed_ignore 下必须保留纯无桩 relax 证死器，且严禁将仅因无桩位失败的 self_contained 块误标为 relaxed_ignore。"""
+        import multiprocessing
+        from time import monotonic
+        from 重写.bare_table import solve_l1_plus_cpsat
+        from 重写.leaf import _racer_relax_prover_entry
+        from 重写.parallel import detect_physical_p_e_cores
+
+        ordered_aff, _, _ = detect_physical_p_e_cores()
+        two_cores = list(ordered_aff[:2]) if len(ordered_aff) >= 2 else [0]
+        one_core = [ordered_aff[0]] if ordered_aff else [0]
+
+        # 1) 框 [10, 10, 30, 19] 含 1,160 个外桩候选位 + 28 台机器（入口算术快筛放行，单跑 exact >3s 超时）：
+        #    无论 relaxed_shared_pool 还是 self_contained，在 2 核槽与 1 核槽下 relax 均必须 100% 在场并毫秒级产出 relaxed_ignore 宽割证据！
+        pins_28 = (
+            [{"id": i, "边": "上", "向": "进", "货": "砂叶", "速": 10, "段": [10, 39], "格": None} for i in range(14)]
+            + [{"id": 14 + i, "边": "下", "向": "出", "货": "砂叶种子", "速": 20, "段": [10, 39], "格": None} for i in range(14)]
+            + [{"id": 28 + i, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 39], "格": None} for i in range(14)]
+            + [{"id": 42 + i, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 39], "格": None} for i in range(14)]
+        )
+        for pmode in ("relaxed_shared_pool", "self_contained"):
+            q_28 = normalize_contract(
+                _base_q(
+                    [10, 10, 30, 19],
+                    {"砂叶半载采种": 14, "炼蓝铁块": 14},
+                    pins_28,
+                    empty=[[10, 18, 30, 2]],
+                    power_mode=pmode,
+                    direct_mode="both",
+                )
+            )
+            self.assertFalse(_check_entry_arith_l1_plus_infeasible(q_28))
+            for n_w, c_ids in ((2, two_cores), (1, one_core)):
+                t_st = monotonic()
+                res = solve_leaf(q_28, budget_s=4.0, max_witnesses=1, workers=n_w, core_ids=c_ids)
+                self.assertEqual(res.status, "INFEASIBLE")
+                self.assertTrue(res.proven_infeasible)
+                self.assertEqual(res.power_mode, "relaxed_ignore")
+                self.assertEqual((res.stats or {}).get("winner"), "relax_L1_plus")
+                self.assertLess(monotonic() - t_st, 1.5)
+
+        # 2) 验证 _racer_relax_prover_entry 第二步（L1+ 可行、_skip_l1_plus=True 逐格纯无桩证死）：
+        #    即便原契约为 self_contained，副本也显式切为纯无桩 relaxed_ignore 证死并返回 ("INFEASIBLE", "relaxed_ignore")。
+        pins_step2 = (
+            [{"id": i, "边": "左", "向": "进", "货": "砂叶", "速": 10, "段": [15, 24], "格": 15 + i} for i in range(2)]
+            + [{"id": 10 + i, "边": "右", "向": "出", "货": "砂叶种子", "速": 20, "段": [15, 24], "格": 24 - i} for i in range(2)]
+            + [{"id": 20 + i, "边": "上", "向": "进", "货": "蓝铁矿", "速": 20, "段": [15, 25], "格": 15 + i} for i in range(5)]
+            + [{"id": 30 + i, "边": "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [15, 25], "格": 25 - i} for i in range(5)]
+        )
+        q_step2_sc = normalize_contract(
+            _base_q(
+                [15, 15, 11, 10],
+                {"砂叶半载采种": 2, "炼蓝铁块": 5},
+                pins_step2,
+                power_mode="self_contained",
+                direct_mode="none",
+                allow_boundary_bridge=False,
+            )
+        )
+        self.assertFalse(_check_entry_arith_l1_plus_infeasible(q_step2_sc))
+        self.assertEqual(solve_l1_plus_cpsat(q_step2_sc, budget_s=1.0, workers=1)[0], "FEASIBLE")
+        ctx = multiprocessing.get_context("fork")
+        r_s2, w_s2 = ctx.Pipe(duplex=False)
+        p_s2 = ctx.Process(
+            target=_racer_relax_prover_entry,
+            args=(w_s2, os.getpid(), one_core, 1, q_step2_sc, 3.0),
+        )
+        p_s2.start()
+        w_s2.close()
+        msg_s2 = r_s2.recv()
+        r_s2.close()
+        p_s2.join(timeout=1.0)
+        self.assertEqual(msg_s2, ("INFEASIBLE", "relaxed_ignore"))
+
+        # 3) 完备性红线：3x3 框放 1 台 3x3 精炼炉（双侧顶线）在无桩 relaxed_ignore 下完全可行，仅在 self_contained 下因放不下 2x2 框内桩才无解；
+        #    _racer_relax_prover_entry 绝不能将其误判为无桩无解，solve_leaf 必须保留窄域 power_mode="self_contained"（0 假宽割）！
+        q_3x3_sc = normalize_contract(
+            _base_q(
+                [20, 20, 3, 3],
+                {"炼蓝铁块": 1},
+                [
+                    {"id": 0, "边": "左", "向": "进", "货": "蓝铁矿", "速": 20, "段": [20, 22], "格": None},
+                    {"id": 1, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [20, 22], "格": None},
+                ],
+                power_mode="self_contained",
+                direct_mode="both",
+            )
+        )
+        r_sc, w_sc = ctx.Pipe(duplex=False)
+        p_sc = ctx.Process(
+            target=_racer_relax_prover_entry,
+            args=(w_sc, os.getpid(), one_core, 1, q_3x3_sc, 2.0),
+        )
+        p_sc.start()
+        w_sc.close()
+        msg_sc = r_sc.recv()
+        r_sc.close()
+        p_sc.join(timeout=1.0)
+        self.assertEqual(msg_sc[0], "UNDETERMINED")
+        res_3x3_sc = solve_leaf(q_3x3_sc, budget_s=3.0, max_witnesses=1, workers=2, core_ids=two_cores)
+        self.assertEqual(res_3x3_sc.status, "INFEASIBLE")
+        self.assertEqual(res_3x3_sc.power_mode, "self_contained")
+
+
 if __name__ == "__main__":
     unittest.main()

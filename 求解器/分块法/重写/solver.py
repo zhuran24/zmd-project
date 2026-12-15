@@ -48,6 +48,7 @@ from .parallel import (
     WorkLeaseBook,
     _install_worker_lifecycle_guards,
     _terminate_process_group,
+    is_atomic_leaf,
     is_multiprocess_safe_callable,
     plan_root_work_units,
 )
@@ -482,7 +483,12 @@ def _callable_accepts_kwarg(fn: Callable[..., Any], kw_name: str) -> bool:
     except (TypeError, ValueError):
         return False
     for param in sig.parameters.values():
-        if param.name == kw_name or param.kind == inspect.Parameter.VAR_KEYWORD:
+        if param.kind == inspect.Parameter.VAR_KEYWORD:
+            return True
+        if param.name == kw_name and param.kind in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        ):
             return True
     return False
 
@@ -833,27 +839,67 @@ class _NodeChildSolver:
             total_workers=eff_workers,
             mem_gib=self.config.mem_gib,
             enable_portfolio=False,
+            affinity_cores=core_ids,
         )
         if core_ids:
             sub_hw = dc_replace(sub_hw, allowed_cores=tuple(int(c) for c in core_ids))
 
         child_deadline = min(self.parent_deadline, t0 + max(0.0, float(sub_budget_s)))
-        same_proc = (os.getpid() == self.owner_pid) and (self._inproc_lib is not None)
+        is_owner_proc = os.getpid() == self.owner_pid
+        can_reuse_fork_mem = (self._inproc_lib is not None) and (
+            is_owner_proc or getattr(self._inproc_lib, "db", None) is None
+        )
 
-        if same_proc:
+        if can_reuse_fork_mem:
             assert self._inproc_lib is not None
+            eff_lib = self._inproc_lib
+            eff_hub = self._inproc_hub
+            child_gbest: GlobalBestSync | None = None
+            if not is_owner_proc:
+                eff_lib.jsonl_path = (
+                    Path(self.local_cuts_str) if self.local_cuts_str else None
+                )
+                eff_lib.shared_jsonl_path = (
+                    Path(self.shared_cuts_str) if self.shared_cuts_str else None
+                )
+                eff_lib.log_stderr = sub_cfg.log_progress
+                eff_lib.sync_from_disk()
+                if eff_hub is not None:
+                    eff_hub.local_jsonl_path = (
+                        Path(self.local_wits_str) if self.local_wits_str else None
+                    )
+                    eff_hub.shared_jsonl_path = (
+                        Path(self.shared_wits_str) if self.shared_wits_str else None
+                    )
+                    eff_hub.sync_from_disk()
+                elif self.local_wits_str or self.shared_wits_str:
+                    eff_hub = WitnessHub(
+                        local_jsonl_path=(
+                            Path(self.local_wits_str) if self.local_wits_str else None
+                        ),
+                        shared_jsonl_path=(
+                            Path(self.shared_wits_str) if self.shared_wits_str else None
+                        ),
+                        shard_id=sub_cfg.shard_id,
+                        load_existing=True,
+                    )
+                if self.hub_dir_str:
+                    child_gbest = GlobalBestSync(
+                        Path(self.hub_dir_str), shard_id=sub_cfg.shard_id
+                    )
             out = solve_node(
                 sub_q,
                 config=sub_cfg,
-                cut_library=self._inproc_lib,
+                cut_library=eff_lib,
                 deadline=child_deadline,
                 cut_deadline=self.global_deadline,
                 depth=self.depth_next,
                 solve_leaf_fn=self.raw_solve_leaf_fn,
                 prove_relaxed_fn=self.prove_relaxed_fn,
-                history=self._inproc_history,
+                history=(self._inproc_history if is_owner_proc else None),
                 hw_profile=sub_hw,
-                witness_hub=self._inproc_hub,
+                witness_hub=eff_hub,
+                global_best_sync=child_gbest,
                 core_ids=core_ids,
             )
         else:
@@ -1034,7 +1080,7 @@ def solve_node(
             return _NodeOutcome(status="UNKNOWN", resolved_q=norm_q)
 
         t_l1p0 = monotonic()
-        st_l1p, rsn_l1p = solve_l1_plus_cpsat(norm_q, budget_s=rem, workers=1)
+        st_l1p, rsn_l1p = solve_l1_plus_cpsat(norm_q, budget_s=rem / 2, workers=1)
         dt_l1p = monotonic() - t_l1p0
         if st_l1p == "INFEASIBLE":
             rem_cut = max(0.0, eff_cut_deadline - monotonic())
@@ -1217,7 +1263,11 @@ def solve_node(
     timeout_avoid_plans: list[tuple[float, dict[str, Any]]] = []
     tau_verify: float | None = None
     verify_obs_samples: list[float] = []
+    tau_child: float | None = None
+    part_obs_samples: list[float] = []
+    child_obs_samples: list[float] = []
     t_verify_hat: float | None = None
+    last_layer_composite: bool = False
 
     need_temp_mp_hub = (
         hw_lane.cores_per_lane >= 2
@@ -1349,16 +1399,24 @@ def solve_node(
             part_budget = rem_global
             if part_budget <= 0.0:
                 break
-            if tau_verify is None:
+            active_tau = (
+                tau_child
+                if (last_layer_composite and tau_child is not None)
+                else tau_verify
+            )
+            if active_tau is None:
                 cur_avoid = list(hard_avoid_plans)
             else:
-                expected_verify_window = luby_mult * tau_verify
+                expected_verify_window = luby_mult * active_tau
                 cur_avoid = list(hard_avoid_plans) + [
                     p_entry
                     for prev_b, p_entry in timeout_avoid_plans
                     if prev_b >= expected_verify_window
                 ]
 
+            eff_est_verify = (
+                t_verify_hat if t_verify_hat is not None else tau_child
+            )
             t_part0 = monotonic()
             plan = propose_partition(
                 norm_q,
@@ -1376,7 +1434,7 @@ def solve_node(
                 optimize_empty_rect=eff_opt_er_node,
                 best_lower_bound=best_lower_bound if depth == 0 else (0, 0),
                 budget_s=part_budget,
-                est_verify_s=t_verify_hat,
+                est_verify_s=eff_est_verify,
                 seed=config.seed + depth * 97 + k_attempt * 13,
                 workers=hw_lane.cores_per_lane,
             )
@@ -1398,8 +1456,8 @@ def solve_node(
                     if len(cur_avoid) == len(hard_avoid_plans):
                         break
                     if (
-                        tau_verify is not None
-                        and min(deadline, monotonic() + luby_mult * tau_verify) >= deadline
+                        active_tau is not None
+                        and min(deadline, monotonic() + luby_mult * active_tau) >= deadline
                     ):
                         break
                     continue
@@ -1408,15 +1466,35 @@ def solve_node(
                 continue
 
             m_act = len(plan.blocks)
-            p_par = max(1, min(m_act, hw_lane.cores_per_lane))
-            waves_est = (m_act + p_par - 1) // p_par
+            children_can_subdivide = (
+                config.max_recursion_depth is None
+                or (depth + 1) < config.max_recursion_depth
+            )
+            is_composite_layer = children_can_subdivide and any(
+                not is_atomic_leaf(b) for b in plan.blocks
+            )
+            last_layer_composite = is_composite_layer
+
             now_after_part = monotonic()
             rem_after_part = max(0.0, deadline - now_after_part)
             if rem_after_part <= 0.0:
                 break
-            if tau_verify is None:
-                tau_verify = max(dt_part * waves_est, rem_after_part / m_act)
-            cur_luby_window = luby_mult * tau_verify
+            if is_composite_layer:
+                part_obs_samples.append(dt_part)
+                if tau_child is None:
+                    tau_child = dt_part
+                elif not child_obs_samples:
+                    tau_child = float(median(part_obs_samples))
+                wave_tau = max(tau_child, dt_part)
+                per_child_window: float | None = luby_mult * wave_tau
+                cur_luby_window = per_child_window
+            else:
+                p_par = max(1, min(m_act, hw_lane.cores_per_lane))
+                waves_est = (m_act + p_par - 1) // p_par
+                if tau_verify is None:
+                    tau_verify = dt_part * waves_est
+                per_child_window = None
+                cur_luby_window = luby_mult * tau_verify
 
             if history is not None:
                 history.append(
@@ -1441,21 +1519,39 @@ def solve_node(
 
             blocks_work = [copy.deepcopy(b) for b in plan.blocks]
             now_join = monotonic()
-            rem_join = min(cur_luby_window, max(0.0, deadline - now_join))
-            if rem_join <= 0.0:
+            rem_parent_now = max(0.0, deadline - now_join)
+            if rem_parent_now <= 0.0:
                 break
-            join_deadline_k = now_join + rem_join
-            tested_window = (
-                cur_luby_window
-                if (now_join + cur_luby_window) <= deadline
-                else rem_join
-            )
+
+            if is_composite_layer:
+                assert per_child_window is not None
+                rem_join = rem_parent_now
+                eff_per_child_bud: float | None = min(per_child_window, rem_parent_now)
+                child_parent_deadline = deadline
+                join_deadline_k = min(deadline, now_join + per_child_window)
+                tested_window = (
+                    per_child_window
+                    if (now_join + per_child_window) <= deadline
+                    else rem_parent_now
+                )
+            else:
+                rem_join = min(cur_luby_window, rem_parent_now)
+                if rem_join <= 0.0:
+                    break
+                eff_per_child_bud = None
+                join_deadline_k = now_join + rem_join
+                child_parent_deadline = join_deadline_k
+                tested_window = (
+                    cur_luby_window
+                    if (now_join + cur_luby_window) <= deadline
+                    else rem_join
+                )
 
             _export_parent_cuts_to_temp()
             child_solver = _NodeChildSolver(
                 config=config,
                 depth_next=depth + 1,
-                parent_deadline=join_deadline_k,
+                parent_deadline=child_parent_deadline,
                 global_deadline=eff_cut_deadline,
                 raw_solve_leaf_fn=solve_leaf_fn,
                 prove_relaxed_fn=prove_relaxed_fn,
@@ -1485,6 +1581,16 @@ def solve_node(
                 inproc_history=history,
             )
 
+            join_extra_kw: dict[str, Any] = {}
+            if _callable_accepts_kwarg(solve_and_join_children, "per_child_budget_s"):
+                join_extra_kw["per_child_budget_s"] = eff_per_child_bud
+            if _callable_accepts_kwarg(solve_and_join_children, "cancel_on_unknown"):
+                join_extra_kw["cancel_on_unknown"] = is_composite_layer
+            if _callable_accepts_kwarg(
+                solve_and_join_children, "allow_composite_concentration"
+            ):
+                join_extra_kw["allow_composite_concentration"] = children_can_subdivide
+
             t_join0 = monotonic()
             try:
                 join_res: SeamJoinResult = solve_and_join_children(
@@ -1503,6 +1609,7 @@ def solve_node(
                     hw=hw_lane,
                     core_ids=core_ids,
                     max_conflict_rounds=config.max_conflict_rounds,
+                    **join_extra_kw,
                 )
             finally:
                 _sync_back_from_children()
@@ -1520,20 +1627,42 @@ def solve_node(
                     f"solved={solved_cnt}/{m_act} failed={join_res.failed_indices} "
                     f"elapsed={obs_verify:.1f}s",
                 )
-            if (
-                join_res.status in ("FEASIBLE", "SEAM_CONFLICT")
-                and obs_verify > 0.0
-            ):
-                verify_obs_samples.append(obs_verify)
-                t_verify_hat = float(median(verify_obs_samples))
-                tau_verify = t_verify_hat
-            elif (
-                join_res.status == "CHILD_UNKNOWN"
-                and not verify_obs_samples
-                and tau_verify is not None
-                and obs_verify >= tau_verify
-            ):
-                tau_verify = max(tau_verify, obs_verify)
+            if is_composite_layer:
+                fresh_comp_obs = [
+                    float(join_res.block_obs_s[b_idx])
+                    for b_idx, b_q in enumerate(blocks_work)
+                    if join_res.pools.get(b_idx)
+                    and not is_atomic_leaf(b_q)
+                    and float(join_res.block_obs_s.get(b_idx, 0.0)) > 0.0
+                ]
+                if join_res.status in ("FEASIBLE", "SEAM_CONFLICT"):
+                    child_obs_samples.extend(fresh_comp_obs)
+                    if child_obs_samples:
+                        tau_child = float(median(child_obs_samples))
+                    if obs_verify > 0.0:
+                        verify_obs_samples.append(obs_verify)
+                        t_verify_hat = float(median(verify_obs_samples))
+                elif join_res.status == "CHILD_UNKNOWN":
+                    child_obs_samples.extend(fresh_comp_obs)
+                    if child_obs_samples and tau_child is not None:
+                        cand_med = float(median(child_obs_samples))
+                        if cand_med > tau_child:
+                            tau_child = cand_med
+            else:
+                if (
+                    join_res.status in ("FEASIBLE", "SEAM_CONFLICT")
+                    and obs_verify > 0.0
+                ):
+                    verify_obs_samples.append(obs_verify)
+                    t_verify_hat = float(median(verify_obs_samples))
+                    tau_verify = t_verify_hat
+                elif (
+                    join_res.status == "CHILD_UNKNOWN"
+                    and not verify_obs_samples
+                    and tau_verify is not None
+                    and obs_verify >= tau_verify
+                ):
+                    tau_verify = max(tau_verify, obs_verify)
 
             if join_res.status == "FEASIBLE" and join_res.witness is not None:
                 p_bundle = _extract_bundle_from_join(
@@ -1583,6 +1712,12 @@ def solve_node(
                 continue
 
             # 相邻冲突块长方形合并整块求解 / 证死（共享 attempt_deadline_k，遍历全部非空合并对）
+            if (
+                is_composite_layer
+                and join_res.status == "SEAM_CONFLICT"
+                and per_child_window is not None
+            ):
+                join_deadline_k = min(deadline, monotonic() + per_child_window)
             if join_res.status == "SEAM_CONFLICT" and m_act >= 3:
                 pair_counts: Counter[tuple[int, int]] = Counter()
                 for a_idx, b_idx in join_res.conflict_pairs:
@@ -1738,7 +1873,12 @@ def solve_node(
                 if merged_cut_found:
                     continue
 
-            if join_res.status == "SEAM_CONFLICT" and monotonic() < join_deadline_k:
+            seam_timed_out = bool((join_res.stats or {}).get("timed_out", False))
+            if (
+                join_res.status == "SEAM_CONFLICT"
+                and (not seam_timed_out)
+                and monotonic() < join_deadline_k
+            ):
                 if len(cut_library) == cuts_before:
                     hard_avoid_plans.append({"blocks": plan.blocks})
             else:
@@ -1776,22 +1916,6 @@ def _apply_work_unit_to_config(
     cfg_u.subblock_pool_workers = lane_hw.subblock_pool_workers
     cfg_u.threads_per_leaf = lane_hw.threads_per_leaf
     return cfg_u
-
-
-def _callable_accepts_kwarg(fn: Callable[..., Any], kw_name: str) -> bool:
-    try:
-        sig = inspect.signature(fn)
-    except (TypeError, ValueError):
-        return False
-    for p in sig.parameters.values():
-        if p.kind == inspect.Parameter.VAR_KEYWORD:
-            return True
-        if p.name == kw_name and p.kind in (
-            inspect.Parameter.POSITIONAL_OR_KEYWORD,
-            inspect.Parameter.KEYWORD_ONLY,
-        ):
-            return True
-    return False
 
 
 def _synthesize_overflow_work_unit(
@@ -2130,16 +2254,19 @@ def _run_sharded_or_portfolio_root(
             else ()
         )
         n_c = len(cores_i) if cores_i else hw.cores_per_lane
-        l_hw = HardwareProfile(
+        p_set = set(hw.p_cores)
+        l_p = tuple(c for c in cores_i if c in p_set) or cores_i
+        l_e = tuple(c for c in cores_i if c not in set(l_p))
+        return HardwareProfile(
             total_cores=n_c,
             mem_gib=round(hw.mem_gib / max(1, hw.portfolio_lanes), 3),
             portfolio_lanes=1,
             subblock_pool_workers=min(n_c, hw.subblock_pool_workers),
             threads_per_leaf=min(n_c, hw.threads_per_leaf),
+            allowed_cores=cores_i,
+            p_cores=l_p,
+            e_cores=l_e,
         )
-        if cores_i:
-            l_hw = dc_replace(l_hw, allowed_cores=cores_i)
-        return l_hw
 
     if (
         hw.portfolio_lanes <= 1
