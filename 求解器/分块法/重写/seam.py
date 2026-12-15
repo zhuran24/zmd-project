@@ -1465,17 +1465,66 @@ def solve_and_join_children(
                     for wit in res.witnesses:
                         witness_hub.publish_witness(working_qs[idx], wit)
             elif getattr(res, "proven_infeasible", False) and ipol != InterfacePolicy.UPPER_PINNED:
-                if cut_library is not None:
+                if cut_library is not None and not cut_library.violated_by(blocks_list[idx]):
                     res_pmode = str(getattr(res, "power_mode", ""))
+                    res_winner = str((getattr(res, "stats", None) or {}).get("winner", ""))
+                    b_units = sum(
+                        int(v) for v in (blocks_list[idx].get("规格") or {}).values()
+                    ) + len(blocks_list[idx].get("成品箱") or [])
+                    obs_i = block_obs_s.get(idx, 0.0)
+                    use_pure_l1p = (
+                        res_winner in ("arith_l1_plus", "relax_L1_plus")
+                        or (
+                            b_units > 16
+                            and prove_relaxed_fn is prove_relaxation_infeasible
+                        )
+                    )
+                    if use_pure_l1p:
+                        from .bare_table import check_arith_l1_plus_infeasible, solve_l1_plus_cpsat
+
+                        def _seam_l1p_prover(
+                            q_c: dict[str, Any],
+                            b_s: float,
+                            workers: int = 1,
+                            *,
+                            drop_pin_slots: bool = False,
+                            drop_seam_forbids: bool = True,
+                            **_k: Any,
+                        ) -> bool:
+                            if b_s <= 0.0:
+                                return False
+                            qw = copy.deepcopy(q_c)
+                            if drop_seam_forbids:
+                                br_w = dict(qw.get("边界规则") or {})
+                                br_w["forbid_mouth_cells"] = []
+                                br_w["forbid_bridge_cells"] = []
+                                qw["边界规则"] = br_w
+                            if drop_pin_slots:
+                                xw, yw, ww, hw_c = (int(v) for v in qw["框"])
+                                for bd in qw.get("过界带") or []:
+                                    sd_w = str(bd["边"])
+                                    bs_w, sp_w = (yw, hw_c) if sd_w in ("左", "右") else (xw, ww)
+                                    bd["格"] = None
+                                    bd["段"] = [bs_w, bs_w + max(1, sp_w) - 1]
+                            if check_arith_l1_plus_infeasible(qw)[0]:
+                                return True
+                            return solve_l1_plus_cpsat(qw, budget_s=b_s, workers=max(1, int(workers)))[0] == "INFEASIBLE"
+
+                        eff_seam_prover: Any = _seam_l1p_prover
+                        eff_seam_dt: float | None = max(float(obs_i), 0.001)
+                    else:
+                        eff_seam_prover = prove_relaxed_fn
+                        eff_seam_dt = float(obs_i) if obs_i > 0.0 else None
                     rec = cut_library.record_infeasible(
                         blocks_list[idx],
                         already_proven_relaxed=(
                             res_pmode in ("relaxed_ignore", "self_contained")
                             and res_pmode == power_scope_for_cuts
                         ),
-                        prove_fn=prove_relaxed_fn,
+                        prove_fn=eff_seam_prover,
                         power_scope=power_scope_for_cuts,
                         budget_s=max(0.0, deadline - monotonic()),
+                        prove_elapsed_s=eff_seam_dt,
                     )
                     if rec is not None:
                         cuts_added += 1
@@ -1483,12 +1532,14 @@ def solve_and_join_children(
             elif getattr(res, "proven_infeasible", False) and ipol == InterfacePolicy.UPPER_PINNED:
                 rec_up = None
                 if cut_library is not None:
+                    obs_u = block_obs_s.get(idx, 0.0)
                     rec_up = cut_library.record_infeasible(
                         blocks_list[idx],
                         already_proven_relaxed=False,
                         prove_fn=prove_relaxed_fn,
                         power_scope=power_scope_for_cuts,
                         budget_s=max(0.0, deadline - monotonic()),
+                        prove_elapsed_s=(float(obs_u) if obs_u > 0.0 else None),
                     )
                 if rec_up is not None:
                     cuts_added += 1

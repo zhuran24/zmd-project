@@ -405,14 +405,18 @@ class TestBottomWallAnchoringQuotaAndLegacyCompatibility(unittest.TestCase):
         shared_cuts = prod_hub / "shared_cuts.jsonl"
         if not shared_cuts.is_file():
             return
-        lib = CutLibrary(shared_jsonl_path=shared_cuts)
-        self.assertEqual(lib.external_stats["rejected"], 0)
-        self.assertGreater(len(lib), 0)
+        import shutil as _shutil
+        with TemporaryDirectory(dir=str(safe_tmpdir())) as _td_snap:
+            snap_cuts = Path(_td_snap) / "shared_cuts_snap.jsonl"
+            _shutil.copy2(shared_cuts, snap_cuts)
+            lib = CutLibrary(shared_jsonl_path=snap_cuts)
+            self.assertEqual(lib.external_stats["rejected"], 0)
+            self.assertGreater(len(lib), 0)
 
-        # 验证增量重读 0 重复导入、0 拒收
-        again = lib.import_external_cuts(shared_cuts, force=True)
-        self.assertEqual(again["imported"], 0)
-        self.assertEqual(again["rejected"], 0)
+            # 验证增量重读 0 重复导入、0 拒收
+            again = lib.import_external_cuts(snap_cuts, force=True)
+            self.assertEqual(again["imported"], 0)
+            self.assertEqual(again["rejected"], 0)
 
         shared_wits = prod_hub / "shared_witnesses.jsonl"
         if shared_wits.is_file():
@@ -874,6 +878,69 @@ class TestAcceptParallelSplitAndCulpritExtraction(unittest.TestCase):
             },
         )
         self.assertGreaterEqual(len(lib.violated_by(q_with_core)), 1)
+
+    def test_record_infeasible_calibrates_small_box_when_t_prove_missing_and_skips_70x70_if_unproven(
+        self,
+    ) -> None:
+        from time import sleep as _sleep
+
+        # 6x6 框放 2 台 3x3（L1 可行且非 0ms 算术秒杀），传 already_proven_relaxed=True, prove_elapsed_s=None, budget_s=2000.0
+        q_small = _make_q(
+            [10, 10, 6, 6],
+            {"炼蓝铁块": 2},
+            pins=[
+                {"id": 0, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 15], "格": None},
+                {"id": 1, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 15], "格": None},
+            ],
+        )
+        calls_cal: list[tuple[int, int, float]] = []
+
+        def calibrating_prover(q_cand: dict[str, Any], budget_s: float, **_kw: Any) -> bool:
+            _, _, cw, ch = (int(v) for v in q_cand["框"])
+            calls_cal.append((cw, ch, float(budget_s)))
+            if cw == 6 and ch == 6:
+                _sleep(0.02)
+                return True
+            return False
+
+        lib_cal = CutLibrary()
+        r_cal = lib_cal.record_infeasible(
+            q_small,
+            already_proven_relaxed=True,
+            prove_fn=calibrating_prover,
+            power_scope="relaxed_ignore",
+            budget_s=2000.0,
+            prove_elapsed_s=None,
+        )
+        self.assertIsNotNone(r_cal)
+        # 首调必须在原小框 (6, 6) 标定真实 t_prove，后续 (70, 6) / (6, 70) 预算必须严格被小框实测耗时封顶（<< 1.0s，绝非 2000s！）
+        self.assertEqual(calls_cal[0][:2], (6, 6))
+        big_calls = [b for cw, ch, b in calls_cal[1:] if cw >= 70 or ch >= 70]
+        self.assertEqual(len(big_calls), 2)
+        for b_big in big_calls:
+            self.assertLess(b_big, 0.5)
+
+        # 若原小框 (6, 6) 未在 prove_fn 下证死，直接返回 base_rule 绝不跑 70x70 大沙盒！
+        calls_unproven: list[tuple[int, int]] = []
+
+        def unproven_prover(q_cand: dict[str, Any], budget_s: float, **_kw: Any) -> bool:
+            _, _, cw, ch = (int(v) for v in q_cand["框"])
+            calls_unproven.append((cw, ch))
+            return False
+
+        lib_unp = CutLibrary()
+        r_unp = lib_unp.record_infeasible(
+            q_small,
+            already_proven_relaxed=True,
+            prove_fn=unproven_prover,
+            power_scope="relaxed_ignore",
+            budget_s=2000.0,
+            prove_elapsed_s=None,
+        )
+        self.assertIsNotNone(r_unp)
+        assert r_unp is not None
+        self.assertEqual((r_unp["w"], r_unp["h"]), (6, 6))
+        self.assertEqual(calls_unproven, [(6, 6)])
 
 
 if __name__ == "__main__":

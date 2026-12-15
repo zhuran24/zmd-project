@@ -725,6 +725,16 @@ def collect_minimal_bundle_files(repo_root: Path = REPO_ROOT) -> list[tuple[Path
     return entries
 
 
+def compute_bundle_source_fingerprint(repo_root: Path = REPO_ROOT) -> str:
+    """计算上传云端的全部最小源码与规格文件集合 SHA-256 指纹（用于热接管时检测代码变更）。"""
+    h = sha256()
+    sep = b"|"
+    for src_path, rel_arc in collect_minimal_bundle_files(repo_root):
+        h.update(rel_arc.encode("utf-8") + sep)
+        h.update(src_path.read_bytes() + sep)
+    return h.hexdigest()[:24]
+
+
 def build_clean_source_bundle(
     dest_tar_gz: Path, *, repo_root: Path = REPO_ROOT
 ) -> dict[str, Any]:
@@ -732,10 +742,15 @@ def build_clean_source_bundle(
     dest_tar_gz = Path(dest_tar_gz)
     dest_tar_gz.parent.mkdir(parents=True, exist_ok=True)
     entries = collect_minimal_bundle_files(repo_root)
+    bundle_h = sha256()
+    sep = b"|"
     tmp_tar = dest_tar_gz.parent / f".{dest_tar_gz.name}.{os.getpid()}.part"
     try:
         with tarfile.open(tmp_tar, mode="w:gz", compresslevel=6) as tf:
             for src_path, rel_arc in entries:
+                raw_bytes = src_path.read_bytes()
+                bundle_h.update(rel_arc.encode("utf-8") + sep)
+                bundle_h.update(raw_bytes + sep)
                 info = tf.gettarinfo(str(src_path), arcname=rel_arc)
                 info.uid = 0
                 info.gid = 0
@@ -752,6 +767,7 @@ def build_clean_source_bundle(
         "file_count": len(entries),
         "compressed_bytes": dest_tar_gz.stat().st_size,
         "binary_fingerprint": compute_binary_source_fingerprint(repo_root),
+        "bundle_fingerprint": bundle_h.hexdigest()[:24],
     }
 
 
@@ -1323,7 +1339,8 @@ class ShardSlot:
     endpoint: str | None = None
     pool_id: str | None = None
     hardware: HardwareProbe | None = None
-    bootstrap_mode: str | None = None  # "CACHED" | "BUILT"
+    bootstrap_mode: str | None = None  # "CACHED" | "BUILT" | "ADOPTED"
+    bundle_fingerprint: str | None = None
     solver_round: int = 0
     consecutive_sync_failures: int = 0
     failover_count: int = 0
@@ -1405,6 +1422,8 @@ class ColabFleetOrchestrator:
         self._signals_installed: bool = False
         self.sync_cycles_completed: int = 0
         self.bundle_meta: dict[str, Any] = {}
+        self._prev_shard_records: dict[int, dict[str, Any]] = {}
+        self._initial_adopt_checked: bool = False
 
         self._restore_persistent_accounting()
 
@@ -1412,14 +1431,39 @@ class ColabFleetOrchestrator:
         if self.state_path.is_file():
             try:
                 prev = json.loads(self.state_path.read_text(encoding="utf-8"))
-                if (
-                    isinstance(prev, dict)
-                    and prev.get("initial_balance_cu") is not None
-                ):
-                    self.initial_balance_cu = float(prev["initial_balance_cu"])
-                    self.integrated_cu_spend = float(
-                        prev.get("integrated_cu_spend", 0.0)
-                    )
+                if isinstance(prev, dict):
+                    if prev.get("initial_balance_cu") is not None:
+                        self.initial_balance_cu = float(prev["initial_balance_cu"])
+                        self.integrated_cu_spend = float(
+                            prev.get("integrated_cu_spend", 0.0)
+                        )
+                    if (
+                        isinstance(prev.get("sync_cycles_completed"), int)
+                        and self.cfg.max_cycles is None
+                    ):
+                        self.sync_cycles_completed = max(
+                            0, int(prev["sync_cycles_completed"])
+                        )
+                    prev_fleet_id = str(prev.get("fleet_id") or "")
+                    if not prev_fleet_id or prev_fleet_id == self.cfg.fleet_id:
+                        for srec in prev.get("shards") or []:
+                            if not isinstance(srec, dict) or "shard_id" not in srec:
+                                continue
+                            sid = int(srec["shard_id"])
+                            if 0 <= sid < len(self.shards):
+                                slot = self.shards[sid]
+                                slot.solver_round = max(
+                                    slot.solver_round,
+                                    int(srec.get("solver_round") or 0),
+                                )
+                                slot.failover_count = max(
+                                    slot.failover_count,
+                                    int(srec.get("failover_count") or 0),
+                                )
+                                if srec.get("online") and (
+                                    srec.get("session_name") or srec.get("endpoint")
+                                ):
+                                    self._prev_shard_records[sid] = dict(srec)
             except (OSError, ValueError, json.JSONDecodeError):
                 pass
 
@@ -1602,13 +1646,21 @@ class ColabFleetOrchestrator:
     def sweep_unmanaged_orphans(
         self, sessions: list[ServerSession] | None = None
     ) -> list[str]:
-        """清理所有非启动前外部固有的 `[?]` 孤儿及精确匹配 `f"{self.cfg.fleet_id}-"` 的本集群残留会话（绝不误杀异集群会话）。"""
+        """清理所有非启动前外部固有的 `[?]` 孤儿及精确匹配 `f"{self.cfg.fleet_id}-"` 的未登记残留会话（严禁误杀已在线或待热接管分片会话）。"""
         live = sessions if sessions is not None else self.list_server_sessions()
         managed_endpoints = {
             s.endpoint for s in self.shards if s.online and s.endpoint
+        } | {
+            str(r["endpoint"])
+            for r in self._prev_shard_records.values()
+            if r.get("endpoint")
         }
         managed_names = {
             s.session_name for s in self.shards if s.online and s.session_name
+        } | {
+            str(r["session_name"])
+            for r in self._prev_shard_records.values()
+            if r.get("session_name")
         }
         cleaned: list[str] = []
         for srv in live:
@@ -1629,6 +1681,7 @@ class ColabFleetOrchestrator:
         """停止本集群全部实例并核查服务端会话与用量（开启独占清理或 `--stop-all` 时销毁账户全部会话）。"""
         self.stop_reason = self.stop_reason or reason
         eff_exclusive = bool(self.cfg.exclusive_account_cleanup or force_exclusive)
+        self._prev_shard_records.clear()
         stopped_targets: list[str] = []
 
         for slot in self.shards:
@@ -2276,9 +2329,12 @@ class ColabFleetOrchestrator:
         finally:
             shutil.rmtree(stage_dir, ignore_errors=True)
 
+        bundle_fp = str(self.bundle_meta.get("bundle_fingerprint") or "")
+        fp_marker = f"{REMOTE_REPO_DIR}/.zmd_bundle_fingerprint"
         unpack_and_boot = (
             f"rm -rf {shlex.quote(REMOTE_REPO_DIR)}/* && "
             f"tar -xzf {shlex.quote(remote_tar)} -C {shlex.quote(REMOTE_REPO_DIR)} && "
+            f"echo {shlex.quote(bundle_fp)} > {shlex.quote(fp_marker)} && "
             + build_remote_bootstrap_script()
         )
         boot_res = self.run_remote_ssh(sname, unpack_and_boot, timeout_s=480.0)
@@ -2289,6 +2345,7 @@ class ColabFleetOrchestrator:
 
         built_remotely = "ZMD_BOOTSTRAP_STATUS=BUILT" in boot_res.stdout
         slot.bootstrap_mode = "BUILT" if built_remotely else "CACHED"
+        slot.bundle_fingerprint = bundle_fp
         if built_remotely:
             self._cache_remote_built_binaries(sname, fingerprint, isa_tag=isa_tag)
 
@@ -2390,14 +2447,21 @@ class ColabFleetOrchestrator:
             argv.append("--resume")
         return argv
 
-    def launch_or_resume_remote_solver(self, slot: ShardSlot) -> None:
+    def launch_or_resume_remote_solver(
+        self,
+        slot: ShardSlot,
+        *,
+        force_resume: bool = False,
+        skip_ckpt_upload: bool = False,
+    ) -> None:
         """推送本地最新检查点 + `hub/`（含 `active_sessions.json`）至远端并以后台守护方式启动 `重写.solver`。"""
         assert slot.session_name is not None
         sname = slot.session_name
         remote_shard_dir = f"{REMOTE_RUN_ROOT}/shard-{slot.shard_id}"
         has_ckpt = self._shard_has_checkpoint(slot)
+        use_resume = bool(has_ckpt or force_resume)
 
-        if has_ckpt:
+        if has_ckpt and not skip_ckpt_upload:
             up_ckpt = self.run_rsync(
                 sname,
                 f"{slot.local_dir}/",
@@ -2413,7 +2477,7 @@ class ColabFleetOrchestrator:
         self._refresh_active_sessions()
         self.push_hub_to_shard(slot)
 
-        full_argv = self.build_remote_solver_command(slot, resume=has_ckpt)
+        full_argv = self.build_remote_solver_command(slot, resume=use_resume)
         full_cmd_str = shlex.join(full_argv)
         no_merge_flag_argv = [t for t in full_argv if t != "--allow-product-merge"]
         no_merge_flag_cmd_str = shlex.join(no_merge_flag_argv)
@@ -2482,9 +2546,337 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
             shard_id=slot.shard_id,
             session_name=sname,
             pool=slot.pool_id,
-            resume=has_ckpt,
+            resume=use_resume,
             round=slot.solver_round,
         )
+
+    def _resolve_pool_for_adopted_session(
+        self, srv: ServerSession, prev_rec: dict[str, Any] | None
+    ) -> PoolSpec:
+        by_id = {p.pool_id.lower(): p for p in self.cfg.pools}
+        if prev_rec and prev_rec.get("pool_id"):
+            hit = by_id.get(str(prev_rec["pool_id"]).lower())
+            if hit is not None:
+                return hit
+            reg_hit = POOL_REGISTRY.get(str(prev_rec["pool_id"])) or POOL_REGISTRY.get(
+                str(prev_rec["pool_id"]).lower()
+            )
+            if reg_hit is not None:
+                return reg_hit
+        hw_hit = self._allowed_pool_by_hw().get(srv.hardware.upper())
+        if hw_hit is not None:
+            return hw_hit
+        for k, sp in POOL_REGISTRY.items():
+            if sp.expected_hw_label.upper() == srv.hardware.upper():
+                return sp
+        return PoolSpec(
+            pool_id=srv.hardware,
+            kind=srv.variant.lower() if srv.variant else "gpu",
+            accelerator=srv.hardware,
+            high_mem=False,
+            expected_hw_label=srv.hardware.upper(),
+            min_ram_gib=0.0,
+        )
+
+    def _probe_adopted_remote_runtime(
+        self, slot: ShardSlot
+    ) -> tuple[str, bool, bool]:
+        assert slot.session_name is not None
+        remote_shard_dir = f"{REMOTE_RUN_ROOT}/shard-{slot.shard_id}"
+        fp_marker = f"{REMOTE_REPO_DIR}/.zmd_bundle_fingerprint"
+        probe_sh = (
+            f"if [ -f {shlex.quote(fp_marker)} ]; then "
+            f"echo \"ZMD_REMOTE_BUNDLE_FP=$(tr -d '[:space:]' < {shlex.quote(fp_marker)})\"; "
+            "else echo \"ZMD_REMOTE_BUNDLE_FP=\"; fi && "
+            f"if [ -f {shlex.quote(REMOTE_BINS_DIR)}/rewrite-joint-probe ] && "
+            f"[ -f {shlex.quote(REMOTE_BINS_DIR)}/lower/bin/router ]; then "
+            "echo \"ZMD_REMOTE_BINS_OK=1\"; else echo \"ZMD_REMOTE_BINS_OK=0\"; fi && "
+            f"PID_F={shlex.quote(remote_shard_dir)}/solver.pid; "
+            f"EXIT_F={shlex.quote(remote_shard_dir)}/solver.exit; "
+            "ALIVE=0; "
+            "if [ -f \"$PID_F\" ] && [ ! -f \"$EXIT_F\" ]; then "
+            "SPID=\"$(tr -d '[:space:]' < \"$PID_F\" || true)\"; "
+            "if [ -n \"$SPID\" ] && kill -0 \"$SPID\" 2>/dev/null; then ALIVE=1; fi; "
+            "fi; "
+            "echo \"ZMD_REMOTE_SOLVER_ALIVE=$ALIVE\""
+        )
+        res = self.run_remote_ssh(slot.session_name, probe_sh, timeout_s=35.0)
+        if res.returncode != 0:
+            return "", False, False
+        remote_fp = ""
+        bins_ok = False
+        solver_alive = False
+        for raw in res.stdout.splitlines():
+            line = raw.strip()
+            if line.startswith("ZMD_REMOTE_BUNDLE_FP="):
+                remote_fp = line.split("=", 1)[1].strip()
+            elif line.startswith("ZMD_REMOTE_BINS_OK="):
+                bins_ok = line.split("=", 1)[1].strip() == "1"
+            elif line.startswith("ZMD_REMOTE_SOLVER_ALIVE="):
+                solver_alive = line.split("=", 1)[1].strip() == "1"
+        return remote_fp, bins_ok, solver_alive
+
+    def _stop_remote_shard_solver_processes(self, slot: ShardSlot) -> None:
+        assert slot.session_name is not None
+        remote_shard_dir = f"{REMOTE_RUN_ROOT}/shard-{slot.shard_id}"
+        stop_py = (
+            "import os, signal, time\n"
+            "from pathlib import Path\n"
+            f"sdir = Path({remote_shard_dir!r})\n"
+            "me, mom = os.getpid(), os.getppid()\n"
+            "pfile = sdir / 'solver.pid'\n"
+            "targets = set()\n"
+            "if pfile.is_file():\n"
+            "    raw = pfile.read_text(encoding='utf-8', errors='ignore').strip()\n"
+            "    if raw.isdigit():\n"
+            "        targets.add(int(raw))\n"
+            "proc_root = Path('/proc')\n"
+            "if proc_root.is_dir():\n"
+            "    for entry in proc_root.iterdir():\n"
+            "        if not entry.name.isdigit():\n"
+            "            continue\n"
+            "        pid = int(entry.name)\n"
+            "        if pid in (me, mom, 1):\n"
+            "            continue\n"
+            "        try:\n"
+            "            cmd = (entry / 'cmdline').read_bytes().replace(b'\\x00', b' ').decode('utf-8', 'ignore')\n"
+            "        except OSError:\n"
+            "            continue\n"
+            f"        if {remote_shard_dir!r} in cmd and ('run_solver.sh' in cmd or '重写.solver' in cmd):\n"
+            "            targets.add(pid)\n"
+            "for sig in (signal.SIGTERM, signal.SIGKILL):\n"
+            "    for pid in list(targets):\n"
+            "        for fn in (lambda p: os.killpg(p, sig), lambda p: os.kill(p, sig)):\n"
+            "            try:\n"
+            "                fn(pid)\n"
+            "            except OSError:\n"
+            "                pass\n"
+            "    if sig == signal.SIGTERM and targets:\n"
+            "        time.sleep(0.8)\n"
+            "for fn in ('solver.pid', 'solver.exit'):\n"
+            "    (sdir / fn).unlink(missing_ok=True)\n"
+            "print('ZMD_OLD_SOLVER_STOPPED=' + str(len(targets)))\n"
+        )
+        self.run_remote_ssh(
+            slot.session_name,
+            f"python3 -B -c {shlex.quote(stop_py)}",
+            timeout_s=35.0,
+        )
+
+    def _hot_upgrade_adopted_shard(
+        self, slot: ShardSlot, *, local_bundle_fp: str, bins_ok: bool
+    ) -> None:
+        """在原位热接管的在线实例上停旧求解进程、回拉增量断点、热推新源码包并带 `--resume` 重启求解。"""
+        assert slot.session_name is not None
+        sname = slot.session_name
+        self._stop_remote_shard_solver_processes(slot)
+        if self.pull_shard_incremental(slot):
+            self.hub.merge_shard_cuts(slot.shard_id, slot.local_dir / "cuts.jsonl")
+            self.hub.merge_shard_witnesses(
+                slot.shard_id, slot.local_dir / "witnesses.jsonl"
+            )
+        (slot.local_dir / "solver.exit").unlink(missing_ok=True)
+
+        if not bins_ok:
+            self.bootstrap_remote_instance(slot)
+        else:
+            remote_tar = f"{REMOTE_TMP_DIR}/zmd_solver_bundle.tar.gz"
+            fp_marker = f"{REMOTE_REPO_DIR}/.zmd_bundle_fingerprint"
+            prep_res = self.run_remote_ssh(
+                sname,
+                f"mkdir -p {shlex.quote(REMOTE_REPO_DIR)} {shlex.quote(REMOTE_TMP_DIR)}",
+                timeout_s=35.0,
+            )
+            if prep_res.returncode != 0:
+                raise RuntimeError(
+                    f"远端热更新目录准备失败: {prep_res.stderr.strip()}"
+                )
+            up_tar = self.run_rsync(
+                sname,
+                str(self.bundle_path),
+                f"root@colab-runtime:{remote_tar}",
+                timeout_s=90.0,
+            )
+            if up_tar.returncode != 0:
+                raise RuntimeError(
+                    f"热推送最新最小源码包失败: {up_tar.stderr.strip()}"
+                )
+            unpack_cmd = (
+                f"rm -rf {shlex.quote(REMOTE_REPO_DIR)}/* && "
+                f"tar -xzf {shlex.quote(remote_tar)} -C {shlex.quote(REMOTE_REPO_DIR)} && "
+                f"echo {shlex.quote(local_bundle_fp)} > {shlex.quote(fp_marker)}"
+            )
+            unp_res = self.run_remote_ssh(sname, unpack_cmd, timeout_s=60.0)
+            if unp_res.returncode != 0:
+                raise RuntimeError(
+                    f"远端解压新源码包失败: {unp_res.stderr.strip()}"
+                )
+            slot.bundle_fingerprint = local_bundle_fp
+
+        if not self.cfg.bootstrap_only:
+            self.launch_or_resume_remote_solver(
+                slot, force_resume=True, skip_ckpt_upload=True
+            )
+        self.log_event(
+            "adopted_shard_code_hot_upgraded",
+            shard_id=slot.shard_id,
+            session_name=sname,
+            pool=slot.pool_id,
+            bundle_fingerprint=local_bundle_fp,
+            bins_reused=bins_ok,
+        )
+
+    def adopt_existing_online_shards(
+        self, *, sessions: list[ServerSession] | None = None
+    ) -> int:
+        """启动时读取 `fleet_state.json` 与 `colab sessions` 无损原位接管在线实例（若源码包指纹已更新则自动热推并 `--resume` 重启远端 solver）。"""
+        self._initial_adopt_checked = True
+        if self._shutdown_requested:
+            return 0
+        live = sessions if sessions is not None else self.list_server_sessions()
+        if not live:
+            self._prev_shard_records.clear()
+            return 0
+
+        if not self.bundle_meta or not self.bundle_path.is_file():
+            self.bundle_meta = build_clean_source_bundle(
+                self.bundle_path, repo_root=self.cfg.repo_root
+            )
+        local_bundle_fp = str(self.bundle_meta.get("bundle_fingerprint") or "")
+        claimed_endpoints = {
+            s.endpoint for s in self.shards if s.online and s.endpoint
+        }
+        adopted_count = 0
+
+        for slot in self.shards:
+            if self._shutdown_requested or slot.online or slot.completed:
+                continue
+            prev_rec = self._prev_shard_records.get(slot.shard_id)
+            matched_srv: ServerSession | None = None
+            if prev_rec is not None:
+                want_name = str(prev_rec.get("session_name") or "")
+                want_ep = str(prev_rec.get("endpoint") or "")
+                for srv in live:
+                    if srv.endpoint in claimed_endpoints:
+                        continue
+                    if srv.endpoint in self.preexisting_foreign_endpoints:
+                        continue
+                    if (want_name and not srv.is_orphan and srv.name == want_name) or (
+                        want_ep and srv.endpoint == want_ep
+                    ):
+                        matched_srv = srv
+                        break
+            if matched_srv is None:
+                prefix = f"{self.cfg.fleet_id}-s{slot.shard_id}-"
+                for srv in live:
+                    if srv.is_orphan or srv.endpoint in claimed_endpoints:
+                        continue
+                    if srv.endpoint in self.preexisting_foreign_endpoints:
+                        continue
+                    if srv.name.startswith(prefix):
+                        matched_srv = srv
+                        break
+
+            if matched_srv is None:
+                if prev_rec is not None:
+                    self._prev_shard_records.pop(slot.shard_id, None)
+                continue
+
+            if matched_srv.is_orphan:
+                target_name = str(
+                    (prev_rec or {}).get("session_name")
+                    or self._build_session_name(
+                        slot.shard_id,
+                        matched_srv.hardware.lower(),
+                        slot.failover_count,
+                    )
+                )
+                if not self._try_adopt_orphan_endpoint(target_name, matched_srv):
+                    continue
+                session_name = target_name
+            else:
+                session_name = matched_srv.name
+
+            pool = self._resolve_pool_for_adopted_session(matched_srv, prev_rec)
+            try:
+                hw = self.verify_remote_hardware(session_name, pool)
+            except Exception as exc:
+                self.log_event(
+                    "online_session_adopt_ssh_failed",
+                    shard_id=slot.shard_id,
+                    session_name=session_name,
+                    endpoint=matched_srv.endpoint,
+                    error=str(exc),
+                )
+                continue
+
+            if prev_rec is not None:
+                slot.bootstrap_mode = str(
+                    prev_rec.get("bootstrap_mode") or "ADOPTED"
+                )
+                slot.solver_round = max(
+                    slot.solver_round, int(prev_rec.get("solver_round") or 0)
+                )
+                slot.failover_count = max(
+                    slot.failover_count, int(prev_rec.get("failover_count") or 0)
+                )
+            else:
+                slot.bootstrap_mode = slot.bootstrap_mode or "ADOPTED"
+
+            self._bind_verified_slot(
+                slot, pool, session_name, matched_srv.endpoint, hw
+            )
+            claimed_endpoints.add(matched_srv.endpoint)
+            self._prev_shard_records.pop(slot.shard_id, None)
+            adopted_count += 1
+
+            remote_fp, bins_ok, solver_alive = self._probe_adopted_remote_runtime(
+                slot
+            )
+            need_code_update = bool(local_bundle_fp) and (
+                (not remote_fp) or (remote_fp != local_bundle_fp)
+            )
+            self.log_event(
+                "online_session_adopted",
+                shard_id=slot.shard_id,
+                pool=pool.pool_id,
+                session_name=session_name,
+                endpoint=matched_srv.endpoint,
+                remote_bundle_fp=remote_fp,
+                local_bundle_fp=local_bundle_fp,
+                need_code_update=need_code_update,
+                remote_solver_alive=solver_alive,
+            )
+
+            try:
+                if need_code_update:
+                    self._hot_upgrade_adopted_shard(
+                        slot,
+                        local_bundle_fp=local_bundle_fp,
+                        bins_ok=bins_ok,
+                    )
+                else:
+                    slot.bundle_fingerprint = local_bundle_fp
+                    if self.pull_shard_incremental(slot):
+                        self.hub.merge_shard_cuts(
+                            slot.shard_id, slot.local_dir / "cuts.jsonl"
+                        )
+                        self.hub.merge_shard_witnesses(
+                            slot.shard_id, slot.local_dir / "witnesses.jsonl"
+                        )
+                    if not solver_alive and not self.cfg.bootstrap_only:
+                        self.launch_or_resume_remote_solver(
+                            slot, force_resume=True, skip_ckpt_upload=True
+                        )
+            except Exception as exc:
+                self.log_event(
+                    "adopted_shard_hot_upgrade_error",
+                    shard_id=slot.shard_id,
+                    session_name=session_name,
+                    error=str(exc),
+                )
+
+        return adopted_count
 
     def pull_shard_incremental(self, slot: ShardSlot) -> bool:
         """从在线实例增量拉取 `run_dir`（JSONL/日志走 `--append-verify`，快照/最优图包走原子替换）。"""
@@ -2865,6 +3257,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
         return summary
 
     def _mark_shard_lost(self, slot: ShardSlot, *, reason: str) -> None:
+        self._prev_shard_records.pop(slot.shard_id, None)
         old_session = slot.session_name
         old_endpoint = slot.endpoint
         old_pool = slot.pool_id
@@ -2928,7 +3321,9 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
                 self._mark_shard_lost(slot, reason=f"relaunch_failed:{exc}")
 
     def ensure_shards_provisioned(self) -> int:
-        """为所有尚未在线且未完结的分片抢机、自举并带 `--resume` 启动求解。"""
+        """为所有尚未在线且未完结的分片抢机、自举并带 `--resume` 启动求解（首次或有待接管会话时优先原位热接管）。"""
+        if (not self._initial_adopt_checked or self._prev_shard_records) and not self.cfg.bootstrap_only:
+            self.adopt_existing_online_shards()
         online_count = 0
         for slot in self.shards:
             if self._shutdown_requested:
@@ -3017,6 +3412,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
             "shared_cuts_total": len(self.hub.seen_cut_ids),
             "shared_witnesses_total": len(self.hub.seen_witness_ids),
             "global_best": self.hub.global_best,
+            "bundle_fingerprint": self.bundle_meta.get("bundle_fingerprint"),
             "fleet_dir": sanitize_display_path(self.fleet_dir),
             "bins_cache_dir": sanitize_display_path(self.cfg.bins_cache_dir),
             "one_click_stop_cmd": (
@@ -3034,6 +3430,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
                     "mem_gib": s.hardware.mem_total_gib if s.hardware else None,
                     "isa_tag": s.hardware.isa_tag if s.hardware else None,
                     "bootstrap_mode": s.bootstrap_mode,
+                    "bundle_fingerprint": s.bundle_fingerprint,
                     "solver_round": s.solver_round,
                     "failover_count": s.failover_count,
                     "last_sync_ts": s.last_sync_ts,
@@ -3066,14 +3463,27 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
 
         try:
             init_sessions = self.list_server_sessions()
-            if not self.cfg.exclusive_account_cleanup:
-                self.preexisting_foreign_endpoints = {
-                    s.endpoint for s in init_sessions
-                }
-            self.query_usage()
             self.bundle_meta = build_clean_source_bundle(
                 self.bundle_path, repo_root=self.cfg.repo_root
             )
+            if not self.cfg.bootstrap_only:
+                self.adopt_existing_online_shards(sessions=init_sessions)
+            if not self.cfg.exclusive_account_cleanup:
+                managed_eps = {
+                    s.endpoint for s in self.shards if s.online and s.endpoint
+                } | {
+                    str(r["endpoint"])
+                    for r in self._prev_shard_records.values()
+                    if r.get("endpoint")
+                }
+                self.preexisting_foreign_endpoints = {
+                    s.endpoint
+                    for s in init_sessions
+                    if s.endpoint not in managed_eps
+                    and not s.is_orphan
+                    and not s.name.startswith(f"{self.cfg.fleet_id}-")
+                }
+            self.query_usage()
             self.save_fleet_state(status="STARTING")
 
             self.ensure_shards_provisioned()

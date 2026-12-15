@@ -700,6 +700,8 @@ def _prove_l1_plus_for_cut_ablation(
             base, span = (y0, bh) if sd in ("左", "右") else (x0, bw)
             band["格"] = None
             band["段"] = [base, base + max(1, span) - 1]
+    if check_arith_l1_plus_infeasible(q_work)[0]:
+        return True
     st, _ = solve_l1_plus_cpsat(q_work, budget_s=budget_s, workers=max(1, int(workers)))
     return st == "INFEASIBLE"
 
@@ -957,7 +959,11 @@ def solve_node(
         if config.power_policy == PowerPolicy.SELF_CONTAINED
         else "relaxed_ignore"
     )
-    eff_cut_deadline = float(cut_deadline if cut_deadline is not None else deadline)
+    eff_cut_deadline = (
+        min(float(deadline), float(cut_deadline))
+        if cut_deadline is not None
+        else float(deadline)
+    )
     hw_lane = hw_profile or config.build_hardware_profile(enable_portfolio=False)
 
     if cut_library.shared_jsonl_path is not None:
@@ -987,8 +993,9 @@ def solve_node(
                 status="INFEASIBLE", proven_infeasible=True, resolved_q=norm_q
             )
 
-        l1p_ablation_prover = _L1PlusFirstAblationProver(prove_relaxed_fn)
+        t_arith0 = monotonic()
         arith_bad, arith_reason = check_arith_l1_plus_infeasible(norm_q)
+        dt_arith = monotonic() - t_arith0
         if arith_bad:
             rem_cut = max(0.0, eff_cut_deadline - monotonic())
             st_l1, _ = cut_library.l1_screen(
@@ -1003,10 +1010,10 @@ def solve_node(
                 cut_library.record_infeasible(
                     q_l1p_clean,
                     already_proven_relaxed=True,
-                    prove_fn=l1p_ablation_prover,
+                    prove_fn=_prove_l1_plus_for_cut_ablation,
                     power_scope="relaxed_ignore",
                     budget_s=max(0.0, eff_cut_deadline - monotonic()),
-                    prove_elapsed_s=None,
+                    prove_elapsed_s=max(dt_arith, 1 / 1000),
                     source={"depth": depth, "stage": "arith_l1_plus", "reason": arith_reason},
                 )
             if history is not None:
@@ -1043,10 +1050,10 @@ def solve_node(
                 cut_library.record_infeasible(
                     q_l1p_clean,
                     already_proven_relaxed=True,
-                    prove_fn=l1p_ablation_prover,
+                    prove_fn=_prove_l1_plus_for_cut_ablation,
                     power_scope="relaxed_ignore",
                     budget_s=max(0.0, eff_cut_deadline - monotonic()),
-                    prove_elapsed_s=(dt_l1p if (total_units > C_LEAF_MAX and dt_l1p > 0.0) else None),
+                    prove_elapsed_s=max(dt_l1p, 1 / 1000),
                     source={"depth": depth, "stage": "l1_plus_cpsat", "reason": rsn_l1p},
                 )
             if history is not None:
@@ -1150,16 +1157,26 @@ def solve_node(
 
         if getattr(leaf_res, "proven_infeasible", False):
             leaf_pmode = str(getattr(leaf_res, "power_mode", ""))
+            leaf_winner = str((getattr(leaf_res, "stats", None) or {}).get("winner", ""))
+            pure_l1p_kill = leaf_winner in ("arith_l1_plus", "relax_L1_plus")
             rec = cut_library.record_infeasible(
                 norm_q,
                 already_proven_relaxed=(
                     leaf_pmode in ("relaxed_ignore", "self_contained")
                     and leaf_pmode == power_scope
                 ),
-                prove_fn=prove_relaxed_fn,
+                prove_fn=(
+                    _prove_l1_plus_for_cut_ablation
+                    if pure_l1p_kill
+                    else prove_relaxed_fn
+                ),
                 power_scope=power_scope,
                 budget_s=max(0.0, eff_cut_deadline - monotonic()),
-                prove_elapsed_s=dt_leaf if dt_leaf > 0.0 else None,
+                prove_elapsed_s=(
+                    max(dt_leaf, 1 / 1000)
+                    if pure_l1p_kill
+                    else (dt_leaf if dt_leaf > 0.0 else None)
+                ),
                 source={"depth": depth, "stage": "direct_leaf"},
             )
             br_cur = norm_q.get("边界规则") or {}
@@ -1495,6 +1512,14 @@ def solve_node(
                 if join_res.verified_time_s > 0.0
                 else (monotonic() - t_join0)
             )
+            if depth <= 1:
+                solved_cnt = sum(1 for v in join_res.pools.values() if v)
+                _log_progress(
+                    config,
+                    f"join-done d={depth} k={k_attempt} status={join_res.status} "
+                    f"solved={solved_cnt}/{m_act} failed={join_res.failed_indices} "
+                    f"elapsed={obs_verify:.1f}s",
+                )
             if (
                 join_res.status in ("FEASIBLE", "SEAM_CONFLICT")
                 and obs_verify > 0.0
@@ -1533,10 +1558,21 @@ def solve_node(
                             q_failed = blocks_work[f_idx]
                             if not cut_library.violated_by(q_failed):
                                 obs_f = join_res.block_obs_s.get(f_idx)
+                                f_units = sum(
+                                    int(v) for v in (q_failed.get("规格") or {}).values()
+                                ) + len(q_failed.get("成品箱") or [])
+                                eff_attr_prover = (
+                                    _prove_l1_plus_for_cut_ablation
+                                    if (
+                                        f_units > C_LEAF_MAX
+                                        and prove_relaxed_fn is prove_relaxation_infeasible
+                                    )
+                                    else prove_relaxed_fn
+                                )
                                 cut_library.record_infeasible(
                                     q_failed,
                                     already_proven_relaxed=False,
-                                    prove_fn=prove_relaxed_fn,
+                                    prove_fn=eff_attr_prover,
                                     power_scope=power_scope,
                                     budget_s=max(0.0, eff_cut_deadline - monotonic()),
                                     prove_elapsed_s=obs_f if (obs_f and obs_f > 0.0) else None,

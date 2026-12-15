@@ -1073,22 +1073,52 @@ def execute_subblock_batch(
                         free_tokens.extend(give_toks)
                         break
 
-                # 2) 零进度损失弹性 Booster：当已有快块解出 FEASIBLE、无排队块且空闲核 >= 2 时，
-                #    且剩余时间足以容纳已观测到的最快解出尺度，为当前最紧的未完在途慢块派生高核增援竞速！
+                # 2) 零进度损失弹性阶梯 Booster：不依赖 feasible_obs_times，只要无排队块、空闲核 >= 2 且距 deadline 有余量，
+                #    即为当前最缺核/最紧在途块派生（或合并旧小核增援翻倍升级）>= 2 倍核数的高核 Booster 竞速！
                 if (
                     enable_boosters
                     and not pending
                     and len(free_tokens) >= 2
-                    and feasible_obs_times
-                    and (deadline - monotonic()) > min(feasible_obs_times)
+                    and (deadline - monotonic()) > 0.05
                 ):
-                    unfinished_in_flight = [
-                        bi for bi in runnable_indices
-                        if bi not in results and bi not in boosted_blocks
-                        and any(act_b == bi for act_b, _, _, _ in active.values())
-                    ]
-                    if unfinished_in_flight:
-                        target_bi = unfinished_in_flight[0]
+                    best_cand: tuple[int, int, int, list[Connection]] | None = None
+                    for pos_r, bi in enumerate(runnable_indices):
+                        if bi in results or eff_budgets.get(bi, 0.0) <= 0.0:
+                            continue
+                        bi_entries = [
+                            (rc, toks, is_b)
+                            for rc, (act_b, toks, _, is_b) in active.items()
+                            if act_b == bi
+                        ]
+                        if not bi_entries:
+                            continue
+                        cur_max_cores = max(1, max(len(toks) for _, toks, _ in bi_entries))
+                        old_bst_conns = [rc for rc, _, is_b in bi_entries if is_b]
+                        reclaim_cores = sum(len(active[rc][1]) for rc in old_bst_conns)
+                        potential_cores = len(free_tokens) + reclaim_cores
+                        if potential_cores >= 2 * cur_max_cores:
+                            cand_key = (cur_max_cores, pos_r, bi, old_bst_conns)
+                            if best_cand is None or cand_key[:2] < best_cand[:2]:
+                                best_cand = cand_key
+
+                    if best_cand is not None:
+                        _, _, target_bi, old_bst_conns = best_cand
+                        for old_rc in old_bst_conns:
+                            old_entry = active.pop(old_rc, None)
+                            if old_entry is not None:
+                                _, old_toks, old_proc, _ = old_entry
+                                _terminate_process_group(old_proc)
+                                try:
+                                    old_rc.close()
+                                except OSError:
+                                    pass
+                                free_tokens.extend(old_toks)
+                        free_tokens.sort(
+                            key=lambda c: (
+                                0 if (c is not None and c in p_ref) else 1,
+                                c if c is not None else 0,
+                            )
+                        )
                         bst_toks = list(free_tokens)
                         free_tokens.clear()
                         if _spawn_worker(target_bi, bst_toks, is_booster=True):

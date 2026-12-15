@@ -1306,6 +1306,147 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
                 msg=f"expected overflow ordinal >= {len(init_units)}, got {exec_units}",
             )
 
+    def test_small_leaf_l1_plus_kill_never_falls_back_to_exact_block_or_global_cut_deadline(
+        self,
+    ) -> None:
+        """回归 #195-1：<=16 台块被 check_arith_l1_plus 或 solve_l1_plus_cpsat 判死且 L1 可行时，严禁回退逐格 prove_relaxed_fn 或透支 2400s cut_deadline！"""
+        # 1) <=16 台 (4 台 3x3 = 36 格) 在 [0, 0, 7, 7] (49 格)：L1 纯刚体完全可装下，
+        #    但带 16 条非直连过界带 (direct_mode="none") 使算术净余量 49 - 36 - 16 = -3 < 0 -> check_arith_l1_plus 0ms 判死，而在 70x7 下 L1+ 可行！
+        pins_arith = [
+            {"id": i, "边": "右", "向": "进", "货": "蓝铁矿", "速": 20, "段": [0, 6], "格": None}
+            for i in range(4)
+        ] + [
+            {"id": 10 + i, "边": "上" if i % 2 == 0 else "下", "向": "出", "货": "蓝铁块", "速": 20, "段": [0, 6], "格": None}
+            for i in range(4)
+        ]
+        q_arith_leaf = normalize_contract(
+            {
+                "根框": [70, 70],
+                "框": [10, 10, 8, 7],
+                "规格": {"炼蓝铁块": 4},
+                "成品箱": [],
+                "墙口": [],
+                "空地": [],
+                "过界带": [
+                    {"id": i, "边": "右", "向": "进", "货": "蓝铁矿", "速": 20, "段": [10, 16], "格": None}
+                    for i in range(4)
+                ]
+                + [
+                    {"id": 10 + i, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [10, 16], "格": None}
+                    for i in range(4)
+                ],
+                "供电": {"mode": "relaxed_shared_pool", "fixed_poles": [], "forbidden_poles": []},
+                "边界规则": {
+                    "direct_mode": "both",
+                    "allow_boundary_bridge": True,
+                    "allow_product_merge": True,
+                    "half_leaf_three_way": True,
+                    "forbid_mouth_cells": [],
+                },
+            }
+        )
+        del pins_arith
+        exact_fallback_calls: list[tuple[list[int], float]] = []
+
+        def forbidden_exact_prover(q_c: dict[str, Any], b_s: float, **_kw: Any) -> bool:
+            exact_fallback_calls.append((list(q_c["框"]), float(b_s)))
+            raise AssertionError(f"L1+ kill must never fall back to prove_relaxed_fn: {q_c['框']}")
+
+        t0 = monotonic()
+        lib_a = CutLibrary()
+        out_a = solve_node(
+            q_arith_leaf,
+            config=SolverConfig(workers=1),
+            cut_library=lib_a,
+            deadline=t0 + (1 / 2),
+            cut_deadline=t0 + 2400,
+            solve_leaf_fn=lambda *_a, **_kw: _StubLeafOut("UNKNOWN"),
+            prove_relaxed_fn=forbidden_exact_prover,
+        )
+        self.assertEqual(out_a.status, "INFEASIBLE")
+        self.assertTrue(out_a.proven_infeasible)
+        self.assertEqual(exact_fallback_calls, [])
+        self.assertLess(monotonic() - t0, 1)
+
+        # 2) <=16 台 (5 台 3x3) 在 [0, 0, 4, 15]：L1 纯刚体在 x=1..3 恰可竖排 5 台 3x3 (15 行)，算术面积 60 >= 45 + 9 = 54 放行，
+        #    但左墙口 [0, 0] 活跃出矿占据正对矿格 (1, 1) 令 solve_l1_plus_cpsat 几毫秒证死，且在 (70, 15) 大沙盒上 L1+ 可行！
+        q_l1p_leaf = normalize_contract(
+            {
+                "根框": [70, 70],
+                "框": [0, 0, 4, 15],
+                "规格": {"炼蓝铁块": 5},
+                "成品箱": [],
+                "墙口": [{"边": "左", "起": 0, "矿": "蓝铁矿"}],
+                "空地": [],
+                "过界带": [
+                    {"id": i, "边": "右", "向": "进", "货": "蓝铁矿", "速": 20, "段": [0, 14], "格": None}
+                    for i in range(4)
+                ]
+                + [
+                    {"id": 10 + i, "边": "右", "向": "出", "货": "蓝铁块", "速": 20, "段": [0, 14], "格": None}
+                    for i in range(5)
+                ],
+                "供电": {"mode": "relaxed_shared_pool", "fixed_poles": [], "forbidden_poles": []},
+                "边界规则": {
+                    "direct_mode": "both",
+                    "allow_boundary_bridge": True,
+                    "allow_product_merge": True,
+                    "half_leaf_three_way": True,
+                    "forbid_mouth_cells": [],
+                },
+            }
+        )
+        t1 = monotonic()
+        lib_b = CutLibrary()
+        out_b = solve_node(
+            q_l1p_leaf,
+            config=SolverConfig(workers=1),
+            cut_library=lib_b,
+            deadline=t1 + (1 / 2),
+            cut_deadline=t1 + 2400,
+            solve_leaf_fn=lambda *_a, **_kw: _StubLeafOut("UNKNOWN"),
+            prove_relaxed_fn=forbidden_exact_prover,
+        )
+        self.assertEqual(out_b.status, "INFEASIBLE")
+        self.assertTrue(out_b.proven_infeasible)
+        self.assertEqual(exact_fallback_calls, [])
+        self.assertLess(monotonic() - t1, 1)
+        self.assertGreaterEqual(len(lib_b), 1)
+
+        # 3) direct_leaf 证死时的 record_infeasible 预算也必须受当前节点 deadline 约束，绝不透支 2400s cut_deadline！
+        seen_leaf_cut_budgets: list[float] = []
+
+        def budget_probe_prover(q_c: dict[str, Any], b_s: float, **_kw: Any) -> bool:
+            seen_leaf_cut_budgets.append(float(b_s))
+            return False
+
+        t2 = monotonic()
+        q_leaf_ok_l1p = normalize_contract(
+            {
+                "根框": [70, 70],
+                "框": [10, 10, 8, 8],
+                "规格": {"炼蓝铁块": 2},
+                "成品箱": [],
+                "墙口": [],
+                "空地": [],
+                "过界带": [],
+                "供电": {"mode": "relaxed_shared_pool", "fixed_poles": [], "forbidden_poles": []},
+            }
+        )
+        out_c = solve_node(
+            q_leaf_ok_l1p,
+            config=SolverConfig(workers=1),
+            cut_library=CutLibrary(),
+            deadline=t2 + (1 / 2),
+            cut_deadline=t2 + 2400,
+            solve_leaf_fn=lambda *_a, **_kw: _StubLeafOut("INFEASIBLE", proven_infeasible=True),
+            prove_relaxed_fn=budget_probe_prover,
+        )
+        self.assertEqual(out_c.status, "INFEASIBLE")
+        self.assertGreaterEqual(len(seen_leaf_cut_budgets), 1)
+        for b_seen in seen_leaf_cut_budgets:
+            self.assertLessEqual(b_seen, 1)
+
     def test_gate1_zero_magic_and_source_hygiene_audit(self) -> None:
         hygiene = scan_source_hygiene_and_zero_coupling()
         zero_magic = scan_zero_magic_and_banned_symbols()

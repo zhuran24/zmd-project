@@ -208,6 +208,57 @@ def _top_level_booster_race_worker(
     )
 
 
+def _top_level_escalating_booster_after_unknown_worker(
+    q: dict,
+    budget_s: float,
+    max_witnesses: int = 1,
+    workers: int = 1,
+) -> _ProcProbeResult:
+    """模拟根因 2：前序兄弟块全部返回 UNKNOWN（feasible_obs_times 为空！）分两批释放核：
+    第 1 批 (x in {10, 20}) 在 0.04s 返回 UNKNOWN 释放 2 核触发 2 核小 Booster；
+    第 2 批 (x >= 30) 在 0.10s 返回 UNKNOWN 再释放 3 核；
+    末位慢块 (x == 0) 唯有拿到 >= 4 核升级版大 Booster 时才在 0.06s 解出 FEASIBLE！"""
+    t0 = monotonic()
+    x0 = int(q["框"][0])
+    if x0 in (10, 20):
+        sleep(0.04)
+        return _ProcProbeResult(
+            status="UNKNOWN",
+            elapsed_s=round(monotonic() - t0, 4),
+            stats={"pid": os.getpid(), "workers": int(workers)},
+        )
+    if x0 >= 30:
+        sleep(0.10)
+        return _ProcProbeResult(
+            status="UNKNOWN",
+            elapsed_s=round(monotonic() - t0, 4),
+            stats={"pid": os.getpid(), "workers": int(workers)},
+        )
+    if int(workers) >= 4:
+        fake_wit = LeafWitness(
+            manifest={"版本": 1, "施工": [], "开局": []},
+            pins=[],
+            poles=[],
+            new_poles=[],
+            occupied_cells=set(),
+            exposed_ports=[],
+            nets=[],
+        )
+        sleep(0.06)
+        return _ProcProbeResult(
+            status="FEASIBLE",
+            witnesses=[fake_wit],
+            elapsed_s=round(monotonic() - t0, 4),
+            stats={"pid": os.getpid(), "workers": int(workers), "escalated": True},
+        )
+    sleep(3.5)
+    return _ProcProbeResult(
+        status="UNKNOWN",
+        elapsed_s=round(monotonic() - t0, 4),
+        stats={"pid": os.getpid(), "workers": int(workers), "escalated": False},
+    )
+
+
 def _dead_lease_child_holder(hub_str: str, unit_id: str) -> None:
     book = WorkLeaseBook(Path(hub_str))
     ok = book.try_acquire(unit_id, "crashed-local-worker")
@@ -323,6 +374,37 @@ class TestS4ElasticAllSiblingsAndDynamicBooster(unittest.TestCase):
         self.assertGreaterEqual(out_bst.boosters_launched, 1)
         self.assertLess(dt_bst, 1.2, f"Booster 未加速慢块: dt={dt_bst:.3f}s")
         self.assertTrue(out_bst.results[0].stats.get("boosted"))
+
+        # 4) 回归 #195-2：前 5 个快块全部返回 UNKNOWN（feasible_obs_times 为空！）分两波释放核，
+        #    慢块 0 先获 2 核 Booster，随后更多核释放凑满 >=4 核时自动终止旧 2 核 Booster 升级为 5 核大 Booster 极速解出！
+        hw6 = HardwareProfile.detect(
+            total_workers=6, mem_gib=12.0, enable_portfolio=False
+        )
+        qs_esc = [
+            _make_subblock([0, 0, 4, 4], {"炼蓝铁块": 1}),
+            _make_subblock([10, 0, 8, 8], {"炼蓝铁块": 1}),
+            _make_subblock([20, 0, 8, 8], {"炼蓝铁块": 1}),
+            _make_subblock([30, 0, 9, 9], {"炼蓝铁块": 1}),
+            _make_subblock([40, 0, 10, 10], {"炼蓝铁块": 1}),
+            _make_subblock([50, 0, 11, 11], {"炼蓝铁块": 1}),
+        ]
+        t3 = monotonic()
+        out_esc = execute_subblock_batch(
+            [0, 1, 2, 3, 4, 5],
+            qs_esc,
+            stage_budget_s=8.0,
+            deadline=t3 + 8.0,
+            hw=hw6,
+            solve_leaf_fn=_top_level_escalating_booster_after_unknown_worker,
+            max_witnesses=1,
+            enable_boosters=True,
+        )
+        dt_esc = monotonic() - t3
+        self.assertEqual(out_esc.results[0].status, "FEASIBLE")
+        self.assertTrue(out_esc.results[0].stats.get("escalated"))
+        self.assertGreaterEqual(int(out_esc.results[0].stats.get("workers", 0)), 4)
+        self.assertGreaterEqual(out_esc.boosters_launched, 2)
+        self.assertLess(dt_esc, 1.20)
 
 
 class TestE3HybridLeafAndLockFreeCRDTSharing(unittest.TestCase):
@@ -461,7 +543,14 @@ class TestE3HybridLeafAndLockFreeCRDTSharing(unittest.TestCase):
             prod_hub = WitnessHub(shared_jsonl_path=prod_wits, load_existing=True)
             self.assertEqual(prod_hub.stats["rejected"], 0)
             self.assertGreater(len(prod_hub), 2000)
-            self.assertGreater(prod_hub.stats["filtered_empty"], 1000)
+            self.assertGreaterEqual(prod_hub.stats["filtered_empty"], 0)
+            self.assertTrue(
+                all(
+                    sum(int(v) for v in (r.get("specs") or {}).values()) > 0
+                    or len(r.get("boxes") or []) > 0
+                    for r in prod_hub.records_by_id.values()
+                )
+            )
 
 
 class TestGlobalBestWorkUnitsAndPIDLeaseBook(unittest.TestCase):

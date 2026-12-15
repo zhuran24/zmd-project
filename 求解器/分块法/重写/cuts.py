@@ -2649,6 +2649,26 @@ class CutLibrary:
         if prove_fn is not None and is_rule_dim_monotone(cand_base):
             rw_root, rh_root = root_dims(q)
             w_sb, h_sb = int(rw_root), int(rh_root)
+            if t_prove is None and (w < w_sb or h < h_sb):
+                cal_b = _next_subtest_budget(deadline, None)
+                if cal_b is None or cal_b <= 0.0:
+                    return best_rule
+                drop_cal_slots = cand_base.get("pinned_segments") is None
+                q_cal = _build_sandbox_contract(cand_base, w_test=w, h_test=h)
+                t0_cal = monotonic()
+                if not prove_fn(
+                    q_cal,
+                    cal_b,
+                    workers=1,
+                    drop_pin_slots=drop_cal_slots,
+                    drop_seam_forbids=True,
+                ):
+                    return best_rule
+                dt_cal = monotonic() - t0_cal
+                if not _is_zero_cost_arith_kill(
+                    q_cal, drop_pin_slots=drop_cal_slots
+                ):
+                    t_prove = dt_cal if dt_cal > 0.0 else (1 / 1000)
             w_ablated = False
             h_ablated = False
 

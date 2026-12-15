@@ -373,7 +373,14 @@ class FakeColabClusterHarness:
             return CommandResult(255, "", f"[colab] ssh connection lost for '{sname}'.\n")
         if not any(s.name == sname for s in self.sessions.values()):
             return CommandResult(2, "", f"[colab] session '{sname}' not found.\n")
-        script = argv[-1]
+        raw_arg = argv[-1]
+        if raw_arg.startswith("bash -c "):
+            try:
+                script = shlex.split(raw_arg)[-1]
+            except ValueError:
+                script = raw_arg
+        else:
+            script = raw_arg
         vm_dir = self._remote_root(sname)
         has_avx512 = self.default_avx512 or (sname in self.avx512_sessions)
         remote_isa = "x86-64-v4" if has_avx512 else "x86-64"
@@ -394,7 +401,57 @@ class FakeColabClusterHarness:
             )
             return CommandResult(0, out, "")
 
+        if "ZMD_REMOTE_BUNDLE_FP=" in script and "ZMD_REMOTE_SOLVER_ALIVE=" in script:
+            fp_file = vm_dir / "content" / "zmd_repo" / ".zmd_bundle_fingerprint"
+            fp_val = fp_file.read_text(encoding="utf-8").strip() if fp_file.is_file() else ""
+            bins_ok = (
+                (vm_dir / "content" / "zmd_bins" / "rewrite-joint-probe").is_file()
+                and (vm_dir / "content" / "zmd_bins" / "lower" / "bin" / "router").is_file()
+            )
+            import re as _re
+            m_sh = _re.search(r"/content/run/shard-(\d+)", script)
+            sid_s = m_sh.group(1) if m_sh else "0"
+            s_dir = vm_dir / "content" / "run" / f"shard-{sid_s}"
+            alive = (s_dir / "solver.pid").is_file() and not (s_dir / "solver.exit").is_file()
+            return CommandResult(
+                0,
+                f"ZMD_REMOTE_BUNDLE_FP={fp_val}\n"
+                f"ZMD_REMOTE_BINS_OK={'1' if bins_ok else '0'}\n"
+                f"ZMD_REMOTE_SOLVER_ALIVE={'1' if alive else '0'}\n",
+                "",
+            )
+
+        if "ZMD_OLD_SOLVER_STOPPED=" in script:
+            import re as _re
+            m_sh = _re.search(r"/content/run/shard-(\d+)", script)
+            sid_s = m_sh.group(1) if m_sh else "0"
+            s_dir = vm_dir / "content" / "run" / f"shard-{sid_s}"
+            (s_dir / "solver.pid").unlink(missing_ok=True)
+            (s_dir / "solver.exit").unlink(missing_ok=True)
+            return CommandResult(0, "ZMD_OLD_SOLVER_STOPPED=1\n", "")
+
+        if ".zmd_bundle_fingerprint" in script and "ZMD_BOOTSTRAP_STATUS=" not in script:
+            import re as _re
+            repo_d = vm_dir / "content" / "zmd_repo"
+            repo_d.mkdir(parents=True, exist_ok=True)
+            tar_p = vm_dir / "content" / "zmd_tmp" / "zmd_solver_bundle.tar.gz"
+            if tar_p.is_file():
+                with tarfile.open(tar_p, "r:gz") as tf:
+                    tf.extractall(repo_d)
+            m_fp = _re.search(r"echo (\S+) > \S*\.zmd_bundle_fingerprint", script)
+            if m_fp:
+                fp_tok = shlex.split(m_fp.group(1))[0]
+                (repo_d / ".zmd_bundle_fingerprint").write_text(f"{fp_tok}\n", encoding="utf-8")
+            return CommandResult(0, "", "")
+
         if "ZMD_BOOTSTRAP_STATUS=" in script:
+            import re as _re
+            repo_d = vm_dir / "content" / "zmd_repo"
+            repo_d.mkdir(parents=True, exist_ok=True)
+            m_fp = _re.search(r"echo (\S+) > \S*\.zmd_bundle_fingerprint", script)
+            if m_fp:
+                fp_tok = shlex.split(m_fp.group(1))[0]
+                (repo_d / ".zmd_bundle_fingerprint").write_text(f"{fp_tok}\n", encoding="utf-8")
             bins_root = vm_dir / "content" / "zmd_bins"
             (bins_root / "lower" / "bin").mkdir(parents=True, exist_ok=True)
             cached_marker = bins_root / "rewrite-joint-probe"
@@ -441,6 +498,7 @@ class FakeColabClusterHarness:
                 (s_dir / "solver.log").write_text(
                     "solver started\n", encoding="utf-8"
                 )
+                (s_dir / "solver.pid").write_text("42424\n", encoding="utf-8")
             return CommandResult(0, "", "")
 
         return CommandResult(0, "", "")
@@ -1978,6 +2036,115 @@ class TestStageBZeroMagicFleetUpgrades(unittest.TestCase):
             self.assertNotIn(w_bad["id"], whub.records_by_id)
             orch.shutdown_all_and_verify_zero(reason="ISA_TEST_DONE")
 
+
+    def test_zero_downtime_hot_adoption_pushes_updated_bundle_without_colab_stop(
+        self,
+    ) -> None:
+        with TemporaryDirectory(dir=str(safe_tmpdir())) as td:
+            base = Path(td)
+            harness = FakeColabClusterHarness(
+                root=base / "h",
+                pool_behaviors={"v6e1": ["ok"], "G4": ["ok"]},
+                first_boot_needs_build=True,
+                default_avx512=True,
+            )
+            fleet_dir = base / "fleet_prod"
+            cfg1 = FleetConfig(
+                fleet_id="zmd-219-prod",
+                fleet_dir=fleet_dir,
+                num_shards=2,
+                pools=parse_pool_specs("v6e1,G4,H100"),
+                colab_bin=base / "fake-colab",
+                ssh_key_path=base / "key" / "ed25519",
+                bins_cache_dir=base / "bins",
+                work_tmp_dir=base / "work",
+            )
+            orch1 = ColabFleetOrchestrator(cfg1, runner=harness, sleep_fn=lambda _: None)
+            orch1.ensure_ssh_key()
+            self.assertEqual(orch1.ensure_shards_provisioned(), 2)
+            orch1.save_fleet_state(status="RUNNING")
+
+            s0_name = orch1.shards[0].session_name
+            s1_name = orch1.shards[1].session_name
+            assert s0_name is not None and s1_name is not None
+            self.assertEqual(harness.stopped_targets, [])
+
+            # 模拟远端跑在旧源码指纹上且产出了新割，守护进程经 SIGKILL 无停机重启热切换
+            for sname in (s0_name, s1_name):
+                fp_p = harness._remote_root(sname) / "content" / "zmd_repo" / ".zmd_bundle_fingerprint"
+                fp_p.parent.mkdir(parents=True, exist_ok=True)
+                fp_p.write_text("old_stale_bundle_fp_0000\n", encoding="utf-8")
+            cut_hot = _make_valid_l1_cut_record(4, 4, 3)
+            harness.write_remote_shard_file(
+                s0_name, 0, "cuts.jsonl", json.dumps(cut_hot, ensure_ascii=False) + "\n"
+            )
+            # 同时混入一个未登记旧残留实例验证 sweep_unmanaged_orphans 只扫未接管残留，绝不误杀 s0/s1！
+            harness.sessions["ep-unmanaged-stale"] = ServerSession(
+                name="zmd-219-prod-stale-99",
+                endpoint="ep-unmanaged-stale",
+                hardware="G4",
+                shape="Standard",
+                variant="GPU",
+            )
+
+            cfg2 = FleetConfig(
+                fleet_id="zmd-219-prod",
+                fleet_dir=fleet_dir,
+                num_shards=2,
+                pools=parse_pool_specs("v6e1,G4,H100"),
+                max_hours=24.0,
+                max_cu_spend=500.0,
+                colab_bin=base / "fake-colab",
+                ssh_key_path=base / "key" / "ed25519",
+                bins_cache_dir=base / "bins",
+                work_tmp_dir=base / "work",
+            )
+            orch2 = ColabFleetOrchestrator(cfg2, runner=harness, sleep_fn=lambda _: None)
+            adopted = orch2.adopt_existing_online_shards()
+            self.assertEqual(adopted, 2)
+            self.assertTrue(orch2.shards[0].online)
+            self.assertTrue(orch2.shards[1].online)
+            self.assertEqual(orch2.shards[0].session_name, s0_name)
+            self.assertEqual(orch2.shards[1].session_name, s1_name)
+            # 0 次 colab stop 作用于在线的 v6e1 与 G4！
+            self.assertEqual(harness.stopped_targets, [])
+
+            # 验证旧产出的永久割已先增量回拉进 hub，远端源码已热更新且 solver 以 --resume 重启至 round=2
+            self.assertIn(cut_hot["id"], orch2.hub.seen_cut_ids)
+            new_fp = str(orch2.bundle_meta["bundle_fingerprint"])
+            self.assertEqual(len(new_fp), 24)
+            for idx, sname in enumerate((s0_name, s1_name)):
+                fp_after = (
+                    harness._remote_root(sname)
+                    / "content"
+                    / "zmd_repo"
+                    / ".zmd_bundle_fingerprint"
+                ).read_text(encoding="utf-8").strip()
+                self.assertEqual(fp_after, new_fp)
+                self.assertEqual(orch2.shards[idx].solver_round, 2)
+                launched_txt = (
+                    harness._remote_root(sname)
+                    / "content"
+                    / "run"
+                    / f"shard-{idx}"
+                    / "launched_script.txt"
+                ).read_text(encoding="utf-8")
+                self.assertIn("--resume", launched_txt)
+
+            swept = orch2.sweep_unmanaged_orphans()
+            self.assertEqual(swept, ["ep-unmanaged-stale"])
+            self.assertNotIn(s0_name, harness.stopped_targets)
+            self.assertNotIn(s1_name, harness.stopped_targets)
+            self.assertEqual(len(harness.sessions), 2)
+
+            # 二次无代码变更热接管：远端指纹一致且 solver.pid 存活 -> 0 重启、0 colab stop！
+            orch2.save_fleet_state(status="RUNNING")
+            harness.stopped_targets.clear()
+            orch3 = ColabFleetOrchestrator(cfg2, runner=harness, sleep_fn=lambda _: None)
+            self.assertEqual(orch3.adopt_existing_online_shards(), 2)
+            self.assertEqual(harness.stopped_targets, [])
+            self.assertEqual(orch3.shards[0].solver_round, 2)
+            self.assertEqual(orch3.shards[1].solver_round, 2)
 
 if __name__ == "__main__":
     unittest.main()
