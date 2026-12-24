@@ -2,6 +2,7 @@
 
 import pytest
 
+from blocks.cases import problem
 from blocks.contract import BlockContract, Core, CoreOutput, Count, Pin, Rect, Wall
 from blocks.native.min_assignment import min_cost_bipartite_assign
 from blocks.native.network import network
@@ -87,3 +88,29 @@ def test_matching_and_geometric_fallback(monkeypatch):
     net = Network(bodies, [Wire(0, 1, "蓝铁块", 20)], 0)
     positions(Rect(8, 10, 6, 3), net, 3, 2)
     assert {body.rect for body in bodies} == {Rect(0, 0, 3, 3), Rect(3, 0, 3, 3)}
+
+
+def test_machines_are_available_for_placement():
+    q = problem(18)
+    graph = network(q, 0)
+    machines = [i for i, body in enumerate(graph.bodies) if body.spec]
+    assert len(machines) == q.machines
+    assert min(machines) == graph.fixed
+
+
+def test_five_product_inputs_use_two_three_way_mergers():
+    item = "高容谷地电池"
+    q = BlockContract(
+        Rect(10, 20, 8, 7),
+        pins=tuple(Pin(i, "上", "进", item, 4, 10, 17) for i in range(5))
+        + (Pin(5, "下", "出", item, 20, 10, 17),),
+    )
+    graph = network(q, 0)
+    mergers = [i for i, body in enumerate(graph.bodies) if body.kind == "汇流器"]
+    assert len(mergers) == 2
+    for i in mergers:
+        incoming = [w.rate for w in graph.wires if w.dst == i]
+        outgoing = [w.rate for w in graph.wires if w.src == i]
+        assert 2 <= len(incoming) <= 3
+        assert outgoing == [sum(incoming)]
+    assert [w.rate for w in graph.wires if w.dst == 5] == [20]

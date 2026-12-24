@@ -24,10 +24,16 @@ class Native(unittest.TestCase):
 
     def test_restricted_input_goes_to_the_declared_python_path(self):
         from dataclasses import replace
-        from blocks.contract import Power, Rules
+        from blocks.contract import BlockContract, Core, Power, Rules
 
         q = problem(24)
+        self.assertTrue(eligible(q))
         for limited in (
+            BlockContract(q.frame),
+            replace(q, target=(6, 6)),
+            replace(q, core=Core(None, "左右")),
+            replace(q, power=Power(fixed=((30, 31),))),
+            replace(q, pins=q.pins[1:]),  # 缺一条供矿带
             replace(q, power=Power("fixed_shared")),
             replace(q, power=Power(forbidden=((30, 31),))),
             replace(q, rules=Rules(forbid_bridge_cells=((25, 30),))),

@@ -1,13 +1,14 @@
 """实切以原图为见证。另将三个旧命令例题分别检验静态口位、回种和面积。"""
 
+from dataclasses import replace
 import json
 from pathlib import Path
 from time import monotonic
 
 import pytest
 
-from blocks import verify
-from blocks.contract import BlockContract, Count, GridLayout, Pin, Rect
+from blocks import native, verify
+from blocks.contract import BlockContract, Count, GridLayout, Pin, Power, Rect
 from blocks.flow import balance
 from blocks.lower.necessary import check_necessary
 from blocks.native.network import network
@@ -42,6 +43,16 @@ def test_reference_window(name):
     assert {p.id: p.slot for p in q.pins} == {c.id: c.slot for c in g.pins}
     if name == "实08-半载钢瓶":
         assert g.poles == ((59, 21),)
+
+
+@pytest.mark.smoke
+def test_native_constructs_the_pinned_core_window():
+    q, _ = _pair("实04-含核")
+    q = replace(q, power=Power("relaxed_shared_pool"))
+    native.prepare()
+    trial = native.construct(q, budget_s=4, workers=2, seed=317)
+    assert trial.layout is not None, trial.reason
+    assert verify.check(q, trial.layout) == "VALID"
 
 
 def test_narrow_fixture_does_not_constrain_the_inner_layout():

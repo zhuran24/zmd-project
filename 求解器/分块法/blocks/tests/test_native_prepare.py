@@ -3,6 +3,8 @@
 import fcntl
 from io import StringIO
 import json
+from pathlib import Path
+import subprocess
 from unittest.mock import Mock
 
 import pytest
@@ -85,3 +87,20 @@ def test_construct_reports_missing_or_inaccessible_prepared_binary(tmp_path, mon
     assert str(binary) in str(failure.value)
     assert "已准备" in str(failure.value)
     assert "搜索前需调用" not in str(failure.value)
+
+
+def test_compiler_failure_never_publishes_a_partial_binary(tmp_path, monkeypatch):
+    binary = tmp_path / "bin" / "router"
+    monkeypatch.setattr(native, "_binary", lambda: binary)
+
+    def fail_after_write(command, **kwargs):
+        target = Path(command[command.index("-o") + 1])
+        target.write_bytes(b"partial")
+        assert not binary.exists()
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(native.subprocess, "run", fail_after_write)
+    with pytest.raises(subprocess.CalledProcessError):
+        native.prepare()
+    assert not binary.exists()
+    assert not list(binary.parent.iterdir())
