@@ -6,13 +6,13 @@
 「存货/取货端口」这种写法拆成「存货端口」「取货端口」，原写法也算。
 输出「文件:行号 名字」，一行一个；不改任何文件。规则改名、删条后用它找要重新核的约束。
 
-用法：python3 求解器/规格/查据引用.py   （在仓库根目录下跑）
+在仓库根目录运行 python3 工具/查据引用.py。
 """
 import os
 import re
 import sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DEF_FILES = ["《明日方舟：终末地》游戏规则.txt", "求解任务.txt", "求解约束.txt",
              "求解充分条件.txt", "求解简化.txt"]
 CITE_FILES = ["求解约束.txt", "求解充分条件.txt", "求解简化.txt"]
