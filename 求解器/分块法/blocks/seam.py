@@ -11,7 +11,7 @@ from typing import Iterator, Literal
 from ortools.sat.python import cp_model as cp
 
 from .catalog import TRANSPORT
-from . import verify
+from . import cpsat, verify
 from .contract import BlockContract, Contact, GridLayout, OPPOSITE, Pin, Restrictions
 from .partition import Plan, shared_edge, verify_partition
 from .power import PoleTimeout, select_poles
@@ -105,12 +105,7 @@ def _assignments(children, clock):
         model.add_all_different(group)
 
     while clock.left():
-        solver = cp.CpSolver()
-        solver.parameters.num_search_workers = 1
-        solver.parameters.max_time_in_seconds = clock.left()
-        status = solver.solve(model)
-        if status == cp.MODEL_INVALID:
-            raise ValueError(solver.solution_info())
+        status, solver = cpsat.solve(model, clock.left())
         if status not in (cp.OPTIMAL, cp.FEASIBLE):
             return
         chosen = {k: solver.value(v) for k, v in variables.items()}

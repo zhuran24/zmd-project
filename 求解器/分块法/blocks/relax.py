@@ -13,6 +13,7 @@ from time import monotonic
 
 from ortools.sat.python import cp_model as cp
 
+from . import cpsat
 from .catalog import BOX_SIDE, CORE_OUTLET_OFFSETS, size
 from .contract import BlockContract, Point, pole_body
 from .catalog import RATE
@@ -214,12 +215,7 @@ def packing_status(d: Demand, budget_s: float) -> str:
     model = _packing_model(d)
     if monotonic() >= deadline:
         return "UNKNOWN"
-    solver = cp.CpSolver()
-    solver.parameters.max_time_in_seconds = max(0, deadline - monotonic())
-    solver.parameters.num_search_workers = 1
-    status = solver.solve(model)
-    if status == cp.MODEL_INVALID:
-        raise ValueError(solver.solution_info())
+    status, solver = cpsat.solve(model, deadline - monotonic())
     if status in (cp.OPTIMAL, cp.FEASIBLE):
         return "FEASIBLE"
     return solver.status_name(status)

@@ -7,6 +7,7 @@ from time import monotonic
 
 from ortools.sat.python import cp_model as cp
 
+from .. import cpsat
 from ..catalog import ORES, PRODUCTS, RATE, SPECS
 from ..contract import BlockContract
 from .geometry import PlacedPiece, contract_items
@@ -71,13 +72,7 @@ def check_node_conservation(
     if rem <= 0:
         raise VerifyUndecidedError("静态守恒核验预算已耗尽")
 
-    solver = cp.CpSolver()
-    solver.parameters.num_search_workers = 1
-    solver.parameters.max_time_in_seconds = rem
-    status = solver.solve(model)
-
-    if status == cp.MODEL_INVALID:
-        raise RuntimeError(f"静态守恒校验 CP-SAT 模型非法: {solver.solution_info()}")
+    status, _ = cpsat.solve(model, rem)
     if status == cp.UNKNOWN:
         raise VerifyUndecidedError("静态守恒校验在时限内未决")
     if status == cp.INFEASIBLE:

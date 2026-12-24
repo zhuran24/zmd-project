@@ -6,6 +6,7 @@ from ..contract import BlockContract
 from collections import Counter, defaultdict
 from ortools.sat.python import cp_model as cp
 
+from .. import cpsat
 from ..catalog import CORE_SIDE, CORE_OUTPUTS_MAX, ORES, RATE, WALL_LENGTH
 from ..cases import wall_layouts, wall_order
 from ..contract import Core, CoreOutput, Count, Lane, Rect, pole_body
@@ -263,13 +264,7 @@ class PositionSearch:
             return Position("UNKNOWN")
         if self.model is None:
             return Position("CHOSEN", self.q)
-        solver = cp.CpSolver()
-        solver.parameters.max_time_in_seconds = max(0, budget_s)
-        solver.parameters.num_search_workers = 1
-        solver.parameters.random_seed = seed
-        status = solver.solve(self.model.cp)
-        if status == cp.MODEL_INVALID:
-            raise ValueError(solver.solution_info())
+        status, solver = cpsat.solve(self.model.cp, budget_s, random_seed=seed)
         if status == cp.INFEASIBLE:
             return Position("EXHAUSTED")
         if status == cp.UNKNOWN:

@@ -5,6 +5,7 @@ from time import monotonic
 
 from ortools.sat.python import cp_model as cp
 
+from . import cpsat
 from .contract import BlockContract, GridLayout, Point, Rect, covering_pole_coords, pole_body, coverage
 
 
@@ -82,12 +83,7 @@ def _cover(q, needs, blocked, deadline):
     for candidates in occupancy.values():
         if len(candidates) > 1:
             model.add_at_most_one(candidates)
-    solver = cp.CpSolver()
-    solver.parameters.num_search_workers = 1
-    solver.parameters.max_time_in_seconds = max(0, deadline - monotonic())
-    status = solver.solve(model)
-    if status == cp.MODEL_INVALID:
-        raise ValueError(solver.solution_info())
+    status, solver = cpsat.solve(model, deadline - monotonic())
     if status == cp.UNKNOWN:
         raise PoleTimeout("选桩未定")
     if status not in (cp.FEASIBLE, cp.OPTIMAL):

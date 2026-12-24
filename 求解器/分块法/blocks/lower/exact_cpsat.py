@@ -7,6 +7,7 @@ from time import monotonic
 
 from ortools.sat.python import cp_model as cp
 
+from .. import cpsat
 from ..catalog import ORES, PRODUCTS, RATE, SPECS
 from ..contract import BlockContract, GridLayout, OPPOSITE, Point, SIDES, STEP, Unit
 from ..verify.geometry import PlacedPiece, contract_items
@@ -98,14 +99,7 @@ def solve_exact(
     if rem <= 0:
         return Attempt("INCOMPLETE", None, False, "budget_exhausted")
 
-    solver = cp.CpSolver()
-    solver.parameters.num_search_workers = max(1, int(workers))
-    solver.parameters.random_seed = int(seed)
-    solver.parameters.max_time_in_seconds = rem
-    status = solver.solve(model)
-
-    if status == cp.MODEL_INVALID:
-        raise RuntimeError(f"exact_cpsat 模型非法: {solver.solution_info()}")
+    status, solver = cpsat.solve(model, rem, workers=max(1, int(workers)), random_seed=int(seed))
     if status == cp.INFEASIBLE:
         return Attempt("EXHAUSTED", None, True, "exact_cpsat_infeasible")
     if status not in (cp.OPTIMAL, cp.FEASIBLE):

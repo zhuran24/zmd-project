@@ -7,6 +7,7 @@ from time import monotonic
 
 from ortools.sat.python import cp_model as cp
 
+from .. import cpsat
 from ..catalog import ORES, RATE, SPECS
 from ..contract import BlockContract, Point, Rect, STEP, pole_body
 from ..verify.geometry import PlacedPiece
@@ -64,16 +65,13 @@ class PlacementEnumerator:
             return Attempt("INCOMPLETE", None, False, "budget_exhausted")
 
         pm = self._built
-        solver = cp.CpSolver()
-        solver.parameters.num_search_workers = self.workers
-        solver.parameters.random_seed = self.seed + self.cuts_added
-        for attr, val in _PLACEMENT_CP_PARAMS.items():
-            setattr(solver.parameters, attr, val)
-        solver.parameters.max_time_in_seconds = rem
-        status = solver.solve(pm.model)
-
-        if status == cp.MODEL_INVALID:
-            raise RuntimeError(f"刚体摆位 CP-SAT 模型非法: {solver.solution_info()}")
+        status, solver = cpsat.solve(
+            pm.model,
+            rem,
+            workers=self.workers,
+            random_seed=self.seed + self.cuts_added,
+            **_PLACEMENT_CP_PARAMS,
+        )
         if status == cp.INFEASIBLE:
             return Attempt(
                 "EXHAUSTED" if self.cuts_added == 0 else "INCOMPLETE",

@@ -29,7 +29,7 @@ run=求解器/分块法/blocks/运行
 ## 环境和落盘
 
 - 已实测 Linux、Python 3.14、OR-Tools 9.15.6755 和 10.0.0rc1、NumPy 2.5、pytest 9。完整编译还使用 C++20、Rust 2024、Cargo 和仓库的 `工具/限内存`。本机须能使用 `systemd-run --user`。使用已有机器上的 Python 环境即可。
-- 当前用户环境是 OR-Tools 10.0.0rc1 与 protobuf 7.37.1。该预发布包的 `ortools.__version__` 只显示 `10.0.0`，精确版本用 `python3 -m pip show ortools protobuf` 查看。9.15 对照使用 protobuf 6.33.6。
+- 当前用户环境是自编的 OR-Tools `10.0.0rc1+zmd.5780.5781` 与 protobuf 7.37.1。它在官方 rc1 上只补了上游主线的两处修复，[#5781](https://github.com/google/or-tools/pull/5781) 和 [#5780](https://github.com/google/or-tools/issues/5780)，都是把有解的模型报成无解。`ortools.__version__` 只显示 `10.0.0`，精确版本用 `python3 -m pip show ortools protobuf` 查看。9.15 对照使用 protobuf 6.33.6。官方版也能跑，误报由下面的复查兜底。换版本后先跑一次验收。
 - 一次求解只有在首次选用原生直摆且仍有剩余时间时，才检查或编译 C++ 布线器。同一棵树共用这次准备。物料筛查已经否决或图库已交图时，无须准备布线器。首次准备和等待编译锁的时间记在 `events.jsonl` 对应的 `direct` 完成事件的 `prepare_s`，单次直摆和总搜索时限都不扣这一段。冷启动实际等待时间还要加上它。
 - 原生布线器按源码、编译器命令及选项区分产物，首次使用时持锁编译并原子发布。可用 `CXX` 指定编译器，`LOWER_BUILD_DIR` 指定仓外构建目录。原生准备锁最多等待 185 秒，拿锁后编译命令另有 180 秒上限。等待超时按构建环境错误上报，求解命令会在运行目录写入 `error.json`，状态为 `CRASH_ERROR`。最初的 `ready` 事件只表示搜索开始。
 - Rust 构建按锁文件离线执行。新机器如无本地依赖缓存，先在允许联网的环境中为 `规则模拟器/Cargo.toml` 和 `工具/公共驱动/Cargo.toml` 各做一次 `cargo fetch --locked --manifest-path 文件名`。`--prepare` 在搜索前编译或核对工具，打印绝对路径。可指定 `CARGO_TARGET_DIR`、`LOWER_BUILD_DIR`、`BLOCKS_BUILD_DIR`。仓内只留源码和测试样本。
@@ -57,6 +57,8 @@ run=求解器/分块法/blocks/运行
 
 `verify.check` 与 `verdict` 使用同一套验收逻辑。成功返回 `VALID`，否决抛 `ValueError`，未定抛 `VerifyUndecidedError`。离线检查关闭时 `offline_status` 为 `NOT_CHECKED`。开启后若首测未入环，驱动没有执行重建，这一项为 `UNDECIDED`。
 
+OR-Tools 偶尔把有解的模型报成无解。所有求解都走 [cpsat.py](cpsat.py)，判了无解要换一条路线复查，两次一致才采信，复查没算完按未定处理。复查找到了解会直接使用，同时报警并把模型存进临时目录。
+
 只有当前条件上的收支矛盾、已证必要条件不成立、逐格模型完整排除，以及范围覆盖当前条件的已复核证明，才能给出 `INFEASIBLE`。定口、试桩等临时条件随结果返回。一种选址被否决仍可重选。原生搜索失败、分法枚举结束、单次拼接冲突、动态未通过都不能据此宣布整题无解。
 
 ## 修改一种想法时先找这里
@@ -76,6 +78,7 @@ run=求解器/分块法/blocks/运行
 
 - [__main__.py](__main__.py) 读命令、保存结果、重验摘要和图。[paths.py](paths.py) 管理源码以外的输出路径。
 - [cases.py](cases.py) 构造四道题。[catalog.py](catalog.py) 读取配方、设备尺寸与速率单位。[flow.py](flow.py) 计算每种货的供需差。
+- [cpsat.py](cpsat.py) 是调用 CP-SAT 的唯一入口，负责复查无解结论。
 - [policy.py](policy.py) 选择本层块数、台数上限和尝试顺序。[upper/decode.py](upper/decode.py) 从一个完整赋值还原分法。[replay.py](replay.py) 复原已记录分法、给子图封口、复核历史合同。
 - [lower/necessary.py](lower/necessary.py) 检查面积、留空、固定物和口位等必要条件。[lower/shared.py](lower/shared.py) 共用设施、桩和边口变量，组装候选。
 - [lower/exact_cpsat.py](lower/exact_cpsat.py) 联合选择摆件和逐格流量。[lower/placement.py](lower/placement.py) 枚举中大块的刚体摆位。[lower/router.py](lower/router.py) 在给定摆位上找路线。[lower/verdict.py](lower/verdict.py) 核候选、检查证明范围并给出三态结果。
@@ -123,7 +126,9 @@ pytest -q
 pytest -q -m smoke
 ```
 
-第一条 pytest 命令检查合同、分块、回割、调度、缓存、合图与验收。它不启动外部求解进程，也不编译原生程序。第二条只跑冒烟测试，包含真实进程、并发提交、原生编译和 19×10、14×14 大块走线，需要前述构建环境。测试把构建和运行文件放在临时目录。两组一起跑可用 `pytest -q -m "smoke or not smoke"`。
+第一条 pytest 命令检查合同、分块、回割、调度、缓存、合图与验收。它不启动外部求解进程，也不编译原生程序。第二条只跑冒烟测试，包含真实进程、并发提交、原生编译、误报无解检查和 19×10、14×14 大块走线，需要前述构建环境。测试把构建和运行文件放在临时目录。两组一起跑可用 `pytest -q -m "smoke or not smoke"`。
+
+[误报无解检查](tests/test_false_infeasible.py) 先跑几道题，记下求解器实际用到的有解模型和解，再固定一部分解重新求解。解还在，判无解就是误报。它不看模型怎么写，改了建模方法也跟着测。新增的模块如果会求解却没被这些题跑到，检查会失败，需要在 `run_cases` 里补一道能跑到它的题。
 
 交付前从仓库根目录执行 [验收](验收)。它先用独立配置显式收集每个测试文件，按 `smoke` 标记划分，再逐名核对仓库根目录、分块法目录和 blocks 目录的常规组与冒烟组。漏收、多收或重复都会报错并停止。
 

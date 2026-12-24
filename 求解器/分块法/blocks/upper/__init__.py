@@ -6,6 +6,7 @@ from time import monotonic
 from typing import Literal
 from ortools.sat.python import cp_model as cp
 
+from .. import cpsat
 from ..contract import BlockContract, Rect, Box, Point, Lane
 from ..catalog import RATE, BOX_SIDE, size
 from ..partition import Exchange, Plan
@@ -170,15 +171,10 @@ class Planner:
                 return Proposal("PROPOSED", plan, monotonic() - start)
             if self._exhausted:
                 return Proposal("EXHAUSTED", None, monotonic() - start)
-        solver = cp.CpSolver()
-        solver.parameters.max_time_in_seconds = budget_s
-        solver.parameters.num_search_workers = workers
-        solver.parameters.random_seed = seed
-        if work_limit is not None:
-            solver.parameters.max_deterministic_time = work_limit
-        status = solver.solve(self.model.cp)
-        if status == cp.MODEL_INVALID:
-            raise ValueError(solver.solution_info())
+        limit = {} if work_limit is None else {"max_deterministic_time": work_limit}
+        status, solver = cpsat.solve(
+            self.model.cp, budget_s, workers=workers, random_seed=seed, **limit
+        )
         work = solver.response_proto.deterministic_time
         if status not in (cp.OPTIMAL, cp.FEASIBLE):
             self._exhausted = status == cp.INFEASIBLE

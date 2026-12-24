@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 from ortools.sat.python import cp_model as cp
 
+from .. import cpsat
 from ..catalog import BOX_SIDE, POLE_SIDE, size
 from ..contract import BlockContract, Point, Unit, pole_body
 from ..flow import balance
@@ -125,12 +126,7 @@ def _check_pin_windows(q: BlockContract, env: _StaticEnv, budget_s: float) -> At
     if pvars is None:
         return Attempt("EXHAUSTED", None, True, "empty_pin_window")
 
-    solver = cp.CpSolver()
-    solver.parameters.num_search_workers = 1
-    solver.parameters.max_time_in_seconds = budget_s
-    status = solver.solve(model)
-    if status == cp.MODEL_INVALID:
-        raise RuntimeError(f"边口窗口匹配模型非法: {solver.solution_info()}")
+    status, _ = cpsat.solve(model, budget_s)
     if status == cp.INFEASIBLE:
         return Attempt("EXHAUSTED", None, True, "boundary_pins_unmatchable")
     if status not in (cp.OPTIMAL, cp.FEASIBLE):

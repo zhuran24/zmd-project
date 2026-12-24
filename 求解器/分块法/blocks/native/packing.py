@@ -79,15 +79,13 @@ def pack(occupied, network, target, delta, seed, deadline):
     # 仅贪心未完成时导入，避免在普通 worker 中加载 CP-SAT。
     from ortools.sat.python import cp_model as cp
 
+    from .. import cpsat
+
     bodies = network.bodies
     ids = range(network.fixed, len(bodies))
     model = cp.CpModel()
     choices = _intervals(model, occupied, bodies, ids)
-    solver = cp.CpSolver()
-    solver.parameters.num_workers = 1
-    solver.parameters.random_seed = seed
-    solver.parameters.max_time_in_seconds = _remaining(deadline)
-    status = solver.solve(model)
+    status, solver = cpsat.solve(model, _remaining(deadline), random_seed=seed)
     if status not in (cp.FEASIBLE, cp.OPTIMAL):
         raise SearchMiss(
             f"固定件与机身初排未完成，求解状态 {solver.status_name(status)}，耗时 {solver.wall_time:.3f} 秒"
