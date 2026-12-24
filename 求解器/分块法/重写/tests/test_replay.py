@@ -35,6 +35,39 @@ BAT = "高容谷地电池"
 CAP = "精选荞愈胶囊"
 
 
+class ExternalVerification(unittest.TestCase):
+    def test_mixed_pins_on_one_side_get_distinct_boxes(self):
+        from 重写 import audit_rewrite, accept
+
+        for side in ("上", "下", "左", "右"):
+            with self.subTest(side=side):
+                horizontal = side in ("上", "下")
+                w, h = (8, 3) if horizontal else (3, 8)
+                q = block(
+                    w, h, {}, [(side, "进", "蓝铁矿", 20, 11), (side, "出", "蓝铁矿", 20, 16)]
+                )
+                spec.validate_subblock_contract(q)
+                path = []
+                for pos in range(11, 17):
+                    x, y = (
+                        (pos, 10 if side == "上" else 12)
+                        if horizontal
+                        else (10 if side == "左" else 12, pos)
+                    )
+                    incoming = side if pos == 11 else ("左" if horizontal else "上")
+                    outgoing = side if pos == 16 else ("右" if horizontal else "下")
+                    path.append(dict(种类=["传送带", incoming, outgoing], 位置=[x, y]))
+                manifest = dict(版本=1, 施工=path, 开局=[])
+                original = deepcopy(manifest)
+                sealed = audit_rewrite._seal_open_subblock_for_zero_step(manifest, q)
+                self.assertEqual(manifest, original)
+                self.assertEqual(sealed["施工"][: len(path)], path)
+                report = accept.run_simulator_check(
+                    sealed, zero_step=True, frame=[0, 0, 70, 70]
+                )
+                self.assertTrue(report.passed and report.powered_ok, report.reasons)
+
+
 class Mergers(unittest.TestCase):
     def test_three_sources_can_use_two_mergers(self):
         for item, a, b, c in [(BAT, 4, 4, 4), (CAP, 3, 4, 4), (CAP, 4, 4, 3)]:

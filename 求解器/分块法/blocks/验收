@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 交付验收先查漏收，再分别运行两组测试。
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+export PYTHONDONTWRITEBYTECODE=1
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--collect-only" ) ]]; then
+    echo "用法  求解器/分块法/blocks/验收 [--collect-only]" >&2
+    exit 2
+fi
+if [[ $# -eq 0 ]]; then
+    set -- --run
+fi
+exec python3 -B 求解器/分块法/blocks/tests/check_collection.py "$@"

@@ -23,7 +23,7 @@
 
 - 各入口按脚本相对路径定位仓库内的 `规则模拟器/target/release/endfield-sim`、`工具/公共驱动/target/release/ip-check`、`规格清单/规格表.json`、`参照图/` 与根目录 `工具/限内存`。
 - 编译产物默认写入系统盘 `$HOME/zmd-work/build/`，运行中间文件与结果默认写入 `$HOME/zmd-work/runs/`（支持以 `LOWER_BUILD_DIR`、`LOWER_RUN_DIR`、`LOWER_CATALOG`、`LOWER_REFERENCE_DIR`、`ENDFIELD_SIM`、`IP_CHECK`、`ZMD_LIMIT`、`CARGO_TARGET_DIR`、`SPEC_RUN_DIR`、`LOWER_EXAM_RUN_DIR`、`EXACT_RUN` 环境变量，或 `先摆后连/`、`迭代/` 命令行指定的仓库外运行目录覆盖；`精确块/` 另校验运行目录必须位于仓库外），运行各入口不在仓库内新建或修改文件。
-- 编译、搜索、CP-SAT 求解与验收统一经 `工具/限内存`（基于 `systemd-run --user --scope`，默认 `MemorySwapMax=512M`、`CPUWeight=20`，可用 `MEM=1G..8G` 调整内存上限）隔离启动：`规格清单/` 与 `下层/` 默认 `MEM=6G` 单线程运行，`精确块/求解` 设 `MEM=8G` 且默认启用 8 个 CP-SAT 工作线程（可用 `--workers` 调整），`先摆后连/求解` 默认单线程（可用 `--workers` 与 `--jobs` 调整），`迭代/运行` 整棵进程树默认 `--workers 4` 串行调子块。
+- 编译、搜索、CP-SAT 求解与验收统一经 `工具/限内存`（基于 `systemd-run --user --scope`，默认 `MemorySwapMax=512M`、`CPUWeight=20`，可用正整数 GiB 显式设置整组的内存上限，如 `MEM=16G`，启动时须低于系统可用内存）隔离启动：`规格清单/` 与 `下层/` 默认 `MEM=6G` 单线程运行，`精确块/求解` 设 `MEM=8G` 且默认启用 8 个 CP-SAT 工作线程（可用 `--workers` 调整），`先摆后连/求解` 默认单线程（可用 `--workers` 与 `--jobs` 调整），`迭代/运行` 整棵进程树默认 `--workers 4` 串行调子块。
 
 ## 三、 当前状态、实测结论与使用边界（重要）
 

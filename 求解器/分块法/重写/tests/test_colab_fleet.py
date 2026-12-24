@@ -772,6 +772,7 @@ class TestFleetAllocationOrphansCacheCrdtFailoverAndGuard(unittest.TestCase):
             )
             cfg = FleetConfig(
                 fleet_id="test-adopt",
+                exclusive_account_cleanup=True,  # 此用例模拟独占账号，允许接管未署名的分配
                 fleet_dir=base / "fleet1",
                 num_shards=1,
                 pools=parse_pool_specs("v6e1,A100"),
@@ -797,6 +798,7 @@ class TestFleetAllocationOrphansCacheCrdtFailoverAndGuard(unittest.TestCase):
             )
             cfg2 = FleetConfig(
                 fleet_id="test-destroy-orphan",
+                exclusive_account_cleanup=True,  # 此用例模拟独占账号，允许接管未署名的分配
                 fleet_dir=base / "fleet2",
                 num_shards=1,
                 pools=parse_pool_specs("v6e1,A100"),
@@ -1074,6 +1076,7 @@ class TestFleetAllocationOrphansCacheCrdtFailoverAndGuard(unittest.TestCase):
 
             cfg = FleetConfig(
                 fleet_id="test-failover-guard",
+                exclusive_account_cleanup=True,  # 此用例模拟独占账号，允许接管未署名的分配
                 fleet_dir=base / "fleet",
                 num_shards=2,
                 pools=parse_pool_specs("v6e1,G4,A100,H100"),
@@ -1171,6 +1174,7 @@ class TestFleetAllocationOrphansCacheCrdtFailoverAndGuard(unittest.TestCase):
             )
             cfg = FleetConfig(
                 fleet_id="test-max-hours",
+                exclusive_account_cleanup=True,  # 此用例模拟独占账号，允许接管未署名的分配
                 fleet_dir=base / "fleet_hr",
                 num_shards=1,
                 pools=parse_pool_specs("A100"),
@@ -1494,6 +1498,7 @@ elif cmd == "ssh":
 
             cfg = FleetConfig(
                 fleet_id="reg-73",
+                exclusive_account_cleanup=True,  # 此用例模拟独占账号，允许接管未署名的分配
                 fleet_dir=base / "fleet73",
                 case="44",
                 scan_widths="34:30",
@@ -1551,6 +1556,7 @@ elif cmd == "ssh":
             )
             cfg_intra = FleetConfig(
                 fleet_id="reg-73-intra",
+                exclusive_account_cleanup=True,  # 此用例模拟独占账号，允许接管未署名的分配
                 fleet_dir=base / "fleet73_intra",
                 num_shards=1,
                 pools=parse_pool_specs("v6e1,G4,A100,H100"),
@@ -1857,8 +1863,8 @@ class TestStageBZeroMagicFleetUpgrades(unittest.TestCase):
             orphan_ep = harness.add_orphan("G4")
 
             swept = orch.sweep_unmanaged_orphans()
-            self.assertIn("ep-alpha-stale", swept)
-            self.assertIn(orphan_ep, swept)
+            self.assertNotIn("ep-alpha-stale", swept)
+            self.assertNotIn(orphan_ep, swept)
             self.assertNotIn("ep-other-pre", swept)
             self.assertNotIn("ep-other-live", swept)
             self.assertIn("ep-other-pre", harness.sessions)
@@ -1868,7 +1874,9 @@ class TestStageBZeroMagicFleetUpgrades(unittest.TestCase):
             orch.shutdown_all_and_verify_zero(reason="ALPHA_DONE")
             self.assertIn("ep-other-pre", harness.sessions)
             self.assertIn("ep-other-live", harness.sessions)
-            self.assertEqual(len(harness.sessions), 2)
+            self.assertIn(orphan_ep, harness.sessions)
+            self.assertIn("ep-alpha-stale", harness.sessions)
+            self.assertEqual(len(harness.sessions), 4)
 
     def test_consecutive_rsync_failures_probe_ssh_zmd_alive_before_killing_instance(
         self,
@@ -2075,7 +2083,7 @@ class TestStageBZeroMagicFleetUpgrades(unittest.TestCase):
             harness.write_remote_shard_file(
                 s0_name, 0, "cuts.jsonl", json.dumps(cut_hot, ensure_ascii=False) + "\n"
             )
-            # 同时混入一个未登记旧残留实例验证 sweep_unmanaged_orphans 只扫未接管残留，绝不误杀 s0/s1！
+            # 名字相似但没有归属记录的实例也必须保留。
             harness.sessions["ep-unmanaged-stale"] = ServerSession(
                 name="zmd-219-prod-s99-g4-0",
                 endpoint="ep-unmanaged-stale",
@@ -2129,10 +2137,11 @@ class TestStageBZeroMagicFleetUpgrades(unittest.TestCase):
                 self.assertIn("--resume", launched_txt)
 
             swept = orch2.sweep_unmanaged_orphans()
-            self.assertEqual(swept, ["ep-unmanaged-stale"])
+            self.assertEqual(swept, [])
             self.assertNotIn(s0_name, harness.stopped_targets)
             self.assertNotIn(s1_name, harness.stopped_targets)
-            self.assertEqual(len(harness.sessions), 2)
+            self.assertIn("ep-unmanaged-stale", harness.sessions)
+            self.assertEqual(len(harness.sessions), 3)
 
             # 二次无代码变更热接管：远端指纹一致且 solver.pid 存活 -> 0 重启、0 colab stop！
             orch2.save_fleet_state(status="RUNNING")

@@ -7,7 +7,8 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
+from itertools import groupby
 from dataclasses import dataclass, replace
 from enum import Enum
 import json
@@ -34,7 +35,7 @@ BOX_MAX_INLETS: int = 3
 MAX_DEDICATED_BOXES: int = 6
 
 # Stage A 实测标定叶规模上限与零魔数后缀池化单调生存净余格阶梯（下标 0..16 对应块内制造台数）：
-# n<=6 -> 0, n=7 -> 104, n=8..13 -> 113, n=14..16 -> 138（n>16 禁止一步作叶）
+# n<=6 -> 0, n=7 -> 104, n=8..13 -> 113, n=14..16 -> 138。只作历史参考，直摆、切分和递归窗口独立选择。
 DEFAULT_MAX_SLOTS = 8
 C_LEAF_MAX: int = 16
 F_MIN_HONEST: tuple[int, ...] = (
@@ -337,10 +338,68 @@ def spec_io_variants(
     return variants
 
 
-def product_merger_inputs(q: dict[str, Any]) -> list[tuple[str, tuple[int, ...]]]:
-    """由本块自产、外部传入的成品带速，列出可能的二入、三入汇流器。
-    取若干条来源，逐条分给至多三个输入。一个输入也可由前级汇流而来。
+def junction_review(q: dict[str, Any]) -> dict[str, list[tuple[int, ...]]]:
+    """查找紧凑接法不能覆盖的分汇选择。新题补证和历史证明共用此判断。
+
+    先计入机器、箱、核心和边界的全部端口，再逐物料看两侧的路数。
+    单路进出可直接走线，单路与两路间只需原有的一个分/汇器。
+    多路对多路即使带速完全相抵也可能需要合并后再分开。
     """
+    sources: dict[str, list[int]] = {}
+    sinks: dict[str, list[int]] = {}
+    half = RATE_UNIT // 2
+    flexible = set()
+    three = q["边界规则"].get("half_leaf_three_way", False)
+    for name, count in q["规格"].items():
+        if not count:
+            continue
+        variants = spec_io_variants(name, half_leaf_three_way=three)
+        ins, outs = variants[0]
+        for endpoint, lanes in ((sources, outs), (sinks, ins)):
+            for item, rate in lanes:
+                endpoint.setdefault(item, []).extend([rate] * count)
+        if len(variants) > 1:
+            flexible.update(item for item, _ in outs)
+    for p in q["过界带"]:
+        endpoint = sources if p["向"] == "进" else sinks
+        endpoint.setdefault(p["货"], []).append(p["速"])
+    for box in q["成品箱"]:
+        for item, rate in box["带"]:
+            sinks.setdefault(item, []).append(rate)
+    core = q.get("核心") or {}
+    for item, rate in parse_core_sinks(core.get("收货", [])):
+        sinks.setdefault(item, []).append(rate)
+    for _, item, n in parse_core_ores(core.get("出矿", [])):
+        sources.setdefault(item, []).extend([RATE_UNIT] * n)
+    for item, n in (extract_wall_ore_quota(q) or Counter(
+        wp["矿"] for wp in q.get("墙口", ()) if wp.get("矿")
+    )).items():
+        sources.setdefault(item, []).extend([RATE_UNIT] * n)
+
+    options = {}
+    merge = q["边界规则"].get("allow_product_merge", False)
+    for item, inputs in sources.items():
+        outputs = sinks.get(item, ())
+        a, b = len(inputs), len(outputs)
+        if not a or not b or (min(a, b) == 1 and max(a, b) <= 2):
+            continue
+        if item not in PRODUCTS:
+            if half in inputs or half in outputs or item in flexible:
+                options[item] = [(half, half)]
+            continue
+        if not merge and b <= a:
+            # 禁止合流且支路数不增加，就不能再分支。
+            continue
+        groups = _grouped_lanes({item: outputs})
+        if merge:
+            groups += _grouped_lanes({item: inputs})
+        if groups:
+            options[item] = sorted({rates for _, rates in groups})
+    return options
+
+
+def product_merger_inputs(q: dict[str, Any]) -> list[tuple[str, tuple[int, ...]]]:
+    """由本块自产、外部传入的成品带速列出二入和三入汇流器。"""
     sources: dict[str, list[int]] = {item: [] for item in PRODUCTS}
     for sp, n in q["规格"].items():
         for item, rate in spec_loads(SPECS[sp]["出货"]):
@@ -349,6 +408,10 @@ def product_merger_inputs(q: dict[str, Any]) -> list[tuple[str, tuple[int, ...]]
     for pin in q.get("过界带", []):
         if pin["向"] == "进" and pin["货"] in sources:
             sources[pin["货"]].append(pin["速"])
+    return _grouped_lanes(sources)
+
+
+def _grouped_lanes(sources):
     choices = []
     for item, rates in sources.items():
         if len(rates) < 2:
@@ -1153,6 +1216,9 @@ def normalize_contract(
     out = dict(q)
     out["根框"] = [int(v) for v in q.get("根框", [70, 70])]
     out["框"] = [int(v) for v in q["框"]]
+    for name, n in q.get("规格", {}).items():
+        if type(n) is not int or n < 0:
+            raise ValueError(f"规格台数须为非负整数: {name}={n!r}")
     out["规格"] = {
         str(k): int(n) for k, n in sorted(q.get("规格", {}).items()) if int(n) > 0
     }
@@ -1229,6 +1295,8 @@ def normalize_contract(
     out["空地"] = [[int(v) for v in r] for r in q.get("空地", [])]
     pins = []
     for idx, p in enumerate(q.get("过界带", [])):
+        if type(p["速"]) is not int:
+            raise ValueError(f"过界带速率须为整数: {p['速']!r}")
         pins.append(
             {
                 "id": int(p.get("id", idx)),
@@ -1287,36 +1355,43 @@ def relaxed_contract(
     return result
 
 
-def check_material_balance(q: dict[str, Any]) -> Counter[str]:
-    """核算子块 `q` 的 19 种物品净余量（供给 - 需求）；合法契约必须全 0。"""
-    bal: Counter[str] = Counter()
+def device_rates(q: dict[str, Any]) -> tuple[Counter[str], Counter[str]]:
+    """按物料统计块内实际产销。分汇、借道与外部进出口不属于本地端点。"""
+    supply, demand = Counter(), Counter()
     for spec_name, count in q.get("规格", {}).items():
         if spec_name not in SPECS:
             raise ValueError(f"未知制造规格: {spec_name}")
         row = SPECS[spec_name]
         for item, total_rate, _ in row["出货"]:
-            bal[item] += int(total_rate) * int(count)
+            supply[item] += int(total_rate) * int(count)
         for item, total_rate, _ in row["进货"]:
-            bal[item] -= int(total_rate) * int(count)
+            demand[item] += int(total_rate) * int(count)
 
     quota = extract_wall_ore_quota(q)
     if quota is not None:
         for ore, cnt in quota.items():
-            bal[ore] += RATE_UNIT * int(cnt)
+            supply[ore] += RATE_UNIT * int(cnt)
     else:
         for wp in q.get("墙口", []):
             if wp.get("矿") is not None:
-                bal[wp["矿"]] += RATE_UNIT
+                supply[wp["矿"]] += RATE_UNIT
 
     if core := q.get("核心"):
         for _, ore, num in parse_core_ores(core.get("出矿", [])):
-            bal[ore] += RATE_UNIT * num
+            supply[ore] += RATE_UNIT * num
         for item, rate in parse_core_sinks(core.get("收货", [])):
-            bal[item] -= rate
+            demand[item] += rate
 
     for box in q.get("成品箱", []):
         for item, rate in box["带"]:
-            bal[item] -= int(rate)
+            demand[item] += int(rate)
+    return supply, demand
+
+
+def check_material_balance(q: dict[str, Any]) -> Counter[str]:
+    """本地供给、需求和外部进出合计必须平衡。"""
+    bal, demand = device_rates(q)
+    bal.subtract(demand)
 
     for pin in q.get("过界带", []):
         sign = 1 if pin["向"] == "进" else -1
@@ -1325,85 +1400,158 @@ def check_material_balance(q: dict[str, Any]) -> Counter[str]:
     return Counter({k: v for k, v in bal.items() if v != 0})
 
 
-def min_machine_io_channels(q: dict[str, Any]) -> tuple[int, int, int, int]:
-    """100% 零假割端口收支下界：返回 `(s_dev, r_dev, active_wall_ports_lb, core_ore_channels)`。
+def machine_channels(name: str, side: str):
+    """单台设备按物品计的最少端口数，保留半速变体的选择。"""
+    return [(item, math.ceil(total / RATE_UNIT)) for item, total, _ in SPECS[name][side]]
 
-    - `s_dev`：块内非运输设备（制造机、实际有流墙口、核心出矿口）必须发出的最小有流取货通道数；
-    - `r_dev`：块内非运输设备（制造机、成品箱、核心存货口）必须接收的最小有流存货通道数；
-    - `active_wall_ports_lb`：由块内矿石净需求严密反推（或 `墙口配额`）的实际有流墙口数下界；
-    - `core_ore_channels`：核心实际出矿端口数。
-    """
-    allow_merge = bool(
-        (q.get("边界规则") or {}).get(
-            "allow_product_merge", FacilityPolicy.allow_product_merge
-        )
+
+def _channel_counts(q):
+    allow_merge = (q.get("边界规则") or {}).get(
+        "allow_product_merge", FacilityPolicy.allow_product_merge
     )
-    s_dev = 0
-    r_dev = 0
-    ore_need: Counter[str] = Counter()
-    for sp_name, cnt in (q.get("规格") or {}).items():
-        cnt = int(cnt)
-        if cnt <= 0:
+    outgoing, incoming, ore_need = Counter(), Counter(), Counter()
+    for name, count in q.get("规格", {}).items():
+        if count <= 0:
             continue
-        row = SPECS[sp_name]
-        in_ch = sum(
-            math.ceil(int(tot) / RATE_UNIT) for _, tot, _ in row.get("进货", [])
-        )
-        out_ch = sum(
-            math.ceil(int(tot) / RATE_UNIT) for _, tot, _ in row.get("出货", [])
-        )
-        r_dev += cnt * in_ch
-        s_dev += cnt * out_ch
-        for it, tot, _ in row.get("进货", []):
-            if it in ORES:
-                ore_need[it] += cnt * int(tot)
+        for target, side in ((incoming, "进货"), (outgoing, "出货")):
+            for item, channels in machine_channels(name, side):
+                target[item] += channels * count
+        for item, total, _ in SPECS[name]["进货"]:
+            if item in ORES:
+                ore_need[item] += total * count
 
-    for p in q.get("过界带") or []:
+    for p in q.get("过界带", ()):
         if p["货"] in ORES:
-            if p["向"] == "出":
-                ore_need[p["货"]] += int(p["速"])
-            else:
-                ore_need[p["货"]] -= int(p["速"])
-
-    core = q.get("核心")
-    core_ore_channels = 0
-    if core is not None:
-        for _, ore_name, n_ports in parse_core_ores(core.get("出矿", [])):
-            core_ore_channels += int(n_ports)
-            ore_need[ore_name] -= int(n_ports) * RATE_UNIT
-        s_dev += core_ore_channels
-        sinks = parse_core_sinks(core.get("收货", []))
-        if allow_merge:
-            by_it: Counter[str] = Counter()
-            for it, rt in sinks:
-                by_it[it] += int(rt)
-            r_dev += sum(
-                math.ceil(tot / RATE_UNIT) for tot in by_it.values() if tot > 0
-            )
-        else:
-            r_dev += len(sinks)
-
-    active_wall_ports_lb = sum(
-        math.ceil(max(0, rem_rate) / RATE_UNIT) for rem_rate in ore_need.values()
-    )
-    s_dev += active_wall_ports_lb
-
-    for b in q.get("成品箱") or []:
-        lanes = b.get("带") or []
-        if allow_merge:
-            tot_r = sum(int(rt) for _, rt in lanes)
-            r_dev += math.ceil(tot_r / RATE_UNIT) if tot_r > 0 else 0
-        else:
-            r_dev += len(lanes)
-
-    return s_dev, r_dev, active_wall_ports_lb, core_ore_channels
+            ore_need[p["货"]] += p["速"] if p["向"] == "出" else -p["速"]
+    core = q.get("核心") or {}
+    core_channels = 0
+    for _, ore, n in parse_core_ores(core.get("出矿", ())):
+        ore_need[ore] -= n * RATE_UNIT
+        outgoing[ore] += n
+        core_channels += n
+    active = 0
+    for ore, rate in ore_need.items():
+        n = math.ceil(max(0, rate) / RATE_UNIT)
+        outgoing[ore] += n
+        active += n
+    stores = [parse_core_sinks(core.get("收货", ()))]
+    stores.extend(b["带"] for b in q.get("成品箱", ()))
+    for lanes in stores:
+        rates = Counter()
+        for item, rate in lanes:
+            rates[item] += rate if allow_merge else RATE_UNIT
+        for item, rate in rates.items():
+            incoming[item] += math.ceil(rate / RATE_UNIT)
+    return outgoing, incoming, active, core_channels
 
 
-def compute_exact_t_min(q: dict[str, Any]) -> int:
+def min_machine_io_channels(q: dict[str, Any]) -> tuple[int, int, int, int]:
+    """返回设备发出、接收、实际出矿墙口和核心出矿的最小通道数。"""
+    outgoing, incoming, active, core = _channel_counts(q)
+    return sum(outgoing.values()), sum(incoming.values()), active, core
+
+
+def _pin_window(p, origin, length):
+    if p.get("格") is not None:
+        return p["格"] - origin, p["格"] - origin
+    lo, hi = p.get("段") or (origin, origin + length - 1)
+    return max(0, lo - origin), min(length - 1, hi - origin)
+
+
+def _crossings(axis, length, flows, totals):
+    # 允许所有本地端点和跨过截面的窗口任意选边。只有异侧的强制配对计入。
+    load = [0] * length
+    for item, items in flows.items():
+        total = totals[item]
+        for i in range(length):
+            left_in = right_in = left_out = right_out = 0
+            for lo, hi, inbound, rate in items:
+                if hi < i:
+                    if inbound:
+                        left_in += rate
+                    else:
+                        left_out += rate
+                elif lo > i:
+                    if inbound:
+                        right_in += rate
+                    else:
+                        right_out += rate
+            mandatory = max(0, left_in + right_out - total, right_in + left_out - total)
+            load[i] += (mandatory + RATE_UNIT - 1) // RATE_UNIT
+    a = 0
+    for need, group in groupby(load):
+        b = a + sum(1 for _ in group)
+        if need:
+            yield [axis, a, b - 1, need]
+        a = b
+
+
+def section_loads(q):
+    """返回 X、Y 截面必须贯通的带数及各边口的可选区间。"""
+    x, y, w, h = q["框"]
+    supply, demand = device_rates(q)
+    incoming, outgoing = Counter(), Counter()
+    for pin in q.get("过界带", ()):
+        (incoming if pin["向"] == "进" else outgoing)[pin["货"]] += pin["速"]
+    # 左入 + 右出 - 总供给 = 左入 - 其余出口 - 块内消耗。只对配平的物料做投影。
+    totals = {
+        it: incoming[it] + supply[it] for it in incoming.keys() & outgoing.keys()
+        if incoming[it] + supply[it] == outgoing[it] + demand[it]
+        and incoming[it] > demand[it]
+    }
+    xs = defaultdict(list)
+    ys = defaultdict(list)
+    edges = defaultdict(list)
+    for p in q.get("过界带", ()):
+        side = p["边"]
+        horizontal = side in ("上", "下")
+        lo, hi = _pin_window(p, x if horizontal else y, w if horizontal else h)
+        edges[side].append((lo, hi))
+        if p["货"] not in totals:
+            continue
+        nx = -1 if side == "左" else w
+        ny = -1 if side == "上" else h
+        pair = (p["向"] == "进", int(p["速"]))
+        xs[p["货"]].append((lo, hi, *pair) if horizontal else (nx, nx, *pair))
+        ys[p["货"]].append((ny, ny, *pair) if horizontal else (lo, hi, *pair))
+    limits = [*_crossings("x", w, xs, totals), *_crossings("y", h, ys, totals)]
+    return limits, edges
+
+
+def transit_area(limits):
+    """同轴占用可逐列或逐行相加。两轴可能共用桥接格。"""
+    area = Counter()
+    for axis, lo, hi, flow in limits:
+        if axis in ("x", "y"):
+            area[axis] += (hi - lo + 1) * flow
+    return max(area.values(), default=0)
+
+
+def boundary_transit(q):
+    """经过边界、不能由本区设备直接接走的流量至少占几个边格。
+
+    每种货穿过本块的多余流量各需进、出两端。宽高至少两格时，
+    只有相邻两面在角上可能共用一格。窄走廊的重合留给截面约束。
+    """
+    if min(q["框"][2:]) < 2:
+        return 0
+    _, demand = device_rates(q)
+    incoming = Counter()
+    sides = set()
+    for pin in q["过界带"]:
+        sides.add(pin["边"])
+        if pin["向"] == "进":
+            incoming[pin["货"]] += pin["速"]
+    n = sum(math.ceil(rate / RATE_UNIT) for rate in (incoming - demand).values())
+    corners = len(sides.intersection("上下")) * len(sides.intersection("左右"))
+    return max(0, 2 * n - corners)
+
+
+def compute_exact_t_min(q: dict[str, Any], *, include_transit: bool = True) -> int:
     """《求解约束:84, 104》100% 零假割 1x1 运输单位（带/桥/分/汇）占格凸包下界 `T_min`。"""
     _, _, w, h = map(int, q["框"])
     _, h_root = map(int, q.get("根框", [70, 70]))
-    s_dev, r_dev, active_wall_lb, _ = min_machine_io_channels(q)
+    outgoing, incoming, active_wall_lb, _ = _channel_counts(q)
 
     br = q.get("边界规则") or {}
     direct_mode = str(br.get("direct_mode", "both"))
@@ -1411,11 +1559,14 @@ def compute_exact_t_min(q: dict[str, Any]) -> int:
     in_pins_all = sum(1 for p in pins if p["向"] == "进")
     out_pins_all = len(pins) - in_pins_all
 
-    out_pins_direct = out_pins_all if direct_mode in ("both", "out_only") else 0
-    in_pins_direct = in_pins_all if direct_mode == "both" else 0
-
-    s_int = max(0, s_dev - out_pins_direct)
-    r_int = max(0, r_dev - in_pins_direct)
+    # 只有同向、同物品的口才可能直连。即使带速还未定死，每条外带最多抵一个端点。
+    for p in pins:
+        if p["向"] == "出" and direct_mode in ("both", "out_only"):
+            outgoing[p["货"]] -= 1
+        if p["向"] == "进" and direct_mode == "both":
+            incoming[p["货"]] -= 1
+    s_int = sum(n for n in outgoing.values() if n > 0)
+    r_int = sum(n for n in incoming.values() if n > 0)
 
     t_deg4 = math.ceil((s_int + r_int) / 4)
     t_in3 = math.ceil(s_int / 3)
@@ -1500,6 +1651,8 @@ def compute_exact_t_min(q: dict[str, Any]) -> int:
         t_out3,
         internal_active_walls_lb,
         min_boundary_track,
+        transit_area(section_loads(q)[0]) if include_transit and pins else 0,
+        boundary_transit(q) if include_transit and pins else 0,
     )
 
 
@@ -1558,7 +1711,7 @@ def compute_true_net_free(q: dict[str, Any]) -> dict[str, int]:
         s_mach, m_mach, l_mach = shape_counts(q, include_boxes=False)
         pole_weight = 2 * s_mach + 3 * (m_mach + l_mach)
         covering_fixed = sum(
-            1 for fp in fixed_poles if _pole_covers_rect(fp, frame)
+            1 for fp in fixed_poles if pole_covers_rect(fp, frame)
         )
         rem_weight = max(0, pole_weight - 54 * covering_fixed)
         if rem_weight > 0:
@@ -1585,10 +1738,11 @@ def compute_true_net_free(q: dict[str, Any]) -> dict[str, int]:
     }
 
 
-def _pole_covers_rect(pole_xy: Iterable[int], rect: Iterable[int]) -> bool:
+def pole_covers_rect(pole_xy: Iterable[int], rect: Iterable[int]) -> bool:
+    """桩的 12×12 供电域与矩形有至少一格交集，坐标均为左上角。"""
     px, py = map(int, pole_xy)
     rx, ry, rw, rh = map(int, rect)
-    return rx <= px + 6 and rx + rw > px - 5 and ry <= py + 6 and ry + rh > py - 5
+    return rx - 6 <= px <= rx + rw + 4 and ry - 6 <= py <= ry + rh + 4
 
 
 def validate_subblock_contract(

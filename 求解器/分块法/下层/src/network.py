@@ -111,6 +111,7 @@ def network(p, free, seed, variant=None):
             rx - x,
             ry - y,
             dimensions=[rw, rh],
+            reserve_index=idx,
         )
     if c := normalize_core(p):
         a, b = c["位置"]
@@ -139,6 +140,21 @@ def network(p, free, seed, variant=None):
 
         slots = {s: rng.sample([1, 4, 7], 3) for s in axis}
         for side, item in feeds:
+            # A pin on the same face may impose the only usable port.
+            # Keep the random order for all other ports.
+            start = a if side in "上下" else b
+            at_edge = ({"左": a, "右": w-a-9, "上": b, "下": h-b-9}[side] == 0)
+            if at_edge and not free and direct_mode != "none":
+                for pin in p["过界带"]:
+                    if (pin["边"], pin["向"], pin["货"], pin["速"]) != (side, "出", item, 20):
+                        continue
+                    if pin.get("格") is None:
+                        continue
+                    offset = pin["格"] - start
+                    if offset in slots[side]:
+                        slots[side].remove(offset)
+                        slots[side].append(offset)
+                        break
             i = mouth(side, slots[side].pop(), True, item)
             supply[item].append((i, 20))
         has_in_pin_side = {
@@ -308,6 +324,15 @@ def save_state(path, p, units, nets):
         if (item, q) not in mats:
             mats.append((item, q))
         rows.append([a, b, mats.index((item, q)), 0])
+    # Only the designated reservation can move. Fixed poles and idle wall
+    # slots use the same obstacle type and must retain their coordinates.
+    if motion := p.get("_mobility"):
+        core = next((i for i,u in enumerate(units) if u["kind"] == "协议核心"), -1)
+        reserve = next((i for i,u in enumerate(units) if u.get("reserve_index") == 0), -1)
+        rows.append(["MOTION", core if motion.core else -1,
+                     reserve if motion.reserve_size else -1,
+                     int(not any(r.get("边") for r in (p.get("核心") or {}).get("出矿", ()))),
+                     int(motion.full_walls), *p["框"][:2], *p["根框"]])
     path.write_text("".join(" ".join(map(str, row)) + "\n" for row in rows))
     return mats
 
@@ -321,10 +346,23 @@ def solution(path, p, units, mats):
         body = units[i].copy() if i < len(units) else dict(kind="供电桩", name=f"桩{i}")
         body.update(x=x + p["框"][0], y=y + p["框"][1], d=d, active=typ != 3)
         bodies.append(body)
+    if p.get("_mobility"):
+        for u in bodies:
+            if u["kind"] == "协议核心":
+                cx, cy = u["x"], u["y"]
+                if u["d"] % 2:
+                    u["axis"] = "上下" if u["axis"] == "左右" else "左右"
+            elif u["kind"] == "核口":
+                side = SIDES[u["d"] if u["output"] else (u["d"] + 2) % 4]
+                u.update(side=side, offset=u["x"]-cx if side in "上下" else u["y"]-cy)
     nets = []
     for _ in range(m):
         a, b, mat, l, *coords = map(int, next(rows).split())
-        min_len = 2 if (bodies[a].get("virtual") or bodies[b].get("virtual")) else 3
+        direct = any(
+            u.get("virtual") or u["kind"] in ("分流器", "汇流器")
+            for u in (bodies[a], bodies[b])
+        )
+        min_len = 2 if direct else 3
         if len(coords) != l * 2 or l < min_len:
             raise InvalidCandidate("走线长度不足")
         pts = [(x + p["框"][0], y + p["框"][1]) for x, y in zip(coords[::2], coords[1::2])]

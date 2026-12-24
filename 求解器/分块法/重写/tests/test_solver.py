@@ -16,7 +16,7 @@ from 重写.audit_rewrite import (
     scan_source_hygiene_and_zero_coupling,
     scan_zero_magic_and_banned_symbols,
 )
-from 重写.cuts import CutLibrary, load_jsonl_resilient
+from 重写.cuts import CutLibrary, cold_reverify_rule, load_jsonl_resilient
 from 重写.parallel import GlobalBestSync, WitnessHub
 from 重写.seam import _FallbackWitness
 from 重写.solver import (
@@ -101,7 +101,8 @@ def _make_sub_q(
 
 
 class TestUnifiedZeroMagicNodeTreeAndCompleteness(unittest.TestCase):
-    def test_exact_l1_plus_gate_and_zero_second_skip_above_c_leaf_max_or_below_f_min_honest(
+
+    def test_exact_l1_plus_gate_and_direct_probe_before_recursion(
         self,
     ) -> None:
         # 1) Exact L1+ 门禁：20 台精炼炉塞进 10x10 框 -> Step 1 直接证死产割，0 次调用叶求解器
@@ -138,7 +139,7 @@ class TestUnifiedZeroMagicNodeTreeAndCompleteness(unittest.TestCase):
         self.assertEqual(leaf_calls_1, [])
         self.assertGreaterEqual(len(lib1), 1)
 
-        # 2) > C_LEAF_MAX (16) 大块（18 台题）：对 >16 台父块 0s 跳过直解，仅在切分后的 <=16 台子块调用叶求解器
+        # 2) 显式 hybrid 的 18 台父块保留一次联合试探。默认直接切分另有实机回归。
         q18 = make_problem("18")
         called_machine_counts: list[int] = []
 
@@ -151,7 +152,7 @@ class TestUnifiedZeroMagicNodeTreeAndCompleteness(unittest.TestCase):
         hist2: list[dict[str, Any]] = []
         out2 = solve_node(
             q18,
-            config=SolverConfig(workers=2, max_plans_per_stage=1),
+            config=SolverConfig(workers=2, max_plans_per_stage=1, medium_probe="hybrid"),
             cut_library=lib2,
             deadline=9e12,  # 充裕截止时间，由 max_plans_per_stage=1 单轮收尾
             solve_leaf_fn=_stop_at_leaf,
@@ -161,8 +162,9 @@ class TestUnifiedZeroMagicNodeTreeAndCompleteness(unittest.TestCase):
         self.assertEqual(out2.status, "UNKNOWN")
         self.assertFalse(out2.proven_infeasible)
         self.assertTrue(any(e.get("event") == "partition_proposed" for e in hist2))
-        self.assertTrue(all(c <= C_LEAF_MAX for c in called_machine_counts))
-        self.assertNotIn(18, called_machine_counts)
+        self.assertEqual(called_machine_counts[0], 18)
+        self.assertGreaterEqual(len(called_machine_counts), 2)
+        self.assertTrue(all(c <= C_LEAF_MAX for c in called_machine_counts[1:]))
 
         # 3) <= 16 台但 net_free < F_MIN_HONEST[8] (113) 的紧块（8 台精炼炉装入 12x12，net_free < 113）：
         #    先按量子比 rem / ceil(8 / 6) = rem / 2 直探 solve_leaf，UNKNOWN 后才真下切至 <=6 台（绝无 8->7+1 假剥皮）！
@@ -294,7 +296,7 @@ class TestUnifiedZeroMagicNodeTreeAndCompleteness(unittest.TestCase):
         self.assertFalse(any(e.get("event") == "partition_proposed" for e in hist_inf7))
 
         # 3) 16 台紧叶 (14x16, nf < F_MIN_HONEST[16] = 138)：
-        #    Step 2 探针预算严格为 rem / ceil(16 / 6) == rem / 3，UNKNOWN 后 Step 3 收紧 max_machines == 8 杜绝 16->15+1！
+        #    直摆按净余比例和小叶数分时，首轮切分仍须避免 16→15+1。
         q_tight_16 = _make_sub_q(
             [10, 10, 14, 16],
             {"炼蓝铁块": 16},
@@ -312,6 +314,8 @@ class TestUnifiedZeroMagicNodeTreeAndCompleteness(unittest.TestCase):
 
         probe_calls_16: list[tuple[int, float]] = []
         seen_max_mach_16: list[int | None] = []
+        split_children = []
+        lib_16 = CutLibrary()
         orig_prop_16 = solver_mod.propose_partition
 
         def _spy_leaf_16(q_in: dict[str, Any], bud_s: float, **_kw: Any) -> _StubLeafOut:
@@ -322,14 +326,16 @@ class TestUnifiedZeroMagicNodeTreeAndCompleteness(unittest.TestCase):
 
         def _spy_prop_16(q_arg: dict[str, Any], **kw: Any) -> Any:
             seen_max_mach_16.append(kw.get("max_machines"))
-            return orig_prop_16(q_arg, **kw)
+            plan = orig_prop_16(q_arg, **kw)
+            split_children.extend(plan.blocks)
+            return plan
 
         try:
             solver_mod.propose_partition = _spy_prop_16  # type: ignore[assignment]
             out_16 = solve_node(
                 q_tight_16,
                 config=SolverConfig(workers=2, max_plans_per_stage=1, max_recursion_depth=1),
-                cut_library=CutLibrary(),
+                cut_library=lib_16,
                 deadline=monotonic() + 12,
                 solve_leaf_fn=_spy_leaf_16,
                 prove_relaxed_fn=lambda *_a, **_kw: False,
@@ -338,10 +344,19 @@ class TestUnifiedZeroMagicNodeTreeAndCompleteness(unittest.TestCase):
             solver_mod.propose_partition = orig_prop_16  # type: ignore[assignment]
 
         self.assertEqual(out_16.status, "UNKNOWN")
-        self.assertGreaterEqual(len(probe_calls_16), 2)
+        self.assertGreaterEqual(len(split_children), 2)
+        self.assertEqual(sum(sum(b["规格"].values()) for b in split_children), 16)
+        self.assertTrue(all(sum(b["规格"].values()) <= 8 for b in split_children))
+        # 过不了截面或装箱的子块可在逐格求解前证否，但须有可重证的割。
+        if len(probe_calls_16) < 2:
+            matches = [r for b in split_children for r in lib_16.violated_by(b)]
+            self.assertTrue(matches)
+            self.assertTrue(any(cold_reverify_rule(r, timeout_s=2) for r in matches))
         self.assertEqual(probe_calls_16[0][0], 16)
-        self.assertGreater(probe_calls_16[0][1], 3)
-        self.assertLessEqual(probe_calls_16[0][1], 4)
+        slack16 = compute_true_net_free(q_tight_16)
+        expected = 12 * max(1 / 3, slack16["net_free"] / slack16["area"])
+        self.assertAlmostEqual(probe_calls_16[0][1], expected, delta=0.2)
+        self.assertLessEqual(probe_calls_16[0][1], 6)
         self.assertEqual(seen_max_mach_16, [8])
         self.assertTrue(all(cnt <= 8 for cnt, _ in probe_calls_16[1:]))
 
@@ -460,9 +475,10 @@ class TestTwoLevelLubyAndConflictAdjacentMerge(unittest.TestCase):
             prove_relaxed_fn=lambda *_a, **_kw: False,
             history=hist_luby,
         )
-        luby_seq = [
-            e["luby"] for e in hist_luby if e.get("event") == "partition_proposed"
-        ]
+        # 上层用完该轮的额定搜索量却没交卷时，也实际消耗了一次尝试。
+        luby_seq = [e["luby"] for e in hist_luby if e.get("event") in
+                    ("partition_proposed", "partition_unknown", "partition_infeasible")]
+        self.assertTrue(any(e.get("event") == "partition_proposed" for e in hist_luby))
         self.assertEqual(luby_seq, [1, 1, 2])
 
         # 2) 冲突相邻块长方形合并整块求解：
@@ -1036,7 +1052,7 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
 
         # 同时测试当 L1 纯刚体可装下（[0, 0, 4, 69] 中 x=1..3 恰可竖排 23 台 3x3）、
         # 但因有流左墙口 [0, 0] 正对矿石格 (1, 1) 阻塞导致仅 L1+ 无解（且扩高至 H_sb=70 仍仅剩 68 行装不下 23 台）的 23 台大区：
-        # prove_l1_plus_infeasible 必须在无 prove_relaxed_fn 时毫秒级消融出 exact_relaxed 单轴宽割 {w: 4, h: None}！
+        # prove_l1_plus_infeasible 必须在无 prove_relaxed_fn 时毫秒级消融出无配方依赖的 L1_plus 单轴宽割 {w: 4, h: None}！
         q_23_wall = normalize_contract(
             {
                 "根框": [70, 70],
@@ -1078,12 +1094,15 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
         self.assertTrue(out_23w.proven_infeasible)
         self.assertTrue(
             any(
-                r.get("kind") == "exact_relaxed"
+                r.get("kind") == "L1_plus"
+                and "face" not in r
+                and r["wall_cells"] == 1
+                and cold_reverify_rule(r, timeout_s=1)
                 and r.get("w") == 4
                 and r.get("h") is None
                 for r in lib_23w.rules.values()
             ),
-            msg=f"expected exact_relaxed {{w: 4, h: None}}, got {list(lib_23w.rules.values())}",
+            msg=f"expected L1_plus {{w: 4, h: None}}, got {list(lib_23w.rules.values())}",
         )
 
     def test_219_default_6x6_auto_climbs_and_hot_global_best_never_prunes_2tuple_6x6(
@@ -1354,7 +1373,8 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
             solver_mod.solve_and_join_children = _fake_join  # type: ignore[assignment]
             out = solve_node(
                 q_parent,
-                config=SolverConfig(workers=2),
+                # 测试终末层的验证时间估计，显式禁止两个九台子块继续切分。
+                config=SolverConfig(workers=2, max_recursion_depth=1),
                 cut_library=CutLibrary(),
                 deadline=monotonic() + 5,
                 root_k=2,
@@ -1586,10 +1606,10 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
         for b_seen in seen_leaf_cut_budgets:
             self.assertLessEqual(b_seen, 1)
 
-    def test_composite_layer_tau_child_per_wave_luby_no_inflation_and_full_8_waves_join(
+    def test_composite_cold_wave_is_independent_of_upper_time_and_can_join_all_8(
         self,
     ) -> None:
-        """复合子树层彻底消除 rem_after_part / m_act 首轮膨胀：每波独立享有 Luby(k)*tau_child，坏分法首波即停换分法，好分法 8 波累计超单波标尺仍全员合拢！"""
+        """上层计时不决定复合子树的首个窗口。好分法可用多个独立窗口合拢八波。"""
         from time import sleep as _sleep
         import 重写.solver as solver_mod
         from 重写.parallel import is_atomic_leaf
@@ -1669,22 +1689,23 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
             seen_cancel_flags.append(kw.get("cancel_on_unknown"))
             seen_total_budgets.append(float(kw["budget_s"]))
             if len(seen_per_child_budgets) == 1:
-                # k=1 (luby=1): 模拟第 1 波大区耗尽单波窗口 (0.25s) 返回 UNKNOWN 并立即止损
+                # 第一轮模拟大区确实耗尽单波时间。
                 return SeamJoinResult(
                     status="CHILD_UNKNOWN",
                     unknown_indices=list(range(8)),
-                    verified_time_s=1 / 4,
+                    verified_time_s=float(per_cb),
+                    terminal="BUDGET_EXHAUSTED",
                     stats={"cancelled_early": True, "trigger_unknown_idx": 0},
                 )
-            # k=2 (luby=1): 模拟好分法 8 波大区依次各花 0.12s (单波 < 0.25s，8 波累计 0.96s > 3 * 0.25s！) 连续解通合拢！
+            # 每波 10 秒，合拢用 80 秒，超过单波 20 秒的预算。
             _sleep(1 / 10)
             return SeamJoinResult(
                 status="FEASIBLE",
                 witness=w_ok,
                 child_witnesses=[w_ok for _ in range(8)],
                 pools={i: [w_ok] for i in range(8)},
-                block_obs_s={i: 3 / 25 for i in range(8)},
-                verified_time_s=24 / 25,
+                block_obs_s={i: 10 for i in range(8)},
+                verified_time_s=80,
             )
 
         cut_lib = CutLibrary()
@@ -1707,9 +1728,10 @@ class TestCliFree6x6BaselineFirstClimbingAndTombstoneRescue(unittest.TestCase):
         self.assertEqual(out.status, "FEASIBLE")
         self.assertEqual(len(cut_lib), 0)
         self.assertEqual(len(seen_per_child_budgets), 2)
-        # 即使父 deadline 高达 320s (320/8 = 40s)，首轮单大区波次标尺也严格由 dt_part=0.25s 定标，绝无 40s 膨胀！
+        # 320 秒留下一半给重试，八波各 20 秒。即使上层瞬间找到分法也保留递归窗口。
         self.assertIsNotNone(seen_per_child_budgets[0])
-        self.assertAlmostEqual(float(seen_per_child_budgets[0] or 0.0), 1 / 4, places=2)
+        self.assertAlmostEqual(float(seen_per_child_budgets[0] or 0.0), 20, delta=0.2)
+        self.assertEqual(seen_per_child_budgets[0], seen_per_child_budgets[1])
         self.assertEqual(seen_cancel_flags, [True, True])
         # 父级总封顶保持充裕 (> 300s)，保障好分法 8 波累计耗时 > 单波窗口时仍能一路 1/8 -> 8/8 合拢！
         self.assertGreater(seen_total_budgets[1], 300)

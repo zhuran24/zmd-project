@@ -4,43 +4,28 @@ from __future__ import annotations
 
 import ast
 import copy
-from collections import defaultdict
+from collections import Counter
 import os
 from pathlib import Path
 import unittest
 
-from 重写 import bare_table, cuts, spec, upper
+from 重写 import bare_table, cuts, seam, spec, upper
 
 
-def _assert_flows_strictly_acyclic(
-    k_blocks: int, flows: list[dict]
-) -> None:
-    """断言每个 (item, rate) 标签的块间有向流图 100% 无环（严格 DAG）。"""
-    by_tag: dict[tuple[str, int], dict[int, list[int]]] = defaultdict(
-        lambda: defaultdict(list)
+def _check_flow_delivery(case, plan):
+    """按有向边逐条核对提案和下发的两端。净收支相同不足以替代逐条核对。"""
+    links, outer = seam.extract_internal_links(plan.blocks)
+    delivered = Counter(
+        (edge.src_block, edge.dst_block, edge.item, edge.rate) for edge in links
     )
-    for f in flows:
-        src, dst = f.get("src"), f.get("dst")
-        if src is not None and dst is not None and int(f["n"]) > 0:
-            by_tag[str(f["item"]), int(f["rate"])][int(src)].append(int(dst))
-
-    for tag, adj in by_tag.items():
-        color = [0] * k_blocks
-
-        def dfs(u: int) -> bool:
-            color[u] = 1
-            for v in adj.get(u, ()):
-                if color[v] == 1:
-                    return True
-                if color[v] == 0 and dfs(v):
-                    return True
-            color[u] = 2
-            return False
-
-        for node in range(k_blocks):
-            if color[node] == 0 and node in adj:
-                if dfs(node):
-                    raise AssertionError(f"标签 {tag} 存在有向环流: {dict(adj)}")
+    for i, _, pin in outer:
+        src, dst = (i, None) if pin["向"] == "出" else (None, i)
+        delivered[src, dst, pin["货"], pin["速"]] += 1
+    expected = Counter()
+    for f in plan.flows:
+        expected[f["src"], f["dst"], f["item"], f["rate"]] += f["n"]
+    case.assertEqual(expected, delivered)
+    case.assertEqual(2 * len(links) + len(outer), sum(len(b["过界带"]) for b in plan.blocks))
 
 
 class TestBareTableZeroFalsePositiveAndExactness(unittest.TestCase):
@@ -326,6 +311,15 @@ class TestUnlockedHandcuffsAndCorridors(unittest.TestCase):
             "边界规则": spec.default_boundary_rules(direct_mode="both"),
         }
         spec.validate_subblock_contract(q_6x3_shared)
+        # 原例的内部交接两端都是机身，框内连一格带都放不下。
+        between = upper.propose_partition(
+            q_6x3_shared, m=2, max_machines=1, budget_s=2.0, workers=2
+        )
+        self.assertEqual(between.status, "INFEASIBLE")
+        # 改用两台各自向外接带的炉，才能单独检查零桩占格。
+        from 重写.tests.test_replay import block
+        q_6x3_shared = block(6, 3, {"炼蓝铁块":2},
+                             [("上","进","蓝铁矿",20), ("下","出","蓝铁块",20)]*2)
         plan_ok = upper.propose_partition(
             q_6x3_shared, m=2, max_machines=1, budget_s=2.0, workers=2
         )
@@ -412,6 +406,11 @@ class TestUnlockedHandcuffsAndCorridors(unittest.TestCase):
         plan = upper.propose_partition(
             q_split_merge, m=2, max_machines=1, budget_s=2.5, workers=2
         )
+        # 8×4 时靠右的 3×3 旁只剩一行，左机的 30 速粉末需要两行。
+        self.assertEqual(plan.status, "INFEASIBLE")
+        q_taller = dict(q_split_merge, 框=[10,10,8,5],
+                        过界带=[dict(pin, 段=[10,14]) for pin in q_split_merge["过界带"]])
+        plan = upper.propose_partition(q_taller, m=2, max_machines=1, budget_s=2.5, workers=2)
         self.assertEqual(plan.status, "FEASIBLE")
         for b in plan.blocks:
             spec.validate_subblock_contract(b)
@@ -556,9 +555,30 @@ class TestUnlockedHandcuffsAndCorridors(unittest.TestCase):
             self.assertEqual(proof_1x1_nobr.status, "INFEASIBLE")
             self.assertTrue(proof_1x1_nobr.proven_infeasible)
 
-        # L=3: 5x3 父块含 1 台 3x3 制造机（在 out_only/none 下至少需 9+1=10 格即 w>=4, h==3），
-        # 迫使 m=2 唯一竖切为 [10,10,1,3] (1x3 双轴桥走廊：3 格承载 4 进 + 4 出) + [11,10,4,3]！
+        # 两个 1×3 走廊各有三横一纵，检验边界桥。两侧都能实际留出三格运输区。
         for dmode in ("out_only", "none"):
+            from 重写.tests.test_replay import block
+            pins = []
+            for y in (10, 11, 12):
+                pins.extend([("左", "进", "源矿", 20, y), ("右", "出", "源矿", 20, y)])
+            for x in (10, 11):
+                pins.extend([("上", "进", "蓝铁矿", 20, x), ("下", "出", "蓝铁矿", 20, x)])
+            corridors = block(2, 3, {}, pins)
+            for bridge in (True, False):
+                corridors["边界规则"].update(direct_mode=dmode, allow_boundary_bridge=bridge)
+                p = upper.FreeRectPartitioner(corridors, m=2, proof_mode=True)
+                p.model.add(p.widths[0] == 1)
+                p.model.add(p.heights[0] == 3)
+                r = p.solve(budget_s=2, workers=2)
+                if bridge:
+                    self.assertEqual(r.status, "FEASIBLE")
+                    self.assertEqual([b["框"] for b in r.blocks], [[10,10,1,3],[11,10,1,3]])
+                    self.assertEqual([len(b["过界带"]) for b in r.blocks], [8,8])
+                else:
+                    self.assertEqual(r.status, "INFEASIBLE")
+
+            # 原 5×3 案例左侧桥本身可行，但两条源矿都需横穿整个父框。
+            # 机身 9 格加横穿 10 格超过 15 格，允许双轴桥也消不掉这个矛盾。
             q_5x3_L3 = {
                 "根框": [70, 70],
                 "框": [10, 10, 5, 3],
@@ -586,13 +606,8 @@ class TestUnlockedHandcuffsAndCorridors(unittest.TestCase):
             proof_L3 = upper.FreeRectPartitioner(
                 q_5x3_L3, m=2, proof_mode=True
             ).solve(budget_s=2.0, workers=2)
-            self.assertEqual(proof_L3.status, "FEASIBLE")
-            self.assertFalse(proof_L3.proven_infeasible)
-            self.assertEqual(
-                [b["框"] for b in proof_L3.blocks],
-                [[10, 10, 1, 3], [11, 10, 4, 3]],
-            )
-            self.assertEqual(len(proof_L3.blocks[0]["过界带"]), 8)
+            self.assertEqual(proof_L3.status, "INFEASIBLE")
+            self.assertTrue(proof_L3.proven_infeasible)
 
             proof_L3_nobr = upper.FreeRectPartitioner(
                 dict(
@@ -612,7 +627,7 @@ class TestIsomorphicPartitionerAndRoot219Policies(unittest.TestCase):
     def setUp(self) -> None:
         upper.clear_warm_cut_cache()
 
-    def test_benchmarks_18_24_44_and_strict_dag_flows(self) -> None:
+    def test_benchmarks_18_24_44_and_flow_delivery(self) -> None:
         for case, m_val, cap_val in (("18", 3, 8), ("24", 4, 8), ("44", 5, 12)):
             q = spec.make_problem(case)
             plan = upper.propose_partition(
@@ -625,7 +640,7 @@ class TestIsomorphicPartitionerAndRoot219Policies(unittest.TestCase):
                 sum(b["框"][2] * b["框"][3] for b in plan.blocks),
                 q["框"][2] * q["框"][3],
             )
-            _assert_flows_strictly_acyclic(len(plan.blocks), plan.flows)
+            _check_flow_delivery(self, plan)
             for b in plan.blocks:
                 self.assertLessEqual(sum(b["规格"].values()), cap_val)
                 spec.validate_subblock_contract(b)
@@ -638,7 +653,7 @@ class TestIsomorphicPartitionerAndRoot219Policies(unittest.TestCase):
         )
         self.assertEqual(plan8.status, "FEASIBLE")
         self.assertTrue(2 <= len(plan8.blocks) <= 8)
-        _assert_flows_strictly_acyclic(len(plan8.blocks), plan8.flows)
+        _check_flow_delivery(self, plan8)
         spec.validate_subblock_contract(plan8.parent_q)
         self.assertIsNotNone(plan8.empty_rect)
         for b in plan8.blocks:
@@ -1040,7 +1055,7 @@ class TestLazyCutSeparationAndCompleteness(unittest.TestCase):
             avoid18.append({"blocks": p18.blocks})
 
     def test_219_large_budget_watchdog_self_calibration_and_dict_wall_quota(self) -> None:
-        """回归验证 #168-2 & #168-3：219 在 budget_s=60, est_verify_s=None 下首解自标定数秒停机返回（绝不吞满 60s），且 install_cut_variant 兼容未归一化 dict wall_ore_quota。"""
+        """90 秒档及无验证样本时的停机、交接统计、运输占地与字典配额。"""
         q219 = spec.make_problem("219")
         part_def = upper.FreeRectPartitioner(q219, m=8)
         self.assertTrue(part_def.optional_slots)
@@ -1054,10 +1069,17 @@ class TestLazyCutSeparationAndCompleteness(unittest.TestCase):
             55.0,
             f"Watchdog failed to self-calibrate; ate {plan.elapsed_s:.2f}s of 90s budget!",
         )
-        self.assertLess(plan.cross_belts, 100)
+        # 同一张图换分界线会改变交接数。它需要可核对，不能替代空间或时间。
+        self.assertEqual(plan.cross_belts, sum(
+            f["n"] for f in plan.flows if f["src"] is not None and f["dst"] is not None
+        ))
+        self.assertEqual(plan.stats["curve"]["cross_belts"], plan.cross_belts)
+        self.assertLessEqual(plan.stats["curve"]["t_first_usable_s"], plan.elapsed_s)
+        self.assertEqual(sum(sum(b["规格"].values()) for b in plan.blocks), 219)
         self.assertTrue(2 <= len(plan.blocks) <= 8)
         for b in plan.blocks:
             spec.validate_subblock_contract(b)
+            self.assertGreaterEqual(spec.compute_true_net_free(b)["net_free"], 0)
 
         # 未归一化 dict wall_ore_quota + fixed_wall_ores=False 直接传入 install_cut_variant 绝不抛 ValueError
         q_bl = {
@@ -1505,6 +1527,17 @@ class TestStrictLinearInequalitiesD0WallCutsAndColorProjection(unittest.TestCase
                 "forbid_mouth_cells": [],
             },
         }
+        # 满流左墙提供四条矿带。机身无法使用最左两列，三格小机需要至少五列。
+        for width, expected in ((4, upper.cp.INFEASIBLE), (5, upper.cp.OPTIMAL)):
+            probe = upper.FreeRectPartitioner(p_shifted, m=2, proof_mode=True)
+            probe.model.add(probe.rects[0][0] == 0)
+            probe.model.add(probe.widths[0] == width)
+            probe.model.add(probe.heights[0] == 12)
+            probe.model.add(probe.counts[0]["碎源矿"] == 1)
+            engine = upper.cp.CpSolver()
+            engine.parameters.num_workers = 1
+            self.assertEqual(engine.solve(probe.model), expected, width)
+
         plan_sh = upper.propose_partition(
             p_shifted,
             m=2,
@@ -1614,7 +1647,7 @@ class TestEndogenousSpaceParityAndUnifiedTheoremFloor(unittest.TestCase):
         self.assertEqual(len(cb_leaf.best_primary_sig), 2)
         self.assertEqual(cb_leaf.best_primary_sig[0], 0)
 
-        # optimize_empty_rect=True 时看门狗 prim_sig 严格为 (-area, -short, mdef_v, cross_n + mstarve_v) 4 元组
+        # optimize_empty_rect=True 时按 (-area, -short, mdef_v, mstarve_v) 比较。
         q219 = spec.make_problem("219")
         part_er = upper.FreeRectPartitioner(
             q219,

@@ -1,10 +1,23 @@
 """Cold placement, with legal body packing as fallback on congested plots."""
 
+from time import monotonic
+
 import numpy as np
 from common import SIZES, cells, SearchMiss
+from min_assignment import min_cost_bipartite_assign
 
 
 def positions(s, units, nets, fixed, seed, packtime):
+    deadline = monotonic() + packtime
+    # 初摆时间内既要有贪心尝试，也要能切到纯几何装箱。
+    greedy_until = deadline - packtime / 2
+
+    def remaining():
+        left = deadline - monotonic()
+        if left <= 0:
+            raise SearchMiss("初摆时间用尽")
+        return left
+
     x, y, X, Y = s["plot"]
     W, H = X - x + 1, Y - y + 1
     if fixed == len(units):
@@ -13,7 +26,8 @@ def positions(s, units, nets, fixed, seed, packtime):
     N = len(units)
     fixedgrid = np.zeros((H, W), np.int16)
     for b in units[:fixed]:
-        if b.get("virtual") and not b.get("pinned"):
+        # 边口代表框外的邻接边。即使只能选一格，也不占用框内落点。
+        if b.get("virtual"):
             continue
         for i, j in cells(b):
             fixedgrid[j, i] = 1
@@ -46,6 +60,8 @@ def positions(s, units, nets, fixed, seed, packtime):
         return prefix[h:, w:] - prefix[:-h, w:] - prefix[h:, :-w] + prefix[:-h, :-w]
 
     for trial in range(32):
+        if monotonic() >= greedy_until:
+            break
         occupied = fixedgrid.copy()
         clear = np.zeros_like(occupied)
         jitter = rng.random((N, 2)) - 0.5
@@ -53,6 +69,8 @@ def positions(s, units, nets, fixed, seed, packtime):
         prefer = target + jitter * [W * noise, H * noise]
         order = sorted(inds, key=lambda i: -np.prod(dims[i]) * rng.uniform(0.7, 1.3))
         for i in order:
+            if monotonic() >= greedy_until:
+                break
             bw, bh = dims[i]
             best = None
             occ = integral(occupied)
@@ -110,6 +128,7 @@ def positions(s, units, nets, fixed, seed, packtime):
                     clear[b + h, a : a + w] += 1
         else:
             return "几何初排"
+    remaining()
     from ortools.sat.python import cp_model as cp
     from common import rectangles
 
@@ -139,7 +158,7 @@ def positions(s, units, nets, fixed, seed, packtime):
     solver = cp.CpSolver()
     solver.parameters.num_workers = 1
     solver.parameters.random_seed = seed
-    solver.parameters.max_time_in_seconds = packtime
+    solver.parameters.max_time_in_seconds = remaining()
     status = solver.solve(m)
     if status not in (cp.FEASIBLE, cp.OPTIMAL):
         raise SearchMiss(
@@ -151,15 +170,16 @@ def positions(s, units, nets, fixed, seed, packtime):
         slots.setdefault(tuple(dims[i]), []).append(
             (solver.value(a), solver.value(b), 0 if isinstance(rot, int) else solver.value(rot))
         )
-    from scipy.optimize import linear_sum_assignment
-
     for shape, locs in slots.items():
+        remaining()
         ids = [i for i in inds if tuple(dims[i]) == shape]
         loc = np.array(locs)
-        ii, jj = linear_sum_assignment(
-            np.abs(target[ids, None, :] - (loc[None, :, :2] + np.array(shape) / 2)).sum(2)
-        )
-        for k, j in zip(ii, jj):
+        centers = loc[:, :2] + np.where(loc[:, 2:3], shape[::-1], shape) / 2
+        costs = np.abs(target[ids, None, :] - centers).sum(2)
+        assignment = min_cost_bipartite_assign(costs.tolist())
+        if assignment is None:
+            raise SearchMiss("同尺寸机身位置指派失败")
+        for k, j in enumerate(assignment):
             i = ids[k]
             a, b, r = locs[j]
             d = 1 if r else 0

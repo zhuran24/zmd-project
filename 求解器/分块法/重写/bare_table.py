@@ -18,10 +18,13 @@ from typing import Any
 from ortools.sat.python import cp_model
 from ortools.sat.python import cp_model as cp
 
+from 精确块.role_groups import minimum_junction_plan
+from . import packing
+from .packing import SIZES3
 from .spec import (
-    CORE_OUTLET_OFFSETS,
     SPECS,
     check_material_balance,
+    clip_empty_rect,
     compute_exact_t_min,
     extract_wall_ore_quota,
     min_machine_io_channels,
@@ -30,12 +33,6 @@ from .spec import (
     spec_loads,
     wall_port_front_cell,
     wall_port_rect,
-)
-
-SIZES3: tuple[tuple[int, int], tuple[int, int], tuple[int, int]] = (
-    (3, 3),
-    (5, 5),
-    (6, 4),
 )
 
 SHAPE_BY_KIND: dict[str, int] = {
@@ -668,31 +665,19 @@ def _count_mandatory_junctions_lb(q: dict[str, Any]) -> int:
                 dst.extend([rate] * (-cnt))
         if not rem or not dst:
             continue
-        bysrc: dict[int, int] = defaultdict(int)
-        bydst: dict[int, int] = defaultdict(int)
-        a_i = b_i = 0
-        left = rem[0]
-        right = dst[0]
-        while a_i < len(rem):
-            q_v = min(left, right)
-            bysrc[a_i] += 1
-            bydst[b_i] += 1
-            left -= q_v
-            right -= q_v
-            if left == 0:
-                a_i += 1
-                if a_i < len(rem):
-                    left = rem[a_i]
-            if right == 0:
-                b_i += 1
-                if b_i < len(dst):
-                    right = dst[b_i]
-        for deg in bysrc.values():
-            if deg >= 2:
-                mand_junc += (deg - 1 + 1) // 2
-        for deg in bydst.values():
-            if deg >= 2:
-                mand_junc += (deg - 1 + 1) // 2
+        if {rt for rt, _ in rows} <= {10, 20}:
+            # 满带与半带之间每次转换只能改变一条满带。
+            mand_junc += abs(balance[item, 20])
+        elif min(len(rem), len(dst)) == 1:
+            mand_junc += max(len(rem), len(dst)) // 2
+        else:
+            plan = minimum_junction_plan(tuple(sorted(rem)), tuple(sorted(dst)))
+            if plan is not None:
+                mand_junc += len(plan)
+            else:
+                # 任一分汇器最多改变两条线，最多接触四个未抵消端口。
+                mand_junc += max((abs(len(rem) - len(dst)) + 1) // 2,
+                                 (len(rem) + len(dst) + 3) // 4)
     return mand_junc
 
 
@@ -796,8 +781,39 @@ def _max_direct_oriented_5x5_on_q(
     return min(sum_sp, tot_out_ab, tot_in_ab)
 
 
+def _rigid_strip_overflow(q, shapes, wall_cells):
+    """每行最多容纳 floor(非墙格数/3) 个互不相交的三格段。列方向同理。
+
+    机身按两个朝向中较小的需求计。核心与空地只取尺寸，移动它们不会改变下界。
+    忽略间隙，允许每行内的空格拼在一起，所以这只是装不下的充分条件。
+    """
+    _, _, w, h = q["框"]
+    required = sum(n * min((a // 3) * b, (b // 3) * a)
+                   for n, (a, b) in zip(shapes, SIZES3))
+    if q.get("核心") is not None:
+        required += (9 // 3) * 9
+    # 多片保留区可能重叠，只计需求最大的单片。跨缝的空地先裁到当前框。
+    largest = 0
+    for rect in q.get("空地") or ():
+        if len(rect) == 4:
+            clipped = clip_empty_rect([rect], q["框"])
+            if not clipped:
+                continue
+            rect = clipped[0]
+        a, b = rect[-2:]
+        largest = max(largest, min((a // 3) * b, (b // 3) * a))
+    required += largest
+    for axis, span, lines in ((1,w,h), (0,h,w)):
+        blocked = Counter(cell[axis] for cell in wall_cells)
+        capacity = (span // 3) * (lines - len(blocked))
+        capacity += sum((span - n) // 3 for n in blocked.values())
+        if required > capacity:
+            return True
+    return False
+
+
 def check_arith_l1_plus_infeasible(
-    q: dict[str, Any], *, geometry_only: bool = False
+    q: dict[str, Any], *, geometry_only: bool = False, free_facilities: bool = False
 ) -> tuple[bool, str]:
     """0ms 严密零假割算术、贴墙净宽/净高、面积+T_min 与四边 Hall 区间容量筛（任意供电模式均成立）。
 
@@ -830,6 +846,11 @@ def check_arith_l1_plus_infeasible(
                     if gy == y0 + h - 1:
                         bot_occupied.add(gx)
 
+    if _rigid_strip_overflow(q, (n0, n1, n2), fixed_cells):
+        return True, "rigid_strip_capacity"
+    if free_facilities:
+        # 后面的筛选会用到原坐标和落脚格，不能据此否决所有可选位姿。
+        return False, ""
     wall_res_cells: set[tuple[int, int]] = set(fixed_cells)
     for er in q.get("空地") or []:
         if len(er) == 2:
@@ -1042,7 +1063,7 @@ def check_arith_l1_plus_infeasible(
             or (w_eff == 6 and _depth_at_six(shape, left_gap) > h_eff)
             or (h_eff == 6 and _depth_at_six(shape, bottom_gap) > w_eff)
         ):
-            return True, "mandatory_wall_front_packing"
+            return True, "wall_front_gap"
 
     if (n0 + n1 + n2) > 0:
         if w == 4 and nw_left_in >= 1 and act_left_lb >= 1:
@@ -1060,7 +1081,8 @@ def check_arith_l1_plus_infeasible(
     is_balanced = not check_material_balance(q)
     mand_junc_lb = _count_mandatory_junctions_lb(q) if is_balanced else 0
 
-    t_min = max(compute_exact_t_min(q), mand_junc_lb)
+    # 穿越截面由 L2 单独投影，L1+ 不能用借道格数签发无流量前提的几何割。
+    t_min = max(compute_exact_t_min(q, include_transit=False), mand_junc_lb)
     if rigid_area + len(fixed_cells) + unplaced_fixed_area + t_min > w * h:
         return True, "area_plus_tmin_overflow"
 
@@ -1275,180 +1297,6 @@ def solve_l1_plus_cpsat(
     if inf:
         return "INFEASIBLE", f"arith:{reason}"
 
-    x0, y0, w, h = map(int, q["框"])
-    w_root, h_root = map(int, q.get("根框", [70, 70]))
-    shapes = rigid_counts(q)
-
-    m = cp.CpModel()
-    xs_iv: list[Any] = []
-    ys_iv: list[Any] = []
-
-    walls = q.get("墙口") or []
-    for wp in walls:
-        wx, wy, ww, wh = wall_port_rect(wp, (w_root, h_root))
-        ix0, iy0 = max(x0, wx), max(y0, wy)
-        ix1, iy1 = min(x0 + w, wx + ww), min(y0 + h, wy + wh)
-        if ix0 < ix1 and iy0 < iy1:
-            xs_iv.append(m.new_fixed_size_interval_var(ix0 - x0, ix1 - ix0, ""))
-            ys_iv.append(m.new_fixed_size_interval_var(iy0 - y0, iy1 - iy0, ""))
-
-    for er in q.get("空地") or []:
-        if len(er) == 2:
-            ew, eh = int(er[0]), int(er[1])
-            if ew == eh:
-                ex = m.new_int_var(0, w - ew, "")
-                ey = m.new_int_var(0, h - eh, "")
-                xs_iv.append(m.new_fixed_size_interval_var(ex, ew, ""))
-                ys_iv.append(m.new_fixed_size_interval_var(ey, eh, ""))
-            continue
-        rx, ry, rw, rh = map(int, er)
-        ix0, iy0 = max(x0, rx), max(y0, ry)
-        ix1, iy1 = min(x0 + w, rx + rw), min(y0 + h, ry + rh)
-        if ix0 < ix1 and iy0 < iy1:
-            xs_iv.append(m.new_fixed_size_interval_var(ix0 - x0, ix1 - ix0, ""))
-            ys_iv.append(m.new_fixed_size_interval_var(iy0 - y0, iy1 - iy0, ""))
-
-    core = q.get("核心")
-    if core is not None:
-        if core.get("左上") is None:
-            cx_v = m.new_int_var(0, w - 9, "")
-            cy_v = m.new_int_var(0, h - 9, "")
-            xs_iv.append(m.new_fixed_size_interval_var(cx_v, 9, ""))
-            ys_iv.append(m.new_fixed_size_interval_var(cy_v, 9, ""))
-        else:
-            cx, cy = map(int, core["左上"])
-            xs_iv.append(m.new_fixed_size_interval_var(cx - x0, 9, ""))
-            ys_iv.append(m.new_fixed_size_interval_var(cy - y0, 9, ""))
-
-    _, _, active_wall_lb, core_ore_ch = min_machine_io_channels(q)
-    cand_wall_pts: set[tuple[int, int]] = set()
-    outside_wall_cnt = 0
-    for wp in walls:
-        if wp["边"] == "左":
-            if w >= 2:
-                cand_wall_pts.add((1, int(wp["起"]) - y0 + 1))
-            else:
-                outside_wall_cnt += 1
-        elif wp["边"] == "下":
-            if h >= 2:
-                cand_wall_pts.add((int(wp["起"]) - x0 + 1, h - 2))
-            else:
-                outside_wall_cnt += 1
-
-    internal_req = max(0, active_wall_lb - outside_wall_cnt)
-    has_lc = any(
-        wp["边"] == "左" and w >= 2 and int(wp["起"]) == h_root - 3 for wp in walls
-    )
-    has_bc = any(
-        wp["边"] == "下" and h >= 2 and int(wp["起"]) == 0 for wp in walls
-    )
-    distinct_wall_lb = min(
-        len(cand_wall_pts),
-        max(0, internal_req - (1 if (has_lc and has_bc) else 0)),
-    )
-    if distinct_wall_lb > 0:
-        if distinct_wall_lb == len(cand_wall_pts):
-            for mx, my in sorted(cand_wall_pts):
-                xs_iv.append(m.new_fixed_size_interval_var(mx, 1, ""))
-                ys_iv.append(m.new_fixed_size_interval_var(my, 1, ""))
-        else:
-            w_lits = []
-            for mx, my in sorted(cand_wall_pts):
-                lit = m.new_bool_var("")
-                w_lits.append(lit)
-                xs_iv.append(m.new_optional_fixed_size_interval_var(mx, 1, lit, ""))
-                ys_iv.append(m.new_optional_fixed_size_interval_var(my, 1, lit, ""))
-            m.add(sum(w_lits) >= distinct_wall_lb)
-
-    if (
-        core is not None
-        and core.get("左上") is not None
-        and core.get("取货轴") in ("上下", "左右")
-        and core_ore_ch > 0
-    ):
-        cx_rel = int(core["左上"][0]) - x0
-        cy_rel = int(core["左上"][1]) - y0
-        ax = str(core["取货轴"])
-        cand_core_pts: list[tuple[int, int]] = []
-        outside_core_ports = 0
-        for off in CORE_OUTLET_OFFSETS:
-            pts = (
-                [(cx_rel + off, cy_rel - 1), (cx_rel + off, cy_rel + 9)]
-                if ax == "上下"
-                else [(cx_rel - 1, cy_rel + off), (cx_rel + 9, cy_rel + off)]
-            )
-            for px, py in pts:
-                if 0 <= px < w and 0 <= py < h:
-                    cand_core_pts.append((px, py))
-                else:
-                    outside_core_ports += 1
-        req_core_cells = max(
-            0, min(len(cand_core_pts), core_ore_ch - outside_core_ports)
-        )
-        if req_core_cells > 0:
-            if req_core_cells == len(cand_core_pts):
-                for px, py in cand_core_pts:
-                    xs_iv.append(m.new_fixed_size_interval_var(px, 1, ""))
-                    ys_iv.append(m.new_fixed_size_interval_var(py, 1, ""))
-            else:
-                c_lits = []
-                for px, py in cand_core_pts:
-                    lit = m.new_bool_var("")
-                    c_lits.append(lit)
-                    xs_iv.append(m.new_optional_fixed_size_interval_var(px, 1, lit, ""))
-                    ys_iv.append(m.new_optional_fixed_size_interval_var(py, 1, lit, ""))
-                m.add(sum(c_lits) >= req_core_cells)
-
-    for s_idx, cnt in enumerate(shapes):
-        cnt = int(cnt)
-        if cnt <= 0:
-            continue
-        bw, bh = SIZES3[s_idx]
-        prev_key = None
-        for _ in range(cnt):
-            if bw == bh:
-                if w < bw or h < bh:
-                    return "INFEASIBLE", "rigid_exceeds_box"
-                xv = m.new_int_var(0, w - bw, "")
-                yv = m.new_int_var(0, h - bh, "")
-                xs_iv.append(m.new_fixed_size_interval_var(xv, bw, ""))
-                ys_iv.append(m.new_fixed_size_interval_var(yv, bh, ""))
-                key: Any = xv * h + yv
-            else:
-                can_0 = w >= bw and h >= bh
-                can_1 = w >= bh and h >= bw
-                if not can_0 and not can_1:
-                    return "INFEASIBLE", "rigid_exceeds_box"
-                r0 = m.new_bool_var("")
-                r1 = ~r0
-                xv = m.new_int_var(0, w - min(bw, bh), "")
-                yv = m.new_int_var(0, h - min(bw, bh), "")
-                if can_0:
-                    m.add(xv <= w - bw).only_enforce_if(r0)
-                    m.add(yv <= h - bh).only_enforce_if(r0)
-                    xs_iv.append(m.new_optional_fixed_size_interval_var(xv, bw, r0, ""))
-                    ys_iv.append(m.new_optional_fixed_size_interval_var(yv, bh, r0, ""))
-                else:
-                    m.add(r0 == 0)
-                if can_1:
-                    m.add(xv <= w - bh).only_enforce_if(r1)
-                    m.add(yv <= h - bw).only_enforce_if(r1)
-                    xs_iv.append(m.new_optional_fixed_size_interval_var(xv, bh, r1, ""))
-                    ys_iv.append(m.new_optional_fixed_size_interval_var(yv, bw, r1, ""))
-                else:
-                    m.add(r0 == 1)
-                key = (xv * h + yv) * 2 + r0
-            if prev_key is not None:
-                m.add(prev_key <= key)
-            prev_key = key
-
-    m.add_no_overlap_2d(xs_iv, ys_iv)
-    solver = cp.CpSolver()
-    solver.parameters.max_time_in_seconds = max(0.01, float(budget_s))
-    solver.parameters.num_workers = max(1, int(workers))
-    status = solver.solve(m)
-    if status == cp.INFEASIBLE:
-        return "INFEASIBLE", "cpsat_l1_plus"
-    if status in (cp.OPTIMAL, cp.FEASIBLE):
-        return "FEASIBLE", "cpsat_l1_plus"
-    return "UNKNOWN", "timeout"
+    grid = packing.from_contract(q)
+    status = packing.solve(grid, packing.demands(q, grid, rigid_counts(q)), budget_s, workers)
+    return status, "timeout" if status == "UNKNOWN" else "cpsat_l1_plus"

@@ -1,6 +1,7 @@
 third_party/
 IndustrialPlanner/
-求解器/.codegraph/
+.codegraph/
+.pytest_cache/
 
 # 超过 GitHub 单文件 100 MB 上限，原文件不入库；同目录同名 .json.gz 是它的压缩件，gunzip 得到逐字节相同的原文件（2026-09-22）
 /求解器/crates/kernel/复核/r3-测试与证据/密集制造闭环序3核验-重跑周期.json
@@ -8,6 +9,7 @@ IndustrialPlanner/
 # cargo test 运行时写出的证据包，可由 cargo test 重生成（2026-09-22）
 /求解器/内核维护/*/cargo-test-evidence/
 __pycache__/
+*.py[co]
 /求解器/几何/*/models/*.pb
 
 # 结构检测：虚拟环境、下载缓存、临时文件，以及由脚本构建的模型与图文件（同 /求解器/几何/*/models/*.pb 的做法）不入库；划分结果、分析与报告入库（2026-09-25）
@@ -25,3 +27,6 @@ __pycache__/
 
 /求解器/分块法/**/target/
 /求解器/分块法/**/缓存/
+/求解器/分块法/**/build/
+/求解器/分块法/**/runs/
+/求解器/分块法/**/bin/router

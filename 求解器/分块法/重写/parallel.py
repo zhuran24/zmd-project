@@ -23,6 +23,7 @@ import resource
 from time import monotonic, time
 from typing import Any
 
+from . import observation as obs
 from .workers import enter_worker, stop_worker, worker_directory
 from .accept import (
     can_prune_by_bound,
@@ -30,6 +31,7 @@ from .accept import (
     verification_metadata,
 )
 from .cuts import (
+    append_indexed_rows,
     append_jsonl_durable,
     atomic_write_json,
     canonical_digest,
@@ -326,14 +328,11 @@ def detect_available_mem_gib() -> float:
 
 
 def is_atomic_leaf(q: dict[str, Any]) -> bool:
-    """判定子块契约是否为一步直解的叶子候选（`total_units <= C_LEAF_MAX`，或不可再几何切分）。"""
+    """调度按直摆未定后是否还能继续切分来分配时间和核数。"""
     qn = normalize_contract(q)
     total_machines = sum(int(v) for v in (qn.get("规格") or {}).values())
-    total_units = total_machines + len(qn.get("成品箱") or [])
     w, h = int(qn["框"][2]), int(qn["框"][3])
-    if total_machines < _MIN_PARTITION_SLOTS or (w * h < _MIN_PARTITION_SLOTS):
-        return True
-    return total_units <= C_LEAF_MAX
+    return total_machines <= SMALL_LEAF_MACHINES or w * h < _MIN_PARTITION_SLOTS
 
 
 def estimate_composite_leaf_count(q: dict[str, Any]) -> int:
@@ -611,7 +610,11 @@ class HardwareProfile:
         return first_wave, waves, composite
 
     def plan_batch(
-        self, num_tasks: int, q_list: Sequence[dict[str, Any]] | None = None
+        self,
+        num_tasks: int,
+        q_list: Sequence[dict[str, Any]] | None = None,
+        *,
+        concentrate: bool = True,
     ) -> tuple[int, int, int]:
         """返回首波并发数、每块平均核数和总波数。"""
         ordered = (
@@ -620,7 +623,7 @@ class HardwareProfile:
             else range(max(1, num_tasks))
         )
         first, waves, _ = self._wave_plan(
-            ordered, q_list or (), self.cores_per_lane, concentrate=bool(q_list)
+            ordered, q_list or (), self.cores_per_lane, concentrate=concentrate and bool(q_list)
         )
         return len(first), sum(first) // len(first), waves
 
@@ -720,7 +723,8 @@ def _callable_accepts_core_ids(fn: Callable[..., Any]) -> bool:
 @dataclass
 class _QuickProbeUnknown:
     status: str = "UNKNOWN"
-    stats: dict[str, Any] = field(default_factory=lambda: {"reason": "budget_exhausted"})
+    terminal: str = obs.NOT_STARTED
+    stats: dict[str, Any] = field(default_factory=dict)
     witnesses: list[Any] = field(default_factory=list)
     proven_infeasible: bool = False
 
@@ -737,6 +741,7 @@ def _child_subblock_entry(
     pass_core_ids: bool,
     slot_tmpdir: str,
     expected_ppid: int,
+    child_path: str,
 ) -> None:
     """独立子进程执行体：绑定分配物理核并自建进程组，支持毫秒级整组回收。"""
     enter_worker(expected_ppid, assigned_cores)
@@ -750,11 +755,16 @@ def _child_subblock_entry(
         }
         if pass_core_ids and assigned_cores:
             kwargs["core_ids"] = list(assigned_cores)
-        res = solve_fn(sub_q, budget_s, **kwargs)
+
+        def notify(t, source):
+            conn.send(("proof", idx, os.getpid(), t, source))
+
+        with obs.task(child_path, notify):
+            res = solve_fn(sub_q, budget_s, **kwargs)
         conn.send(("ok", idx, os.getpid(), res, monotonic() - t_w0))
     except BaseException as exc:
         try:
-            conn.send(("err", idx, os.getpid(), f"{type(exc).__name__}: {exc}", monotonic() - t_w0))
+            conn.send(("err", idx, os.getpid(), obs.exception_text(), monotonic() - t_w0))
         except BaseException:
             pass
     finally:
@@ -781,6 +791,9 @@ class SubblockBatchOutcome:
     used_multiprocess: bool = False
     boosters_launched: int = 0
     block_obs_s: dict[int, float] = field(default_factory=dict)
+    terminals: dict[int, str] = field(default_factory=dict)
+    first_proof_s: float | None = None
+    terminal: str = obs.UNDECIDED
     elapsed_s: float = 0.0
 
     @property
@@ -812,14 +825,17 @@ def execute_subblock_batch(
     """树形前沿配核调度器：原子叶层执行 `S4_ElasticAllSiblings_TightestFirst` 全铺竞速；复合子树层按 `min(C_lane, D_i)` 集中喂核并支持 AND 兄弟 `UNKNOWN` 早停。"""
     t_batch0 = monotonic()
     idx_list = [int(i) for i in indices]
+    ledger = obs.Batch(idx_list, t_batch0, deadline)
     if not idx_list:
-        return SubblockBatchOutcome()
+        return ledger.finish(SubblockBatchOutcome())
     if deadline <= t_batch0 or stage_budget_s <= 0:
-        return SubblockBatchOutcome(
-            results={i: _QuickProbeUnknown() for i in idx_list},
-            waves=0,
-            cancelled_early=True,
-            cancelled_indices=idx_list,
+        return ledger.finish(
+            SubblockBatchOutcome(
+                results={i: _QuickProbeUnknown() for i in idx_list},
+                waves=0,
+                cancelled_early=True,
+                cancelled_indices=idx_list,
+            )
         )
 
     # 解析当前车道可用核令牌（P 核在前，E 核在后）
@@ -860,8 +876,8 @@ def execute_subblock_batch(
     }
     runnable_indices = [i for i in ordered_indices if i not in pre_results]
     if not runnable_indices:
-        return SubblockBatchOutcome(
-            results=pre_results, waves=0, elapsed_s=monotonic() - t_batch0
+        return ledger.finish(
+            SubblockBatchOutcome(results=pre_results, waves=0, elapsed_s=monotonic() - t_batch0)
         )
     if pre_results:
         init_quotas, waves, has_composite = hw._wave_plan(
@@ -903,9 +919,13 @@ def execute_subblock_batch(
                 continue
             t_i0 = monotonic()
             threads = base_leaf_th
-            if hw.leaf_thread_limit and is_atomic_leaf(q_list[idx]):
+            if hw.leaf_thread_limit and (not has_composite or is_atomic_leaf(q_list[idx])):
                 threads = min(threads, hw.leaf_thread_limit)
-            res = solve_leaf_fn(q_list[idx], bud, max_witnesses=max_witnesses, workers=threads)
+            child_path = ledger.launch(idx, bud, threads)
+            with obs.task(child_path, lambda t, source: ledger.notice(idx, t, source)):
+                res = solve_leaf_fn(
+                    q_list[idx], bud, max_witnesses=max_witnesses, workers=threads
+                )
             block_obs_s[idx] = round(monotonic() - t_i0, 4)
             results[idx] = res
             if cancel_on_infeasible and getattr(res, "proven_infeasible", False):
@@ -922,21 +942,23 @@ def execute_subblock_batch(
                 trigger_unk_idx = idx
                 cancelled_rest = runnable_indices[pos + 1 :]
                 break
-        return SubblockBatchOutcome(
-            results=results,
-            cancelled_early=cancelled_early,
-            trigger_infeasible_idx=trigger_idx,
-            trigger_unknown_idx=trigger_unk_idx,
-            cancelled_indices=cancelled_rest,
-            waves=waves,
-            parallel_workers=par_init,
-            threads_per_leaf=base_leaf_th,
-            per_block_budget_s=reported_per_block_s,
-            worker_pids={os.getpid()},
-            used_multiprocess=False,
-            boosters_launched=0,
-            block_obs_s=block_obs_s,
-            elapsed_s=round(monotonic() - t_batch0, 4),
+        return ledger.finish(
+            SubblockBatchOutcome(
+                results=results,
+                cancelled_early=cancelled_early,
+                trigger_infeasible_idx=trigger_idx,
+                trigger_unknown_idx=trigger_unk_idx,
+                cancelled_indices=cancelled_rest,
+                waves=waves,
+                parallel_workers=par_init,
+                threads_per_leaf=base_leaf_th,
+                per_block_budget_s=reported_per_block_s,
+                worker_pids={os.getpid()},
+                used_multiprocess=False,
+                boosters_launched=0,
+                block_obs_s=block_obs_s,
+                elapsed_s=round(monotonic() - t_batch0, 4),
+            )
         )
 
     mp_ctx = multiprocessing.get_context("fork")
@@ -948,7 +970,8 @@ def execute_subblock_batch(
     trigger_unk_idx = None
     cancelled_indices: list[int] = []
     boosters_launched = 0
-    boosted_blocks: set[int] = set()
+    # 同批、同题和相同起点只在确实得到更多核时重新增援。
+    booster_width: dict[int, int] = {}
     feasible_obs_times: list[float] = []
 
     # t=0: 按最紧优先及各槽配额交错分配物理 P/E 核令牌（原子叶全铺；复合子树集中喂满 min(C_lane, D_i) 核）
@@ -999,6 +1022,7 @@ def execute_subblock_batch(
                     pass_core_ids,
                     slot_dir,
                     parent_pid,
+                    ledger.launch(b_idx, bud, n_th, is_booster),
                 ),
                 daemon=False,
             )
@@ -1008,6 +1032,23 @@ def execute_subblock_batch(
             if proc.pid is not None:
                 worker_pids.add(int(proc.pid))
             return True
+
+        def cancel_siblings(winner: Connection | None = None) -> None:
+            """收到证否通知就回收同批其余进程，保留发证者在原窗口内写割。"""
+            nonlocal cancelled_indices, cancelled_early
+            stopped = set(pending)
+            for conn, (idx, _, worker, _) in list(active.items()):
+                if conn is winner:
+                    continue
+                active.pop(conn)
+                stopped.add(idx)
+                stop_worker(worker)
+                conn.close()
+            pending.clear()
+            stopped.discard(trigger_idx)
+            stopped.discard(trigger_unk_idx)
+            cancelled_indices = sorted(stopped - results.keys())
+            cancelled_early = bool(cancelled_indices)
 
         try:
             for slot_pos in range(par_init):
@@ -1022,7 +1063,9 @@ def execute_subblock_batch(
                     list(active), timeout=max(0.0, min(remaining, 0.03))
                 )
                 if not ready_conns and monotonic() >= deadline:
-                    cancelled_indices = sorted(set(runnable_indices) - results.keys())
+                    cancelled_indices = sorted(
+                        set(runnable_indices) - results.keys() - ledger.notices.keys()
+                    )
                     cancelled_early = bool(cancelled_indices)
                     for idx in cancelled_indices:
                         results[idx] = _QuickProbeUnknown()
@@ -1030,19 +1073,46 @@ def execute_subblock_batch(
                 for r_conn in ready_conns:
                     if r_conn not in active:
                         continue
-                    b_idx, used_toks, proc, _ = active.pop(r_conn)
-                    free_tokens.extend(used_toks)
-                    msg = None
+                    b_idx, used_toks, proc, _ = active[r_conn]
                     try:
-                        if r_conn.poll():
-                            msg = r_conn.recv()
+                        msg = r_conn.recv()
                     except EOFError:
-                        msg = None
-                    finally:
-                        r_conn.close()
+                        proc.join(timeout=0.1)
+                        raise obs.failure(
+                            "batch_worker",
+                            f"进程 {proc.pid} 未返回结果，退出码 {proc.exitcode}",
+                            index=b_idx,
+                            exitcode=proc.exitcode,
+                        )
+                    if msg[0] == "proof":
+                        ledger.notice(b_idx, msg[3], msg[4])
+                        if cancel_on_infeasible and trigger_idx is None:
+                            trigger_idx = b_idx
+                            requested = monotonic() - t_batch0
+                            cancel_siblings(r_conn)
+                            obs.emit(
+                                "sibling_stop",
+                                batch=ledger.name,
+                                trigger=b_idx,
+                                first_proof_s=ledger.notices[b_idx][0],
+                                requested_s=requested,
+                                finished_s=monotonic() - t_batch0,
+                                cancelled=cancelled_indices,
+                            )
+                        continue
+                    active.pop(r_conn)
+                    free_tokens.extend(used_toks)
+                    r_conn.close()
                     proc.join(timeout=0.08)
                     if proc.is_alive():
                         stop_worker(proc)
+                    elif proc.exitcode:
+                        raise obs.failure(
+                            "batch_worker",
+                            f"进程 {proc.pid} 退出码 {proc.exitcode}",
+                            index=b_idx,
+                            exitcode=proc.exitcode,
+                        )
 
                     if b_idx in results:
                         continue
@@ -1075,6 +1145,8 @@ def execute_subblock_batch(
                                     pass
                                 free_tokens.extend(dup_toks)
 
+                        if trigger_idx is not None:
+                            break
                         is_infeas_kill = cancel_on_infeasible and bool(
                             getattr(leaf_res, "proven_infeasible", False)
                         )
@@ -1088,23 +1160,17 @@ def execute_subblock_batch(
                                 trigger_idx = ret_i
                             else:
                                 trigger_unk_idx = ret_i
-                            in_flight = sorted(
-                                {i_a for i_a, _, _, _ in active.values() if i_a not in results}
-                            )
-                            cancelled_indices = in_flight + [p_i for p_i in pending if p_i not in results]
-                            cancelled_early = bool(cancelled_indices)
-                            for rem_conn, (_, _, rem_proc, _) in list(active.items()):
-                                stop_worker(rem_proc)
-                                try:
-                                    rem_conn.close()
-                                except OSError:
-                                    pass
-                            active.clear()
-                            pending.clear()
+                            cancel_siblings()
                             break
                     elif isinstance(msg, tuple) and len(msg) == 5 and msg[0] == "err":
-                        raise RuntimeError(f"子块进程 {b_idx} 执行异常: {msg[3]}")
+                        raise obs.failure(
+                            "batch_worker", msg[3], index=b_idx, worker_pid=proc.pid
+                        )
+                    else:
+                        raise obs.failure("batch_worker", "子块未返回有效消息", index=b_idx)
 
+                if trigger_idx is not None and active:
+                    continue
                 if trigger_idx is not None or trigger_unk_idx is not None:
                     break
 
@@ -1118,6 +1184,12 @@ def execute_subblock_batch(
                         except OSError:
                             pass
                         proc.join(timeout=0.05)
+                        raise obs.failure(
+                            "batch_worker",
+                            f"无返回，退出码 {proc.exitcode}",
+                            index=b_idx,
+                            exitcode=proc.exitcode,
+                        )
 
                 # 优先将空闲核按 P 核优先排序
                 p_ref = set(hw.p_cores)
@@ -1176,9 +1248,12 @@ def execute_subblock_batch(
                         old_bst_conns = [rc for rc, _, is_b in bi_entries if is_b]
                         reclaim_cores = sum(len(active[rc][1]) for rc in old_bst_conns)
                         potential_cores = len(free_tokens) + reclaim_cores
-                        if hw.leaf_thread_limit and is_atomic_leaf(q_list[bi]):
+                        if hw.leaf_thread_limit and (
+                            not has_composite or is_atomic_leaf(q_list[bi])
+                        ):
                             potential_cores = min(potential_cores, hw.leaf_thread_limit)
-                        if potential_cores >= 2 * cur_max_cores:
+                        if (potential_cores >= 2 * cur_max_cores
+                                and potential_cores > booster_width.get(bi, 0)):
                             cand_key = (cur_max_cores, pos_r, bi, old_bst_conns)
                             if best_cand is None or cand_key[:2] < best_cand[:2]:
                                 best_cand = cand_key
@@ -1202,12 +1277,14 @@ def execute_subblock_batch(
                             )
                         )
                         limit = (
-                            hw.leaf_thread_limit if is_atomic_leaf(q_list[target_bi]) else None
+                            hw.leaf_thread_limit
+                            if not has_composite or is_atomic_leaf(q_list[target_bi])
+                            else None
                         )
                         bst_toks = free_tokens[:limit]
                         del free_tokens[: len(bst_toks)]
                         if _spawn_worker(target_bi, bst_toks, is_booster=True):
-                            boosted_blocks.add(target_bi)
+                            booster_width[target_bi] = len(bst_toks)
                             boosters_launched += 1
                         else:
                             free_tokens.extend(bst_toks)
@@ -1220,21 +1297,23 @@ def execute_subblock_batch(
                     pass
             active.clear()
 
-    return SubblockBatchOutcome(
-        results=results,
-        cancelled_early=cancelled_early,
-        trigger_infeasible_idx=trigger_idx,
-        trigger_unknown_idx=trigger_unk_idx,
-        cancelled_indices=cancelled_indices,
-        waves=waves,
-        parallel_workers=par_init,
-        threads_per_leaf=base_leaf_th,
-        per_block_budget_s=reported_per_block_s,
-        worker_pids=worker_pids,
-        used_multiprocess=True,
-        boosters_launched=boosters_launched,
-        block_obs_s=block_obs_s,
-        elapsed_s=round(monotonic() - t_batch0, 4),
+    return ledger.finish(
+        SubblockBatchOutcome(
+            results=results,
+            cancelled_early=cancelled_early,
+            trigger_infeasible_idx=trigger_idx,
+            trigger_unknown_idx=trigger_unk_idx,
+            cancelled_indices=cancelled_indices,
+            waves=waves,
+            parallel_workers=par_init,
+            threads_per_leaf=base_leaf_th,
+            per_block_budget_s=reported_per_block_s,
+            worker_pids=worker_pids,
+            used_multiprocess=True,
+            boosters_launched=boosters_launched,
+            block_obs_s=block_obs_s,
+            elapsed_s=round(monotonic() - t_batch0, 4),
+        )
     )
 
 
@@ -1721,7 +1800,7 @@ class WitnessHub:
         tomb_payload["id"] = canonical_digest({"kind": "tombstone", "target_id": wid})
 
         if self.local_jsonl_path is not None and wid not in self._exported_tombstones:
-            append_jsonl_durable(self.local_jsonl_path, tomb_payload)
+            append_indexed_rows(self.local_jsonl_path, [tomb_payload], self._cursors)
         if self.shared_jsonl_path is not None and wid not in self._exported_tombstones:
             same_file = (
                 self.local_jsonl_path is not None
@@ -1869,6 +1948,7 @@ class WitnessHub:
             self.local_jsonl_path is not None
             and self.local_jsonl_path.resolve() == key_p
         )
+        local_rows = []
         for rec in rows:
             rec_id = rec.get("id")
             if rec.get("kind") != "tombstone" and isinstance(rec_id, str):
@@ -1893,16 +1973,18 @@ class WitnessHub:
                 if isinstance(tid, str):
                     self._exported_tombstones.add(tid)
                 if persist_to_local and self.local_jsonl_path is not None and not same_local:
-                    append_jsonl_durable(self.local_jsonl_path, rec)
+                    local_rows.append(rec)
                 continue
             if outcome == "duplicate":
                 continue
             if target == self.shared_jsonl_path and isinstance(rec_id, str):
                 self._shared_exported_ids.add(rec_id)
             if persist_to_local and self.local_jsonl_path is not None and not same_local:
-                append_jsonl_durable(self.local_jsonl_path, rec)
+                local_rows.append(rec)
             imported += 1
             self.stats["imported"] += 1
+        if local_rows:
+            append_indexed_rows(self.local_jsonl_path, local_rows, self._cursors)
         return {
             "imported": imported,
             "rejected": rejected,
@@ -1947,7 +2029,7 @@ class WitnessHub:
             self.secondary_buckets[self._shape_sig(rec, is_contract=False)].append(rec)
             self.stats["published"] += 1
             if self.local_jsonl_path is not None:
-                append_jsonl_durable(self.local_jsonl_path, rec)
+                append_indexed_rows(self.local_jsonl_path, [rec], self._cursors)
 
         if self.shared_jsonl_path is not None and wid not in self._shared_exported_ids:
             same_file = (
@@ -2005,6 +2087,11 @@ class WitnessHub:
                 break
         if hits:
             self.stats["lookup_hits"] += 1
+            obs.emit(
+                "witness_hit",
+                frame=qn["框"],
+                ids=[getattr(h, "witness_id", None) for h in hits],
+            )
         return hits
 
 
@@ -2379,10 +2466,7 @@ class WorkLeaseBook:
             {str(x) for x in online_owners} if online_owners is not None else None
         )
         self._host_id: str = _local_host_boot_id()
-        self._lease_slots = ()
-        if self.sessions_path is not None and self.sessions_path.is_file():
-            state = json.loads(self.sessions_path.read_text(encoding="utf-8"))
-            self._lease_slots = tuple(sorted(int(s) for s in state.get("lease_slots", [])))
+        self._has_assignment = False
         self._local_leases: dict[str, dict[str, Any]] = {}
         if self.leases_dir is not None:
             self.leases_dir.mkdir(parents=True, exist_ok=True)
@@ -2452,9 +2536,23 @@ class WorkLeaseBook:
     def try_acquire(self, unit_id: str, owner: str) -> bool:
         # 远端有各自的文件系统。同一组槽号上使用相同的最高随机权重分配，
         # 分片内的进程再竞争本机租约。
-        if self._lease_slots:
+        if self.sessions_path is not None:
+            try:
+                table = json.loads(self.sessions_path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                table = {}
+            except (OSError, ValueError):
+                return False
+            if not isinstance(table, dict):
+                return False
+            if "lease_slots" in table:
+                self._has_assignment = True
+            slots = table.get("lease_slots")
+        if self._has_assignment:
+            if not isinstance(slots, list) or not slots or any(type(s) is not int or s < 0 for s in slots):
+                return False
             match = re.match(r"shard([0-9]+)(?:-|$)", owner)
-            chosen = max(self._lease_slots, key=lambda s: canonical_digest([unit_id, s]))
+            chosen = max(slots, key=lambda s: canonical_digest([unit_id, s]))
             if match is None or int(match[1]) != chosen:
                 return False
         with _exclusive_directory(self.leases_dir):

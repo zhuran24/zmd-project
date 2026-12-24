@@ -26,7 +26,7 @@ import sqlite3
 from time import monotonic, time
 from typing import Any
 
-from . import accept, bare_table, cuts, leaf, parallel, spec
+from . import accept, bare_table, cuts, leaf, parallel, sections, spec
 
 REWRITE_DIR = Path(__file__).resolve().parent
 SOLVER_DIR = REWRITE_DIR.parent
@@ -779,13 +779,20 @@ def _seal_open_subblock_for_zero_step(
     # 使用带正交双轴桥容许的框外独立通道布线：允许不同外口的直线干道正交跨越（自动合成为桥接器）
     ext_tracks: dict[tuple[int, int], list[tuple[str, str]]] = defaultdict(list)
 
-    for (sd, is_out), need_n in sorted(need_counts.items()):
-        cands = sorted(border_ports.get((sd, is_out), []), key=lambda t: t[0])
-        if len(cands) < need_n:
-            raise RuntimeError(f"边 {sd} (out={is_out}) 外露可用口不足: {len(cands)} < {need_n}")
-        picked = cands[:need_n]
-        box_facing = sd if is_out else OPP_MAP[sd]
-
+    for sd in sorted({side for side, _ in need_counts}):
+        # 同一面上的进带和出带共用一排箱、桩和接线通道。先按方向选口，再按坐标分箱。
+        picked = []
+        for is_out in (False, True):
+            count = need_counts[sd, is_out]
+            ports = sorted(border_ports[sd, is_out])
+            if len(ports) < count:
+                raise RuntimeError(
+                    f"边 {sd} (out={is_out}) 外露可用口不足: {len(ports)} < {count}"
+                )
+            picked.extend((t, inside, outside, is_out) for t, inside, outside in ports[:count])
+        picked.sort()
+        need_n = len(picked)
+        facings = [sd if outgoing else OPP_MAP[sd] for _, _, _, outgoing in picked]
         goals: list[tuple[tuple[int, int], tuple[int, int]]] = []
         if sd == "右":
             box_x = min(63, max(fx + fw + 10, 54))
@@ -795,7 +802,13 @@ def _seal_open_subblock_for_zero_step(
                 for dx in range(3):
                     for dy in range(3):
                         occ.add((box_x + dx, by + dy))
-                extra_units.append({"种类": ["协议储存箱", box_facing], "名": f"封口右箱_{idx}", "位置": [box_x, by]})
+                extra_units.append(
+                    {
+                        "种类": ["协议储存箱", facings[idx]],
+                        "名": f"封口右箱_{idx}",
+                        "位置": [box_x, by],
+                    }
+                )
                 goals.append(((box_x - 1, by + 1), (box_x, by + 1)))
             for idx_p, py in enumerate(range(2, min(66, 5 * need_n + 4), 10)):
                 for dx in range(2):
@@ -811,7 +824,13 @@ def _seal_open_subblock_for_zero_step(
                 for dx in range(3):
                     for dy in range(3):
                         occ.add((box_x + dx, by + dy))
-                extra_units.append({"种类": ["协议储存箱", box_facing], "名": f"封口左箱_{idx}", "位置": [box_x, by]})
+                extra_units.append(
+                    {
+                        "种类": ["协议储存箱", facings[idx]],
+                        "名": f"封口左箱_{idx}",
+                        "位置": [box_x, by],
+                    }
+                )
                 goals.append(((box_x + 3, by + 1), (box_x + 2, by + 1)))
             for idx_p, py in enumerate(range(2, min(66, 5 * need_n + 4), 10)):
                 for dx in range(2):
@@ -827,7 +846,13 @@ def _seal_open_subblock_for_zero_step(
                 for dx in range(3):
                     for dy in range(3):
                         occ.add((bx + dx, box_y + dy))
-                extra_units.append({"种类": ["协议储存箱", box_facing], "名": f"封口上箱_{idx}", "位置": [bx, box_y]})
+                extra_units.append(
+                    {
+                        "种类": ["协议储存箱", facings[idx]],
+                        "名": f"封口上箱_{idx}",
+                        "位置": [bx, box_y],
+                    }
+                )
                 goals.append(((bx + 1, box_y + 3), (bx + 1, box_y + 2)))
             for idx_p, px in enumerate(range(fx, min(fx + fw - 1, fx + 4 * need_n + 2), 8)):
                 for dx in range(2):
@@ -843,7 +868,13 @@ def _seal_open_subblock_for_zero_step(
                 for dx in range(3):
                     for dy in range(3):
                         occ.add((bx + dx, box_y + dy))
-                extra_units.append({"种类": ["协议储存箱", box_facing], "名": f"封口下箱_{idx}", "位置": [bx, box_y]})
+                extra_units.append(
+                    {
+                        "种类": ["协议储存箱", facings[idx]],
+                        "名": f"封口下箱_{idx}",
+                        "位置": [bx, box_y],
+                    }
+                )
                 goals.append(((bx + 1, box_y - 1), (bx + 1, box_y)))
             for idx_p, px in enumerate(range(fx, min(fx + fw - 1, fx + 4 * need_n + 2), 8)):
                 for dx in range(2):
@@ -858,13 +889,13 @@ def _seal_open_subblock_for_zero_step(
             if sd in ("左", "右")
             else [("左", -1, 0), ("右", 1, 0), ("上", 0, -1), ("下", 0, 1)]
         )
-        res_starts = {ot for _, _, ot in picked}
+        res_starts = {ot for _, _, ot, _ in picked}
         res_goals = {g_entry for g_entry, _ in goals}
         # 同时预留每个 goal 向外延伸 1 格的笔直引线格，彻底杜绝绕路封死邻口
         fdx, fdy = STEP_MAP[OPP_MAP[sd]]
         res_stems = {(gx + fdx, gy + fdy) for gx, gy in res_goals}
 
-        for idx, (_, in_pt, out_pt) in enumerate(picked):
+        for idx, (_, in_pt, out_pt, is_out) in enumerate(picked):
             g_entry, b_port = goals[idx]
             my_stem = (g_entry[0] + fdx, g_entry[1] + fdy)
             forbid = (
@@ -1433,6 +1464,8 @@ def run_stage_a_28_and_ablation_gate(
                 false_kills.append({"key": key, "gate": gate})
             elif result not in ("FEASIBLE", "OPTIMAL"):
                 unknown.append((key, gate))
+        if sections.conflict(sections.project(q)):
+            false_kills.append({"key": key, "gate": "L2"})
         viol = prod_lib.violated_by(q)
         if viol:
             false_kills.append({"key": key, "gate": "prod_cuts", "cut_id": viol[0].get("id")})

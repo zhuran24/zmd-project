@@ -10,9 +10,10 @@ mkdir -p "$TMPDIR"
 export MEM="${MEM:-4G}"
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH="$REPO/求解器/分块法${PYTHONPATH:+:$PYTHONPATH}"
+LIMIT="${ZMD_LIMIT:-$REPO/工具/限内存}"
 
 if [[ $# -eq 0 ]] || [[ "${1:-}" == -* ]]; then
-    exec "$REPO/工具/限内存" python3 -m 重写.solver "$@"
+    exec "$LIMIT" python3 -m 重写.solver "$@"
 else
-    exec "$REPO/工具/限内存" "$@"
+    exec "$LIMIT" "$@"
 fi

@@ -3,7 +3,7 @@
 核心工程能力：
 1. 统一大核大内存三池并发抢机与真机验货（默认主力 v6e1,G4 + 备用 H100；支持 --pools 手动显式指定 A100/L4/v5e1/cpu-hm）：
    - v6e1: `colab new -s <name> --tpu v6e1`（建机超时 260s；若客户端超时，立即核查服务端 `colab sessions`
-     接管异步建成的实例或以 `colab stop -s <endpoint>` 清理 `[?]` 孤儿，绝不漏管）；
+     普通模式只清理或接管能确认归属的实例）；
    - G4 / H100: 裸传 `--gpu G4` / `--gpu H100`（严禁传 `--high-mem` 规避 colab-cli 0.8.1 `shape=hm` 导致的 HTTP 400）；
    - A100: `--gpu A100 --high-mem`（可选支持 `v5e1` / `L4` / `cpu-hm` 备用池）；
    - 开机第一秒通过 SSH 查验远端真实 `nproc`、`free -m` 与 `/proc/cpuinfo` AVX-512 (`avx512f`) 支持，
@@ -706,7 +706,7 @@ def collect_minimal_bundle_files(repo_root: Path = REPO_ROOT) -> list[tuple[Path
         _add_file(p)
 
     lower_dir = repo_root / "求解器" / "分块法" / "下层"
-    for name in ("环境.sh", "编译"):
+    for name in ("环境.sh", "编译", "题目.schema.json"):
         _add_file(lower_dir / name)
     lower_src = lower_dir / "src"
     if lower_src.is_dir():
@@ -1452,6 +1452,8 @@ class ColabFleetOrchestrator:
         self.integrated_cu_spend: float = 0.0
         self._last_usage_mono: float | None = None
         self.preexisting_foreign_endpoints: set[str] = set()
+        self.owned_endpoints: set[str] = set()
+        self.created_names: set[str] = set()
 
         self.stop_reason: str | None = None
         self._shutdown_requested: bool = False
@@ -1463,6 +1465,9 @@ class ColabFleetOrchestrator:
         self._initial_adopt_checked: bool = False
 
         self._restore_persistent_accounting()
+        self.owned_endpoints.update(
+            rec["endpoint"] for rec in self._prev_shard_records.values() if rec.get("endpoint")
+        )
 
     def _restore_persistent_accounting(self) -> None:
         if self.state_path.is_file():
@@ -1525,7 +1530,11 @@ class ColabFleetOrchestrator:
     def _is_owned_or_cleanable_session(self, srv: ServerSession) -> bool:
         if srv.endpoint in self.preexisting_foreign_endpoints:
             return False
-        return srv.is_orphan or self._owns_session_name(srv.name)
+        return (
+            self.cfg.exclusive_account_cleanup
+            or srv.endpoint in self.owned_endpoints
+            or (not srv.is_orphan and srv.name in self.created_names)
+        )
 
     def install_signal_handlers(self) -> None:
         if self._signals_installed:
@@ -1683,7 +1692,7 @@ class ColabFleetOrchestrator:
     def sweep_unmanaged_orphans(
         self, sessions: list[ServerSession] | None = None
     ) -> list[str]:
-        """清理所有非启动前外部固有的 `[?]` 孤儿及精确匹配 `f"{self.cfg.fleet_id}-"` 的未登记残留会话（严禁误杀已在线或待热接管分片会话）。"""
+        """只回收已确认归属且不再有分片使用的实例。"""
         live = sessions if sessions is not None else self.list_server_sessions()
         managed_endpoints = {
             s.endpoint for s in self.shards if s.online and s.endpoint
@@ -1946,6 +1955,7 @@ class ColabFleetOrchestrator:
         self.pool_cooldown_until[pool.pool_id] = 0.0
         slot.session_name = session_name
         slot.endpoint = endpoint
+        self.owned_endpoints.add(endpoint)
         slot.pool_id = pool.pool_id
         slot.hardware = hw
         slot.consecutive_sync_failures = 0
@@ -1979,7 +1989,7 @@ class ColabFleetOrchestrator:
             s
             for s in live
             if s.is_orphan
-            and s.endpoint not in self.preexisting_foreign_endpoints
+            and self._is_owned_or_cleanable_session(s)
             and s.endpoint not in managed_endpoints
         ]
         if not orphans:
@@ -2062,9 +2072,6 @@ class ColabFleetOrchestrator:
         if not candidates:
             return False
 
-        allowed_by_hw = self._allowed_pool_by_hw()
-        hungry_others = self._remaining_hungry_shards_besides(slot.shard_id)
-
         for idx, pool in enumerate(candidates):
             if self._shutdown_requested:
                 return False
@@ -2080,7 +2087,10 @@ class ColabFleetOrchestrator:
                     slot, sessions=before_sessions
                 ):
                     return True
-            before_endpoints = {s.endpoint for s in before_sessions}
+            if any(s.name == session_name for s in before_sessions):
+                # 同名进程可能由别的控制器启动，不能靠名字认领。
+                self.log_event("session_name_in_use", session_name=session_name)
+                continue
 
             new_args = [str(self.cfg.colab_bin), *pool.build_new_args(session_name)]
             assign_env = pool.build_assign_env()
@@ -2097,15 +2107,14 @@ class ColabFleetOrchestrator:
                 env=assign_env,
             )
 
+            if res.returncode == 0:
+                self.created_names.add(session_name)
             after_sessions = self.list_server_sessions()
             matched_srv: ServerSession | None = next(
                 (s for s in after_sessions if s.name == session_name), None
             )
-            new_orphans = [
-                s
-                for s in after_sessions
-                if s.is_orphan and s.endpoint not in before_endpoints
-            ]
+            if matched_srv is not None:
+                self.owned_endpoints.add(matched_srv.endpoint)
 
             if res.returncode != 0 and matched_srv is None:
                 if self._try_claim_existing_allowed_orphan(
@@ -2149,13 +2158,6 @@ class ColabFleetOrchestrator:
                     cooldown_s=cd,
                 )
                 continue
-
-            for stray in new_orphans:
-                if stray.endpoint == matched_srv.endpoint:
-                    continue
-                if hungry_others > 0 and stray.hardware.upper() in allowed_by_hw:
-                    continue
-                self.stop_target(stray.endpoint)
 
             try:
                 hw = self.verify_remote_hardware(session_name, pool)
@@ -2523,7 +2525,8 @@ class ColabFleetOrchestrator:
                 )
 
         self._refresh_active_sessions()
-        self.push_hub_to_shard(slot)
+        if not self.push_hub_to_shard(slot):
+            raise RuntimeError("分工表未同步，不能启动该分片")
 
         full_argv = self.build_remote_solver_command(slot, resume=use_resume)
         full_cmd_str = shlex.join(full_argv)
@@ -3039,16 +3042,20 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
                 "reasons": ["远端分片已离线，无法完成远端权威复验"],
             }
 
-        er_json = json.dumps(target_empty_rect)
+        digest = canonical_digest(manifest)
         remote_manifest = f"{REMOTE_RUN_ROOT}/shard-{slot.shard_id}/best/清单.json"
         remote_out = f"{REMOTE_RUN_ROOT}/shard-{slot.shard_id}/remote_certify"
         py_code = (
             "import json\n"
             "from pathlib import Path\n"
             "from 重写.accept import certify_full_factory\n"
+            "from 重写.cuts import canonical_digest\n"
             f"m = json.loads(Path({remote_manifest!r}).read_text(encoding='utf-8'))\n"
-            f"rep = certify_full_factory(m, target_empty_rect={er_json}, out_dir=Path({remote_out!r}), workers=0)\n"
+            "digest = canonical_digest(m)\n"
+            f"if digest != {digest!r}: raise ValueError('清单已改变，待下一次同步')\n"
+            f"rep = certify_full_factory(m, target_empty_rect={target_empty_rect!r}, out_dir=Path({remote_out!r}), workers=0)\n"
             "print('ZMD_CERT_JSON=' + json.dumps({"
+            "'manifest_digest': digest, "
             "'passed': rep.passed, 'score': list(rep.score), "
             "'verified_empty_rect': rep.verified_empty_rect, "
             "'static_zero_ok': rep.static_zero_ok, 'powered_ok': rep.powered_ok, "
@@ -3075,7 +3082,7 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
         for line in res.stdout.splitlines():
             if line.startswith("ZMD_CERT_JSON="):
                 doc = json.loads(line.split("=", 1)[1])
-                return bool(doc.get("passed") is True), doc
+                return doc.get("passed") is True and doc.get("manifest_digest") == digest, doc
         return False, {
             "passed": False,
             "reasons": ["远端 certify_full_factory 未输出结构化证书"],
@@ -3130,7 +3137,19 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
 
         if self.cfg.case != "219":
             w44 = meta_doc.get("width_44")
-            if w44 is not None:
+            if w44 is not None and meta_doc.get("certified") is True:
+                try:
+                    report = json.loads((manifest_path.parent / "认证报告.json").read_text())
+                    drawing_path = manifest_path.parent / "图面.json"
+                    drawing = json.loads(drawing_path.read_text()) if drawing_path.exists() else None
+                except (OSError, ValueError):
+                    return False
+                body = {key: value for key, value in meta_doc.items() if key != "bundle_digest"}
+                if (not isinstance(report, dict) or report.get("passed") is not True
+                        or not isinstance(contract_q, dict) or meta_doc.get("status") != "FEASIBLE"
+                        or meta_doc.get("bundle_digest") != canonical_digest(
+                            [body, manifest, contract_q, report, drawing])):
+                    return False
                 self.hub._certified_manifest_digests[m_digest] = (True, (0, 0), None)
                 return self.hub.try_promote_certified_best(
                     shard_id=slot.shard_id,
@@ -3170,7 +3189,13 @@ echo $! > {shlex.quote(remote_shard_dir)}/solver.pid
         )
         local_ok = bool(local_rep.passed)
 
-        dual_ok = bool(remote_ok and local_ok)
+        dual_ok = bool(
+            remote_ok and local_ok
+            and remote_doc.get("manifest_digest", m_digest) == m_digest
+            and remote_doc.get("score", list(local_rep.score)) == list(local_rep.score)
+            and remote_doc.get("verified_empty_rect", local_rep.verified_empty_rect)
+            == local_rep.verified_empty_rect
+        )
         eff_er = local_rep.verified_empty_rect
         eff_score = local_rep.score if dual_ok else (0, 0)
         if dual_ok:
@@ -3725,7 +3750,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--exclusive-account-cleanup",
         action="store_true",
-        help="独占账户清理模式：退出时销毁账户内一切活跃会话（默认 False，仅管理本 fleet_id 会话与新孤儿）",
+        help="启用独占账号清理，退出时销毁账号内全部活跃会话。默认只管理本集群创建或接管的实例。",
     )
     p.add_argument(
         "--no-auto-relaunch",

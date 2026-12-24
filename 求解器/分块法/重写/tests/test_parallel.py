@@ -709,16 +709,17 @@ class TestCompositeSubtreeFrontierConcentrationAndUnknownEarlyStop(unittest.Test
         self.assertEqual(estimate_composite_leaf_count(q_atomic), 1)
         self.assertEqual(composite_frontier_core_demand(q_atomic), 3)
 
-        # 7..16 台紧密度块（nf < F_MIN_HONEST）亦统一视为叶子候选（交由 E3_HybridRace 直探，超时才下切）
+        # 7..16 台先直探，未定后仍能继续下切，需要为可能的子树留出资源。
         for m_tight, box_wh in ((8, [0, 0, 12, 9]), (12, [0, 0, 15, 10]), (16, [0, 0, 16, 12])):
             q_tight = _make_subblock(box_wh, {"炼蓝铁块": m_tight})
             self.assertLess(
                 compute_true_net_free(q_tight)["net_free"],
                 F_MIN_HONEST[m_tight],
             )
-            self.assertTrue(is_atomic_leaf(q_tight))
-            self.assertEqual(estimate_composite_leaf_count(q_tight), 1)
-            self.assertEqual(composite_frontier_core_demand(q_tight), 3)
+            self.assertFalse(is_atomic_leaf(q_tight))
+            expected = (m_tight + 5) // 6
+            self.assertEqual(estimate_composite_leaf_count(q_tight), expected)
+            self.assertEqual(composite_frontier_core_demand(q_tight), 3 * expected)
 
         # 构造 8 个典型 d=0 复合大区（26~32 台制造机，框约 25x22 = 550 格）
         # idx=5 放 32 台最紧 (rho 最小 -> 第 1 波)，idx=2 放 30 台次紧 (-> 第 2 波返回 UNKNOWN)，其余 6 个放 26~28 台应被早停跳过！

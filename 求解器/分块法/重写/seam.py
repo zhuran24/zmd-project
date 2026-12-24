@@ -24,10 +24,15 @@ from typing import Any
 
 from ortools.sat.python import cp_model as cp
 
+from . import observation as obs
 from .accept import AcceptanceReport, run_simulator_check
 from .bare_table import prove_l1_plus_infeasible
 from .cuts import CutLibrary, record_l1_plus_failure
+from .facilities import FIXED, Mobility, resolved_contracts
+from .work import Work
+from 下层.src.min_assignment import min_cost_bipartite_assign
 from .spec import (
+    pole_covers_rect as _pole_covers_unit_rect,
     C_LEAF_MAX,
     InterfacePolicy,
     OPPOSITE_SIDE,
@@ -74,74 +79,6 @@ def boundary_global_cell(
     raise ValueError(f"非法边方向: {side}")
 
 
-def min_cost_bipartite_assign(cost_matrix: list[list[float]]) -> list[int] | None:
-    """精确求解 K 条边到 N 个候选槽位 (K <= N) 的最小总代价单射指派（最短增广路 Hungarian 算法）。"""
-    n_rows = len(cost_matrix)
-    if n_rows == 0:
-        return []
-    n_cols = len(cost_matrix[0])
-    if n_rows > n_cols:
-        return None
-
-    max_finite = max(
-        (abs(float(v)) for row in cost_matrix for v in row),
-        default=1.0,
-    )
-    inf = (max_finite + 1.0) * float(n_rows + n_cols + 4)
-    infeasible_cut = max_finite * float(n_rows + 1) + 1.0
-
-    u = [0.0] * (n_rows + 1)
-    v = [0.0] * (n_cols + 1)
-    p = [0] * (n_cols + 1)
-    way = [0] * (n_cols + 1)
-
-    for i in range(1, n_rows + 1):
-        p[0] = i
-        j0 = 0
-        minv = [inf] * (n_cols + 1)
-        used = [False] * (n_cols + 1)
-        while True:
-            used[j0] = True
-            i0 = p[j0]
-            delta = inf
-            j1 = 0
-            row_costs = cost_matrix[i0 - 1]
-            for j in range(1, n_cols + 1):
-                if not used[j]:
-                    cur = float(row_costs[j - 1]) - u[i0] - v[j]
-                    if cur < minv[j]:
-                        minv[j] = cur
-                        way[j] = j0
-                    if minv[j] < delta:
-                        delta = minv[j]
-                        j1 = j
-            if delta >= infeasible_cut:
-                return None
-            for j in range(n_cols + 1):
-                if used[j]:
-                    u[p[j]] += delta
-                    v[j] -= delta
-                else:
-                    minv[j] -= delta
-            j0 = j1
-            if p[j0] == 0:
-                break
-        while True:
-            j1 = way[j0]
-            p[j0] = p[j1]
-            j0 = j1
-            if j0 == 0:
-                break
-
-    ans = [-1] * n_rows
-    for j in range(1, n_cols + 1):
-        if p[j] > 0:
-            ans[p[j] - 1] = j - 1
-    if any(c < 0 for c in ans):
-        return None
-    return ans
-
-
 @dataclass(frozen=True)
 class SeamLink:
     """相邻两子块之间的一条配对过界带契约。"""
@@ -161,7 +98,7 @@ class SeamLink:
 
 @dataclass
 class SeamJoinResult:
-    status: str  # "FEASIBLE" | "CHILD_INFEASIBLE" | "CHILD_UNKNOWN" | "SEAM_CONFLICT"
+    status: str  # 任务制还可返回 NEED_REPAIR，表示本轮有明确的重解请求。
     witness: Any | None = None
     child_witnesses: list[Any] = field(default_factory=list)
     pools: dict[int, list[Any]] = field(default_factory=dict)
@@ -177,6 +114,9 @@ class SeamJoinResult:
     cuts_added: int = 0
     conflict_rounds: int = 0
     elapsed_s: float = 0.0
+    terminal: str | None = None
+    resolved_q: dict[str, Any] | None = None
+    resolved_blocks: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def failed_block_indices(self) -> list[int]:
@@ -355,6 +295,27 @@ def _eligible_seam_coords(
     return coords
 
 
+@dataclass
+class JoinSession:
+    """保存同一张分法的口位尝试和临时禁集。换分法、换口位都不继承对方的限制。"""
+
+    forbidden: set = field(default_factory=set)
+    contracts: dict = field(default_factory=dict)
+    pending: dict[int, dict] = field(default_factory=dict)
+    slots: tuple = ()
+    requests: int = 0
+
+    def defer(self, slots, indices, pools):
+        self.slots = slots
+        self.pending = {i: self.contracts[slots][i] for i in indices}
+        self.requests += 1
+        return SeamJoinResult(status="NEED_REPAIR", pools=pools, conflict_rounds=self.requests)
+
+    def reject(self):
+        self.forbidden.add(self.slots)
+        self.pending.clear()
+
+
 def propose_slots_micro_cpsat(
     working_qs: Sequence[dict[str, Any]],
     links: Sequence[SeamLink],
@@ -363,6 +324,7 @@ def propose_slots_micro_cpsat(
     *,
     block_obs_ms: dict[int, int] | None = None,
     budget_s: float | None = None,
+    work: Work | None = None,
 ) -> dict[int, int] | None:
     """零拍脑袋权重微型 CP-SAT 选口器：
 
@@ -481,7 +443,7 @@ def propose_slots_micro_cpsat(
     solver.parameters.num_workers = 1
     if budget_s is not None:
         solver.parameters.max_time_in_seconds = max(0.01, float(budget_s))
-    st = solver.solve(model)
+    st = work.solve("slots", solver, model) if work else solver.solve(model)
     if st not in (cp.OPTIMAL, cp.FEASIBLE):
         return None
     return {lk.fid: int(solver.value(slot_vars[lk.fid])) for lk in links}
@@ -819,14 +781,6 @@ def _pole_cells(p: tuple[int, int]) -> set[tuple[int, int]]:
     return {(px + dx, py + dy) for dx in range(pw) for dy in range(ph)}
 
 
-def _pole_covers_unit_rect(
-    pole: tuple[int, int], rect: tuple[int, int, int, int]
-) -> bool:
-    px, py = int(pole[0]), int(pole[1])
-    rx, ry, rw, rh = rect
-    return rx - 6 <= px <= rx + rw + 4 and ry - 6 <= py <= ry + rh + 4
-
-
 def _extract_powered_unit_rects(witness: Any) -> list[tuple[int, int, int, int]]:
     """提取见证内所有需电设备（制造机、协议储存箱）的全局占格矩形。"""
     rects: list[tuple[int, int, int, int]] = []
@@ -851,6 +805,7 @@ def resolve_poles_min_cover_cpsat(
     chosen: Sequence[Any],
     *,
     budget_s: float | None = None,
+    work: Work | None = None,
 ) -> tuple[list[tuple[int, int]] | None, list[dict[str, Any]]]:
     """用微型 CP-SAT 精确求解最小集合覆盖不重叠共享桩（替代贪心极大独立集）。"""
     pw_pole, ph_pole = UNIT_SIZES["供电桩"]
@@ -870,6 +825,10 @@ def resolve_poles_min_cover_cpsat(
 
     non_pole_occupied: list[set[tuple[int, int]]] = []
     pole_owners: dict[tuple[int, int], list[int]] = defaultdict(list)
+    pwr = parent_q.get("供电") or {}
+    fixed = {tuple(p) for p in pwr.get("fixed_poles", ())} if pwr.get("mode") != "relaxed_ignore" else set()
+    for pole in fixed:
+        pole_owners[pole] = []
     for b_idx, wit in enumerate(chosen):
         b_poles = {(int(p[0]), int(p[1])) for p in (getattr(wit, "poles", None) or [])}
         for row in wit.manifest.get("施工") or []:
@@ -885,6 +844,8 @@ def resolve_poles_min_cover_cpsat(
     hard_conflicts: list[dict[str, Any]] = []
     surviving_poles: list[tuple[int, int]] = []
     for pole, owners in sorted(pole_owners.items()):
+        if not owners:
+            owners = [0]
         px, py = pole
         p_cells = _pole_cells(pole)
         if px < 0 or py < 0 or px + pw_pole > w_root or py + ph_pole > h_root:
@@ -915,12 +876,16 @@ def resolve_poles_min_cover_cpsat(
         for b_idx, wit in enumerate(chosen)
         for u_rect in _extract_powered_unit_rects(wit)
     ]
+    if fixed.difference(surviving_poles):
+        return None, [c for c in hard_conflicts if tuple(c["pole"]) in fixed]
     if not all_units:
-        return [], []
+        return sorted(fixed), []
 
     has_pole_overlap = False
     model = cp.CpModel()
     p_vars = {p: model.new_bool_var(f"p_{p[0]}_{p[1]}") for p in surviving_poles}
+    for p in fixed:
+        model.add(p_vars[p] == 1)
     for i_p in range(len(surviving_poles)):
         p1 = surviving_poles[i_p]
         c1 = _pole_cells(p1)
@@ -946,7 +911,7 @@ def resolve_poles_min_cover_cpsat(
         solver.parameters.num_workers = 1
         if budget_s is not None:
             solver.parameters.max_time_in_seconds = max(0.01, float(budget_s))
-        st = solver.solve(model)
+        st = work.solve("poles", solver, model) if work else solver.solve(model)
         if st in (cp.OPTIMAL, cp.FEASIBLE):
             chosen_poles = sorted(p for p, v in p_vars.items() if solver.value(v))
             return chosen_poles, []
@@ -996,6 +961,7 @@ def merge_witnesses_to_parent(
     merged_bodies: list[dict[str, Any]] = []
 
     seen_poles: set[tuple[int, int]] = set()
+    fixed_poles = {tuple(p) for p in parent_q.get("供电", {}).get("fixed_poles", ())}
     for px, py in sorted(set(unique_poles)):
         seen_poles.add((px, py))
         pole_name = f"桩@{px},{py}"
@@ -1120,7 +1086,7 @@ def merge_witnesses_to_parent(
             manifest=manifest,
             pins=parent_pins,
             poles=sorted(seen_poles),
-            new_poles=sorted(seen_poles),
+            new_poles=sorted(seen_poles - fixed_poles),
             occupied_cells=occupied_cells,
             exposed_ports=parent_exposed,
             nets=stitched_nets,
@@ -1132,7 +1098,7 @@ def merge_witnesses_to_parent(
             manifest=manifest,
             pins=parent_pins,
             poles=sorted(seen_poles),
-            new_poles=sorted(seen_poles),
+            new_poles=sorted(seen_poles - fixed_poles),
             occupied_cells=occupied_cells,
             exposed_ports=parent_exposed,
             nets=stitched_nets,
@@ -1230,7 +1196,9 @@ def verify_assembled_seam_drawing(
     return True, rep, []
 
 
-def _inject_static_illegal_poles(parent_q: dict[str, Any], working_qs: list[dict[str, Any]]) -> None:
+def _inject_static_illegal_poles(
+    parent_q: dict[str, Any], working_qs: list[dict[str, Any]], mobility: Mobility = FIXED
+) -> None:
     """对 `relaxed_shared_pool` 子块预先排除静态必违法的越父框桩与撞全局固定设施（空地/核心/墙口）的候选桩。"""
     pw_pole, ph_pole = UNIT_SIZES["供电桩"]
     cw_core, ch_core = UNIT_SIZES["协议核心"]
@@ -1242,10 +1210,14 @@ def _inject_static_illegal_poles(parent_q: dict[str, Any], working_qs: list[dict
     )
 
     static_obs: list[tuple[int, int, int, int]] = []
+    # 未选定位置的设施由各次具体求解和最终选桩检查。跨区空地没有单独的移动权。
+    movable = [mobility.for_block(b) for b in working_qs]
+    moving_core = any(s.core for s in movable)
+    moving_empty = any(s.reserve_size for s in movable)
     for q in [parent_q, *working_qs]:
-        for rx, ry, rw, rh in q.get("空地") or []:
-            static_obs.append((int(rx), int(ry), int(rw), int(rh)))
-        if q.get("核心"):
+        if not moving_empty:
+            static_obs.extend(tuple(r) for r in q.get("空地") or [])
+        if q.get("核心") and not moving_core:
             cx, cy = q["核心"]["左上"]
             static_obs.append((int(cx), int(cy), cw_core, ch_core))
         for wp in q.get("墙口") or []:
@@ -1281,6 +1253,7 @@ def _inject_static_illegal_poles(parent_q: dict[str, Any], working_qs: list[dict
                     fp_list.append([gx, gy])
 
 
+@obs.observe_join
 def solve_and_join_children(
     parent_q: dict[str, Any],
     blocks: Sequence[dict[str, Any]],
@@ -1303,6 +1276,9 @@ def solve_and_join_children(
     hw: Any | None = None,
     core_ids: Sequence[int] | None = None,
     max_conflict_rounds: int | None = None,
+    mobility: Mobility = FIXED,
+    session: JoinSession | None = None,
+    work: Work | None = None,
 ) -> SeamJoinResult:
     """`A_SingleClean_K1` 零魔数跨缝合拢流水线（含复合 AND 兄弟前置全员 Exact L1+ 快筛、集中配核与 UNKNOWN 立即止损）。"""
     t0 = monotonic()
@@ -1361,7 +1337,8 @@ def solve_and_join_children(
 
     links, outer_entries = extract_internal_links(blocks_list)
     working_qs = [copy.deepcopy(q) for q in blocks_list]
-    _inject_static_illegal_poles(parent_q, working_qs)
+    _inject_static_illegal_poles(parent_q, working_qs, mobility)
+    variable = {i for i, b in enumerate(working_qs) if mobility.for_block(b).active}
 
     pools: dict[int, list[Any]] = {
         i: list((initial_pools or {}).get(i, ())) for i in range(m)
@@ -1371,7 +1348,7 @@ def solve_and_join_children(
     }
     notes: list[str] = []
     cuts_added = 0
-    forbidden_slot_sets: set[tuple[tuple[int, int], ...]] = set()
+    forbidden_slot_sets = session.forbidden if session else set()
 
     if ipol == InterfacePolicy.UPPER_PINNED and links:
         pre_slots = propose_slots_micro_cpsat(
@@ -1380,6 +1357,7 @@ def solve_and_join_children(
             pools,
             forbidden_slot_sets,
             budget_s=max(0.01, deadline - monotonic()),
+            work=work,
         )
         if pre_slots is None:
             dt_now = round(monotonic() - t0, 4)
@@ -1419,14 +1397,17 @@ def solve_and_join_children(
     # 前置全员快筛门禁 Pass 1：永久宽割库 -> WitnessHub 0ms 复用 -> 0ms 算术/Hall Exact L1+
     unhit_func: list[int] = []
     for idx_pos, b_i in enumerate(func_indices):
-        if cut_library is not None and ipol != InterfacePolicy.UPPER_PINNED:
-            if cut_library.violated_by(blocks_list[b_i]):
+        # 有效摆法可直接复用。设施可动时只能用不依赖坐标的证明做否决。
+        if b_i not in variable and cut_library is not None and ipol != InterfacePolicy.UPPER_PINNED:
+            if hits := cut_library.violated_by(blocks_list[b_i]):
+                obs.emit("cut_hit", index=b_i, ids=[r["id"] for r in hits])
                 dt_now = round(monotonic() - t0, 4)
                 return SeamJoinResult(
                     status="CHILD_INFEASIBLE",
                     pools=pools,
                     failed_indices=[b_i],
                     notes=[f"子块 {b_i} 命中永久宽割库"],
+                    stats={"first_proof_s": dt_now, "precheck": "library", "attributed": True},
                     elapsed_s=dt_now,
                     verified_time_s=dt_now,
                 )
@@ -1434,7 +1415,9 @@ def solve_and_join_children(
             continue
         if ipol != InterfacePolicy.UPPER_PINNED:
             t_ar0 = monotonic()
-            arith_bad, arith_rsn = check_arith_l1_plus_infeasible(blocks_list[b_i])
+            arith_bad, arith_rsn = check_arith_l1_plus_infeasible(
+                blocks_list[b_i], free_facilities=b_i in variable
+            )
             dt_ar = monotonic() - t_ar0
             if arith_bad:
                 cut_cap_ar = (
@@ -1442,6 +1425,7 @@ def solve_and_join_children(
                     if (per_child_budget_s is not None and float(per_child_budget_s) > 0.0)
                     else deadline
                 )
+                first_proof = monotonic() - t0
                 cuts_added += record_l1_plus_failure(
                     cut_library,
                     blocks_list[b_i],
@@ -1457,6 +1441,11 @@ def solve_and_join_children(
                     failed_indices=[b_i],
                     notes=[f"子块 {b_i} 前置 0ms 算术/Hall L1+ 证死 ({arith_rsn})"],
                     cuts_added=cuts_added,
+                    stats={
+                        "first_proof_s": first_proof,
+                        "precheck": "arithmetic",
+                        "attributed": True,
+                    },
                     elapsed_s=dt_now,
                     verified_time_s=dt_now,
                 )
@@ -1465,20 +1454,19 @@ def solve_and_join_children(
     # 前置全员快筛门禁 Pass 2：复合大区按波次重装上阵前，统一按 rho 最紧优先跑毫秒级 solve_l1_plus_cpsat
     if has_composite and unhit_func and ipol != InterfacePolicy.UPPER_PINNED:
         ordered_pre = sorted(
-            unhit_func,
+            (i for i in unhit_func if i not in variable),
             key=lambda idx: (_compute_block_rho(working_qs[idx]), idx),
         )
+        # 一份前置筛选窗口供整批共享。每解完一题只分配尚未花掉的部分。
+        pre_deadline = deadline
+        if per_child_budget_s is not None and per_child_budget_s > 0:
+            pre_deadline = min(deadline, t0 + per_child_budget_s)
         for pos_pre, b_i in enumerate(ordered_pre):
-            rem_pre = deadline - monotonic()
+            rem_pre = pre_deadline - monotonic()
             if rem_pre <= 0.0:
                 break
             rem_cnt = max(1, len(ordered_pre) - pos_pre)
-            pool_pre = (
-                min(rem_pre, float(per_child_budget_s))
-                if (per_child_budget_s is not None and float(per_child_budget_s) > 0.0)
-                else rem_pre
-            )
-            bud_l1p = pool_pre / float(rem_cnt)
+            bud_l1p = rem_pre / float(rem_cnt)
             t_lp0 = monotonic()
             st_lp, rsn_lp = solve_l1_plus_cpsat(
                 blocks_list[b_i], budget_s=bud_l1p, workers=1
@@ -1490,6 +1478,7 @@ def solve_and_join_children(
                     if (per_child_budget_s is not None and float(per_child_budget_s) > 0.0)
                     else deadline
                 )
+                first_proof = monotonic() - t0
                 cuts_added += record_l1_plus_failure(
                     cut_library,
                     blocks_list[b_i],
@@ -1505,6 +1494,11 @@ def solve_and_join_children(
                     failed_indices=[b_i],
                     notes=[f"子块 {b_i} 前置全员 Exact L1+ 二维刚体/矿格快筛证死 ({rsn_lp})"],
                     cuts_added=cuts_added,
+                    stats={
+                        "first_proof_s": first_proof,
+                        "precheck": "packing",
+                        "attributed": True,
+                    },
                     elapsed_s=dt_now,
                     verified_time_s=dt_now,
                 )
@@ -1513,6 +1507,7 @@ def solve_and_join_children(
 
     if todo_func:
         rem_stage_a = max(0.0, deadline - monotonic())
+        before_batch = monotonic() - t0
         batch_a = execute_subblock_batch(
             todo_func,
             working_qs,
@@ -1544,9 +1539,15 @@ def solve_and_join_children(
                 pools[idx].extend(res.witnesses)
                 if witness_hub is not None:
                     for wit in res.witnesses:
-                        witness_hub.publish_witness(working_qs[idx], wit)
+                        pose = getattr(wit, "placement", None)
+                        actual = pose.apply(working_qs[idx]) if pose else working_qs[idx]
+                        witness_hub.publish_witness(actual, wit)
             elif getattr(res, "proven_infeasible", False) and ipol != InterfacePolicy.UPPER_PINNED:
-                if cut_library is not None and not cut_library.violated_by(blocks_list[idx]):
+                if (
+                    cut_library is not None
+                    and not getattr(res, "attribution_attempted", False)
+                    and not cut_library.violated_by(blocks_list[idx])
+                ):
                     res_pmode = str(getattr(res, "power_mode", ""))
                     res_winner = str((getattr(res, "stats", None) or {}).get("winner", ""))
                     b_units = sum(
@@ -1615,6 +1616,16 @@ def solve_and_join_children(
                 failed_indices=failed_infeas,
                 notes=[f"子块 {failed_infeas} 严格证无解"],
                 stats={
+                    "first_proof_s": (
+                        before_batch + batch_a.first_proof_s
+                        if batch_a.first_proof_s is not None
+                        else None
+                    ),
+                    "attributed": all(
+                        getattr(batch_a.results.get(i), "attribution_attempted", False)
+                        for i in failed_infeas
+                    ),
+                    "terminals": batch_a.terminals,
                     "cancelled_early": batch_a.cancelled_early,
                     "boosters_launched": batch_a.boosters_launched,
                 },
@@ -1634,10 +1645,18 @@ def solve_and_join_children(
             return SeamJoinResult(
                 status="CHILD_UNKNOWN",
                 pools=pools,
-                unknown_indices=unknown_list,
-                notes=[f"子块 {unknown_list} 直解超时 UNKNOWN（0 假割）"],
+                terminal=batch_a.terminal if batch_a.terminal != obs.PROVEN else obs.UNDECIDED,
+                unknown_indices=[
+                    i
+                    for i in unknown_list
+                    if batch_a.terminals.get(i) not in (obs.NOT_STARTED, obs.CANCELLED)
+                ],
+                notes=[
+                    f"子块未完成 {dict(Counter(batch_a.terminals.get(i,obs.UNDECIDED)for i in unknown_list))}"
+                ],
                 stats={
                     "cancelled_early": batch_a.cancelled_early,
+                    "terminals": batch_a.terminals,
                     "trigger_unknown_idx": batch_a.trigger_unknown_idx,
                     "boosters_launched": batch_a.boosters_launched,
                 },
@@ -1711,7 +1730,7 @@ def solve_and_join_children(
     unresolved: set[int] = set()
 
     conflict_pairs_seen: set[tuple[int, int]] = set()
-    slot_working_qs: dict[tuple[tuple[int, int], ...], list[dict[str, Any]]] = {}
+    slot_working_qs = session.contracts if session else {}
     slot_prev_facts: dict[tuple[tuple[int, int], ...], set[tuple[Any, ...]]] = defaultdict(set)
     slot_failed_choices: dict[tuple[tuple[int, int], ...], set[tuple[Any, ...]]] = defaultdict(set)
     rounds = 0
@@ -1740,6 +1759,7 @@ def solve_and_join_children(
                 forbidden_slot_sets,
                 block_obs_ms=block_obs_ms,
                 budget_s=max(0.01, bc_deadline - monotonic()),
+                work=work,
             )
             if current_slots is None:
                 notes.append(f"轮{rounds}: 本次未找到更多候选口位")
@@ -1774,6 +1794,8 @@ def solve_and_join_children(
                     need_resolve.append(i)
 
             if need_resolve:
+                if session:
+                    return session.defer(slot_sig, need_resolve, pools)
                 base_tau = max(observed_or_default(bi) for bi in need_resolve)
                 step_cap = luby_multiplier(rounds) * base_tau
                 rem_b = max(0.0, bc_deadline - monotonic())
@@ -1939,11 +1961,18 @@ def solve_and_join_children(
             notes.append(f"轮{rounds}: 检出跨块纯运输死圈，排除当前口位组合破环")
             continue
 
+        try:
+            actual_parent, actual_blocks = resolved_contracts(parent_q, cur_slot_qs, chosen)
+        except ValueError as exc:
+            notes.append(f"重选设施后父题冲突: {exc}")
+            forbidden_slot_sets.add(slot_sig)
+            continue
         unique_poles, pole_cs = resolve_poles_min_cover_cpsat(
-            parent_q,
-            cur_slot_qs,
+            actual_parent,
+            actual_blocks,
             chosen,
             budget_s=max(0.01, bc_deadline - monotonic()),
+            work=work,
         )
         if unique_poles is None:
             # 忽略供电得到的摆法可能没有任何候选桩，无从用禁桩推动重解。
@@ -1994,6 +2023,8 @@ def solve_and_join_children(
 
         if touched_blocks:
             todo_b = sorted(touched_blocks)
+            if session:
+                return session.defer(slot_sig, todo_b, pools)
             base_tau_c = max(observed_or_default(bi) for bi in todo_b)
             step_cap_c = luby_multiplier(rounds) * base_tau_c
             rem_c = max(0.0, bc_deadline - monotonic())
@@ -2157,9 +2188,14 @@ def solve_and_join_children(
                 and not detect_unexpected_seam_contacts(cur_slot_qs, chosen_after, links)
                 and not detect_cross_block_transport_cycles(cur_slot_qs, chosen_after, links)
             ):
+                try:
+                    actual_parent, actual_blocks = resolved_contracts(parent_q, cur_slot_qs, chosen_after)
+                except ValueError:
+                    forbidden_slot_sets.add(slot_sig)
+                    continue
                 up_after, _ = resolve_poles_min_cover_cpsat(
-                    parent_q,
-                    cur_slot_qs,
+                    actual_parent,
+                    actual_blocks,
                     chosen_after,
                     budget_s=max(0.01, bc_deadline - monotonic()),
                 )
@@ -2173,18 +2209,27 @@ def solve_and_join_children(
 
         assert unique_poles is not None
         composite = merge_witnesses_to_parent(
-            parent_q, cur_slot_qs, chosen, links, outer_entries, unique_poles
+            actual_parent, actual_blocks, chosen, links, outer_entries, unique_poles
         )
         ok_sim, sim_rep, sim_errs = verify_assembled_seam_drawing(
-            parent_q, cur_slot_qs, chosen, links, composite
+            actual_parent, actual_blocks, chosen, links, composite
         )
+        if ok_sim and actual_parent is not parent_q:
+            from .leaf import verify_leaf_contract_in_memory
+
+            try:
+                verify_leaf_contract_in_memory(actual_parent, composite)
+            except ValueError as exc:
+                ok_sim, sim_errs = False, [str(exc)]
         if ok_sim:
             if witness_hub is not None and len(parent_q.get("过界带") or []) > 0:
-                witness_hub.publish_witness(parent_q, composite)
+                witness_hub.publish_witness(actual_parent, composite)
             dt_done = round(monotonic() - t0, 4)
             return SeamJoinResult(
                 status="FEASIBLE",
                 witness=composite,
+                resolved_q=actual_parent,
+                resolved_blocks=actual_blocks,
                 child_witnesses=list(chosen),
                 pools=pools,
                 report=sim_rep,

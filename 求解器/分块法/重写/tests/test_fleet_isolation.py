@@ -91,6 +91,21 @@ class TestFleetIsolation(unittest.TestCase):
         self.assertNotEqual(json.loads(orch.state_path.read_text())["status"], "STOPPED")
         self.assertFalse(report["verified"])
 
+    def test_initial_query_failure_does_not_confer_ownership(self):
+        orphan = self.harness.add_orphan("H100")
+        errors = [cf.CommandResult(1, "", "simulated query failure")]
+
+        def runner(argv, **kw):
+            if "sessions" in argv and errors:
+                return errors.pop()
+            return self.harness(argv, **kw)
+
+        orch = cf.ColabFleetOrchestrator(self.cfg, runner=runner, sleep_fn=lambda _: None)
+        with self.assertRaises(RuntimeError):
+            orch.run()
+        self.assertIn(orphan, self.harness.sessions)
+        self.assertEqual(self.harness.stopped_targets, [])
+
     def test_dual_verification_retries_same_manifest(self):
         calls = []
 
@@ -174,6 +189,15 @@ class TestFleetIsolation(unittest.TestCase):
         book = WorkLeaseBook(self.root)
         self.assertFalse(book.try_acquire("unit", "shard2-main"))
         self.assertFalse(book.try_acquire("unit", "unassigned"))
+
+    def test_late_replica_must_consult_the_current_assignment(self):
+        first, second = self.root / "a", self.root / "b"
+        books = [WorkLeaseBook(p) for p in (first, second)]
+        for p in (first, second):
+            (p / "active_sessions.json").write_text('{"lease_slots":[0,1]}')
+        for key in ("example1", "example2"):
+            owners = [i for i, book in enumerate(books) if book.try_acquire(key, f"shard{i}-x")]
+            self.assertEqual(len(owners), 1)
 
     def test_runtime_split_follows_hardware_after_reassignment(self):
         args = cf.build_arg_parser().parse_args(["--pool-lanes", "v6e1=2,g4=4"])

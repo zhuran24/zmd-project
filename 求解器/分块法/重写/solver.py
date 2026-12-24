@@ -9,7 +9,6 @@ import copy
 from dataclasses import dataclass, field, replace as dc_replace
 import inspect
 import json
-from math import ceil
 import multiprocessing
 from multiprocessing.connection import Connection, wait as wait_connections
 import os
@@ -63,7 +62,6 @@ from .seam import (
 from .spec import (
     C_LEAF_MAX,
     DEFAULT_MAX_SLOTS,
-    SMALL_LEAF_MACHINES,
     FacilityPolicy,
     InterfacePolicy,
     PowerPolicy,
@@ -73,10 +71,17 @@ from .spec import (
     empty_score_upper_bound,
     make_problem,
     normalize_contract,
+    relaxed_contract,
     rects_overlap,
     validate_subblock_contract,
 )
 from .upper import merge_adjacent_pair, propose_partition
+from . import observation as obs
+from . import refinement
+from .work import TaskLimits
+from .facilities import FIXED, Mobility, Placement
+from . import sections
+from .scheduling import SplitPolicy, initial_child_window, placement_window
 from .workers import enter_worker, stop_worker, worker_directory
 
 _FULL_ROOT_SPAN = 70
@@ -95,7 +100,7 @@ def _parse_empty_rect_spec(raw: str) -> list[int]:
 
 @dataclass
 class SolverConfig:
-    """零魔数统一 LBBD 主循环配置（无拍脑袋台阶、比例或硬上限）。"""
+    """分块搜索与验收选项。"""
 
     power_policy: PowerPolicy = PowerPolicy.SHARED_RELAXED_CUT
     interface_policy: InterfacePolicy = InterfacePolicy.PARALLEL_POOL_JOIN
@@ -124,12 +129,35 @@ class SolverConfig:
     resume: bool = False
     out_dir: Path | None = None
     log_progress: bool = False
+    trace: bool = True
+    work_unit: str | None = None
+    medium_probe: str = "split"
+    search_mode: str = "timed"
+    plan_work: float = TaskLimits.plan
+    leaf_work: float = TaskLimits.leaf
+    task_limit: int | None = None
+    split_caps: tuple[int, ...] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.power_policy, PowerPolicy):
             self.power_policy = PowerPolicy(self.power_policy)
         if not isinstance(self.interface_policy, InterfacePolicy):
             self.interface_policy = InterfacePolicy(self.interface_policy)
+        if self.split_caps is not None:
+            self.split_caps = tuple(self.split_caps)
+            if not self.split_caps or any(type(n) is not int or n < 1 for n in self.split_caps):
+                raise ValueError("每一层的分块上限必须是正整数")
+            if self.max_recursion_depth not in (None, len(self.split_caps)):
+                raise ValueError("分块上限个数必须与显式递归深度一致")
+            self.max_recursion_depth = len(self.split_caps)
+        if self.medium_probe not in ("split", "hybrid"):
+            raise ValueError("medium_probe 只能选择 split 或 hybrid")
+        if self.search_mode not in ("tasks", "timed"):
+            raise ValueError("search_mode 只能选择 tasks 或 timed")
+        if self.search_mode == "tasks":
+            TaskLimits(self.plan_work, self.leaf_work, self.task_limit)
+            if self.split_caps:
+                raise ValueError("固定分层对照请使用 timed，tasks 由子题自行决定是否再分")
         if self.max_recursion_depth is not None and self.max_recursion_depth < 0:
             raise ValueError("max_recursion_depth 不能为负")
         if self.total_workers is not None:
@@ -221,6 +249,9 @@ def _checkpoint_key(cfg: SolverConfig, root_k: int | None, **problem: Any) -> st
             "allow_boundary_bridge": cfg.allow_boundary_bridge,
             "root_decide_facilities": cfg.root_decide_facilities,
             "root_k": root_k,
+            **({"split_caps": cfg.split_caps} if cfg.split_caps else {}),
+            **({"search_mode": cfg.search_mode, "plan_work": cfg.plan_work,
+                "leaf_work": cfg.leaf_work} if cfg.search_mode == "tasks" else {}),
             "verify_full_dynamic": cfg.verify_full_dynamic,
             "optimize_empty_rect": cfg.optimize_empty_rect,
             "stop_on_first_certified": cfg.stop_on_first_certified,
@@ -311,11 +342,6 @@ class RunCheckpoint:
                 if row.get("seed") is not None:
                     w_entry["seed"] = int(row["seed"])
                 self.state["completed_widths"][w_str] = w_entry
-                if row.get("status") == "FEASIBLE":
-                    w_int = int(row["width"])
-                    cur_best = self.state["best_width_44"]
-                    if cur_best is None or w_int < int(cur_best):
-                        self.state["best_width_44"] = w_int
             elif phase == "optimize_219_candidate" and row.get("rect_key"):
                 r_key = str(row["rect_key"])
                 c_entry: dict[str, Any] = {
@@ -478,6 +504,8 @@ class _NodeOutcome:
     resolved_q: dict[str, Any] | None = None
     report: AcceptanceReport | None = None
     leaf_bundle: list[tuple[dict[str, Any], Any]] = field(default_factory=list)
+    terminal: str | None = None
+    no_setup_time: bool = False  # 同一车道重领任务也不够再建一次根模型
 
 
 @dataclass
@@ -489,6 +517,8 @@ class _StubLeafResult:
     direct_mode: str = "both"
     allow_boundary_bridge: bool = True
     elapsed_s: float = 0.0
+    terminal: str | None = None
+    attribution_attempted: bool = True
     engine: str = "composite_node"
     stats: dict[str, Any] = field(default_factory=dict)
 
@@ -536,6 +566,8 @@ def _call_leaf_solver(
     workers: int = 1,
     seed: int | None = None,
     core_ids: Sequence[int] | None = None,
+    mobility: Mobility = FIXED,
+    work_limit: float | None = None,
 ) -> Any:
     kwargs: dict[str, Any] = {
         "max_witnesses": max(1, int(max_witnesses)),
@@ -545,6 +577,10 @@ def _call_leaf_solver(
         kwargs["seed"] = int(seed)
     if core_ids is not None and _callable_accepts_kwarg(fn, "core_ids"):
         kwargs["core_ids"] = list(core_ids)
+    if mobility.active and _callable_accepts_kwarg(fn, "mobility"):
+        kwargs["mobility"] = mobility
+    if work_limit is not None and _callable_accepts_kwarg(fn, "work_limit"):
+        kwargs["work_limit"] = work_limit
     return fn(q_sub, budget_s, **kwargs)
 
 
@@ -609,55 +645,10 @@ def _is_trivial_zero_block(q: dict[str, Any]) -> bool:
 
 
 def _make_trivial_zero_witness(q: dict[str, Any]) -> Any:
-    x0, y0, w, h = (int(v) for v in q["框"])
-    poles: list[tuple[int, int]] = []
-    construction: list[dict[str, Any]] = []
-    occ: set[tuple[int, int]] = set()
-    bodies: list[dict[str, Any]] = []
-    for idx, (px, py) in enumerate((q.get("供电") or {}).get("fixed_poles") or []):
-        ipx, ipy = int(px), int(py)
-        if x0 <= ipx and ipx + 2 <= x0 + w and y0 <= ipy and ipy + 2 <= y0 + h:
-            poles.append((ipx, ipy))
-            pname = f"固桩{idx}@{ipx},{ipy}"
-            construction.append({"种类": ["供电桩"], "名": pname, "位置": [ipx, ipy]})
-            occ |= {(ipx, ipy), (ipx + 1, ipy), (ipx, ipy + 1), (ipx + 1, ipy + 1)}
-            bodies.append(
-                {
-                    "kind": "供电桩",
-                    "name": pname,
-                    "x": ipx,
-                    "y": ipy,
-                    "d": 0,
-                    "active": True,
-                }
-            )
-    manifest = {"版本": 1, "施工": construction, "开局": []}
-    try:
-        from .leaf import LeafWitness  # type: ignore
+    # 空块也必须交回父层指定的桩，包括只跨界供电的外部桩。
+    from .leaf import _build_leaf_witness, q_to_block_problem
 
-        return LeafWitness(
-            manifest=manifest,
-            pins=[],
-            poles=poles,
-            new_poles=[],
-            occupied_cells=occ,
-            exposed_ports=[],
-            nets=[],
-            bodies=bodies,
-            engine="trivial_empty",
-        )
-    except Exception:
-        return _FallbackWitness(
-            manifest=manifest,
-            pins=[],
-            poles=poles,
-            new_poles=[],
-            occupied_cells=occ,
-            exposed_ports=[],
-            nets=[],
-            bodies=bodies,
-            engine="trivial_empty",
-        )
+    return _build_leaf_witness(q, q_to_block_problem(q), [], [], engine="trivial_empty")
 
 
 def _needs_root_facility_decision(
@@ -721,8 +712,10 @@ class _NodeChildSolver:
         inproc_lib: CutLibrary | None = None,
         inproc_hub: WitnessHub | None = None,
         inproc_history: list[dict[str, Any]] | None = None,
+        mobility: Mobility = FIXED,
     ) -> None:
         self.config = copy.copy(config)
+        self.mobility = mobility
         self.depth_next = int(depth_next)
         self.parent_deadline = float(parent_deadline)
         self.global_deadline = float(global_deadline if global_deadline is not None else parent_deadline)
@@ -838,6 +831,7 @@ class _NodeChildSolver:
             out = solve_node(
                 sub_q,
                 config=sub_cfg,
+                mobility=self.mobility.for_block(sub_q),
                 cut_library=eff_lib,
                 deadline=child_deadline,
                 cut_deadline=self.global_deadline,
@@ -881,6 +875,7 @@ class _NodeChildSolver:
                 out = solve_node(
                     sub_q,
                     config=sub_cfg,
+                    mobility=self.mobility.for_block(sub_q),
                     cut_library=child_lib,
                     deadline=child_deadline,
                     cut_deadline=self.global_deadline,
@@ -912,6 +907,7 @@ class _NodeChildSolver:
                 status="INFEASIBLE",
                 witnesses=[],
                 proven_infeasible=bool(out.proven_infeasible),
+                terminal=out.terminal,
                 power_mode=power_scope,
                 elapsed_s=dt,
             )
@@ -919,10 +915,13 @@ class _NodeChildSolver:
             status="UNKNOWN",
             witnesses=[],
             proven_infeasible=False,
+            terminal=out.terminal,
             elapsed_s=dt,
         )
 
 
+@refinement.with_background
+@obs.observe_node
 def solve_node(
     q: dict[str, Any],
     *,
@@ -942,9 +941,11 @@ def solve_node(
     global_best_sync: GlobalBestSync | None = None,
     skip_direct_leaf: bool = False,
     core_ids: Sequence[int] | None = None,
+    mobility: Mobility = FIXED,
 ) -> _NodeOutcome:
-    """统一零魔数节点树：Step 1 Exact L1+ 门禁 -> Step 2 (<=C_LEAF_MAX) E3_HybridRace -> Step 3 FreeRectPartitioner(K_max=8) + 两层无参数 Luby + 整车道 A_SingleClean_K1 + 冲突邻块合并。"""
+    """先在当前契约上找证明或摆法，再按候选粒度尝试切分、合拢和回割。"""
     norm_q = normalize_contract(q, facility_policy=config.facility_policy)
+    mobility = mobility.for_block(norm_q)
     total_machines = sum(int(v) for v in (norm_q.get("规格") or {}).values())
     total_units = total_machines + len(norm_q.get("成品箱") or [])
     need_root_decide = _needs_root_facility_decision(norm_q, config, depth)
@@ -959,6 +960,14 @@ def solve_node(
         else float(deadline)
     )
     hw_lane = hw_profile or config.build_hardware_profile(enable_portfolio=False)
+    if config.search_mode == "tasks":
+        from .task_search import TaskSearch
+
+        return TaskSearch(
+            config, cut_library, witness_hub, hw_lane, core_ids, deadline,
+            solve_leaf_fn, prove_relaxed_fn, history, global_best_sync,
+        ).run(norm_q, mobility, depth, root_k, target_empty_rect, best_lower_bound,
+              force_split=need_root_decide or skip_direct_leaf or (depth == 0 and root_k is not None))
 
     if cut_library.shared_jsonl_path is not None:
         cut_library.import_external_cuts(force=False)
@@ -978,9 +987,10 @@ def solve_node(
             leaf_bundle=b_zero,
         )
 
-    # Step 1：非可变设施根层 -> 永久割库查表 + Exact L1+ (0ms 算术/Hall + 二维刚体/矿格 CP-SAT) 门禁
     if not need_root_decide:
-        if cut_library.violated_by(norm_q):
+        if not mobility.active and (hits := cut_library.violated_by(norm_q)):
+            obs.emit("cut_hit", frame=norm_q["框"], ids=[hit["id"] for hit in hits])
+            obs.deny("library")
             if history is not None:
                 history.append({"depth": depth, "frame": norm_q["框"], "event": "cut_hit"})
             return _NodeOutcome(
@@ -988,9 +998,12 @@ def solve_node(
             )
 
         t_arith0 = monotonic()
-        arith_bad, arith_reason = check_arith_l1_plus_infeasible(norm_q)
+        arith_bad, arith_reason = check_arith_l1_plus_infeasible(
+            norm_q, free_facilities=mobility.active
+        )
         dt_arith = monotonic() - t_arith0
         if arith_bad:
+            obs.deny(arith_reason)
             record_l1_plus_failure(
                 cut_library,
                 norm_q,
@@ -1013,6 +1026,24 @@ def solve_node(
                 status="INFEASIBLE", proven_infeasible=True, resolved_q=norm_q
             )
 
+    if not need_root_decide and not mobility.active:
+        # 纯截面冲突用已有数据即可判断，先于可能耗时数秒的整数装箱。
+        if norm_q.get("过界带") and monotonic() < eff_cut_deadline:
+            facts = sections.project(norm_q)
+            if sections.conflict(facts):
+                learned = cut_library.record_sections(
+                    norm_q,
+                    deadline=eff_cut_deadline,
+                    source={"stage": "sections", "depth": depth},
+                    on_proven=lambda: obs.deny("sections"),
+                    second_budget_s=max(0.0, eff_cut_deadline - monotonic()) / 4,
+                )
+                if learned:
+                    obs.emit("section_failure", ids=[r["id"] for r in learned])
+                    return _NodeOutcome(
+                        status="INFEASIBLE", proven_infeasible=True, resolved_q=norm_q
+                    )
+
         rem = deadline - monotonic()
         if rem <= 0.0:
             return _NodeOutcome(status="UNKNOWN", resolved_q=norm_q)
@@ -1020,7 +1051,9 @@ def solve_node(
         t_l1p0 = monotonic()
         st_l1p, rsn_l1p = solve_l1_plus_cpsat(norm_q, budget_s=rem / 2, workers=1)
         dt_l1p = monotonic() - t_l1p0
+        obs.emit("screen", status=st_l1p, reason=rsn_l1p, elapsed_s=dt_l1p)
         if st_l1p == "INFEASIBLE":
+            obs.deny(rsn_l1p)
             record_l1_plus_failure(
                 cut_library,
                 norm_q,
@@ -1043,7 +1076,7 @@ def solve_node(
                 status="INFEASIBLE", proven_infeasible=True, resolved_q=norm_q
             )
 
-    # Step 2：<= C_LEAF_MAX (16) 一律允许进入 E3_HybridRace 直解（7..16 台紧叶按量子整数商分配探针预算，超时才下切）
+    # 设施尚未落位或用户要求切分时直接交给上层。其余节点各自决定直摆窗口。
     can_subdivide = (
         (config.max_recursion_depth is None or depth < config.max_recursion_depth)
         and total_machines >= 2
@@ -1075,21 +1108,24 @@ def solve_node(
                 leaf_bundle=b_hit,
             )
 
-    run_direct_leaf = (not force_partition) and (
-        (not can_subdivide)
-        or ((not skip_direct_leaf) and (total_units <= C_LEAF_MAX))
-    )
-
-    if run_direct_leaf:
-        rem = deadline - monotonic()
-        if rem <= 0.0:
-            return _NodeOutcome(status="UNKNOWN", resolved_q=norm_q)
-
-        full_leaf_budget = (not can_subdivide) or (total_machines <= SMALL_LEAF_MACHINES)
-        leaf_budget = (
-            rem if full_leaf_budget else (rem / max(2, ceil(total_units / SMALL_LEAF_MACHINES)))
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        return _NodeOutcome(status="UNKNOWN", resolved_q=norm_q)
+    split_medium = can_subdivide and total_units > C_LEAF_MAX and config.medium_probe == "split"
+    leaf_budget = (
+        0.0
+        if force_partition or split_medium
+        else placement_window(
+            norm_q,
+            remaining,
+            total_machines,
+            total_units,
+            can_split=can_subdivide,
+            skip=skip_direct_leaf,
+            district=depth == 1,
         )
-
+    )
+    if leaf_budget > 0.0:
         t_leaf0 = monotonic()
         eff_cores = core_ids if core_ids is not None else (hw_lane.allowed_cores or None)
         leaf_workers = hw_lane.leaf_thread_limit or hw_lane.cores_per_lane
@@ -1104,15 +1140,29 @@ def solve_node(
             workers=leaf_workers,
             seed=config.seed + depth,
             core_ids=eff_cores,
+            mobility=mobility,
         )
         dt_leaf = float(getattr(leaf_res, "elapsed_s", 0.0)) or (monotonic() - t_leaf0)
 
+        obs.emit(
+            "leaf",
+            budget_s=leaf_budget,
+            elapsed_s=dt_leaf,
+            workers=leaf_workers,
+            status=leaf_res.status,
+            terminal=obs.terminal(leaf_res, expired=dt_leaf >= leaf_budget),
+            engine=getattr(leaf_res, "engine", None),
+            stats=getattr(leaf_res, "stats", {}),
+        )
         if leaf_res.status == "FEASIBLE" and getattr(leaf_res, "witnesses", None):
             w_leaf = leaf_res.witnesses[0]
+            chosen = getattr(w_leaf, "placement", None)
+            actual = chosen.apply(norm_q) if chosen else norm_q
             if witness_hub is not None:
                 for wit_pub in leaf_res.witnesses:
-                    witness_hub.publish_witness(norm_q, wit_pub)
-            q_pin_leaf = _pin_contract_to_witness(norm_q, w_leaf)
+                    pose = getattr(wit_pub, "placement", None)
+                    witness_hub.publish_witness(pose.apply(norm_q) if pose else norm_q, wit_pub)
+            q_pin_leaf = _pin_contract_to_witness(actual, w_leaf)
             b_leaf = [(q_pin_leaf, _clone_witness_without_bundle(w_leaf))]
             setattr(w_leaf, "_leaf_bundle", b_leaf)
             if history is not None:
@@ -1127,16 +1177,35 @@ def solve_node(
             return _NodeOutcome(
                 status="FEASIBLE",
                 witness=w_leaf,
-                resolved_q=norm_q,
+                resolved_q=actual,
                 leaf_bundle=b_leaf,
             )
 
-        if getattr(leaf_res, "proven_infeasible", False):
+        if not mobility.active and getattr(leaf_res, "proven_infeasible", False):
             leaf_pmode = str(getattr(leaf_res, "power_mode", ""))
             leaf_winner = str((getattr(leaf_res, "stats", None) or {}).get("winner", ""))
             pure_l1p_kill = leaf_winner in ("arith_l1_plus", "relax_L1_plus")
+            br_cur = norm_q.get("边界规则") or {}
+            pw_cur = norm_q.get("供电") or {}
+            has_temp_restrictions = bool(
+                br_cur.get("forbid_mouth_cells")
+                or br_cur.get("forbid_bridge_cells")
+                or pw_cur.get("forbidden_poles")
+                or pw_cur.get("fixed_poles")
+                or pw_cur.get("mode") == "fixed_shared"
+            )
+            if not has_temp_restrictions:
+                obs.deny("leaf")
+            # 竞速的无桩分支已经在不含桩约束的题面上求解。把它实际证明的
+            # 前提交给割库，拼口禁令仍需单独消除。
+            evidence_q = (
+                relaxed_contract(norm_q, drop_seam_forbids=False)
+                if leaf_winner == "relax_relaxed_ignore" and power_scope == "relaxed_ignore"
+                else norm_q
+            )
             rec = cut_library.record_infeasible(
-                norm_q,
+                evidence_q,
+                on_proven=lambda: obs.deny("relaxed_contract"),
                 already_proven_relaxed=(
                     leaf_pmode in ("relaxed_ignore", "self_contained")
                     and leaf_pmode == power_scope
@@ -1149,15 +1218,8 @@ def solve_node(
                     if pure_l1p_kill
                     else (dt_leaf if dt_leaf > 0.0 else None)
                 ),
+                refinement_budget_s=dt_leaf,
                 source={"depth": depth, "stage": "direct_leaf"},
-            )
-            br_cur = norm_q.get("边界规则") or {}
-            pw_cur = norm_q.get("供电") or {}
-            has_temp_restrictions = bool(
-                br_cur.get("forbid_mouth_cells")
-                or br_cur.get("forbid_bridge_cells")
-                or pw_cur.get("forbidden_poles")
-                or (pw_cur.get("mode") == "fixed_shared" and rec is None)
             )
             if history is not None:
                 history.append(
@@ -1170,38 +1232,25 @@ def solve_node(
                 )
             return _NodeOutcome(
                 status="INFEASIBLE",
-                proven_infeasible=(not has_temp_restrictions),
+                proven_infeasible=rec is not None or not has_temp_restrictions,
                 resolved_q=norm_q,
             )
 
     if not can_subdivide and not force_partition:
         return _NodeOutcome(status="UNKNOWN", resolved_q=norm_q)
 
-    # Step 3：FreeRectPartitioner(K_max=8, optional_slots=True) + 两层无参数 Luby 尝试截止时间 + 整车道合拢 + 冲突邻块合并
-    if depth == 0 and root_k is not None:
-        m_arg = int(root_k)
-        opt_slots = False
-    else:
-        m_arg = DEFAULT_MAX_SLOTS
-        opt_slots = True
-    sub_max_machines = (
-        max(SMALL_LEAF_MACHINES, ceil(total_machines / 2))
-        if (total_units <= C_LEAF_MAX and total_machines > SMALL_LEAF_MACHINES)
-        else None
-    )
-
+    # 每种切法有独立的建模与改进轨迹。两块上层的首次改进不能给八块上层定时。
+    cap = config.split_caps[depth] if config.split_caps else None
+    policy = SplitPolicy(total_machines, root_k if depth == 0 else None, cap=cap)
     timeout_avoid_plans: list[tuple[float, dict[str, Any]]] = []
     tau_verify: float | None = None
-    verify_obs_samples: list[float] = []
     tau_child: float | None = None
-    part_obs_samples: list[float] = []
     child_obs_samples: list[float] = []
-    t_verify_hat: float | None = None
     last_layer_composite: bool = False
 
+    # 是否有跨进程写入取决于实际执行方式。单核也可以 fork。
     need_temp_mp_hub = (
-        hw_lane.cores_per_lane >= 2
-        and is_multiprocess_safe_callable(solve_leaf_fn)
+        is_multiprocess_safe_callable(solve_leaf_fn)
         and (prove_relaxed_fn is None or is_multiprocess_safe_callable(prove_relaxed_fn))
         and (
             cut_library.shared_jsonl_path is None
@@ -1226,6 +1275,10 @@ def solve_node(
         exported_cut_ids: set[str] = set()
 
         def _export_parent_cuts_to_temp() -> None:
+            # 普通 fork 已继承父库，只需要交换新增记录。SQLite 子进程
+            # 重新建库，才需从临时文件引入父进程的现有证明。
+            if cut_library.db is None:
+                return
             if eff_shared_cuts == batch_cuts_jl and cut_library.rules:
                 for cid, clean_rule in list(cut_library.rules.items()):
                     if cid in exported_cut_ids:
@@ -1269,6 +1322,7 @@ def solve_node(
 
             if cut_library.shared_jsonl_path is not None:
                 cut_library.import_external_cuts(force=False)
+            refinement.collect()
             chk_er = (
                 list(target_empty_rect)
                 if target_empty_rect is not None
@@ -1301,11 +1355,19 @@ def solve_node(
             else:
                 eff_opt_er_node = bool(config.optimize_empty_rect)
 
+            choice = policy.current
+            clock = policy.clocks[choice]
+            m_arg = choice.slots
+            obs.attempt(k_attempt)
             luby_mult = luby_multiplier(k_attempt)
             cuts_before = len(cut_library)
 
-            part_budget = rem_global
-            if part_budget <= 0.0:
+            part_budget = policy.search_budget(rem_global, luby_mult, factory=is_root_219)
+            if part_budget <= 0.0 or part_budget <= clock.build_s:
+                if is_root_219:
+                    obs.emit("root_stop", reason="no_setup_time", search_s=part_budget,
+                             build_s=clock.build_s, remaining_s=rem_global)
+                    return _NodeOutcome(status="UNKNOWN", resolved_q=norm_q, no_setup_time=True)
                 break
             active_tau = (
                 tau_child
@@ -1322,23 +1384,41 @@ def solve_node(
                     if prev_b >= expected_verify_window
                 ]
 
-            eff_est_verify = (
-                t_verify_hat if t_verify_hat is not None else tau_child
+            eff_est_verify = clock.verification if is_root_219 else clock.watchdog
+            estimate_source = (
+                "verified"
+                if clock.verification is not None
+                else "denial_and_progress" if eff_est_verify is not None else "cold"
+            )
+            obs.emit(
+                "allocation",
+                grain=choice.kind,
+                slots=choice.slots,
+                cap=choice.cap,
+                luby=luby_mult,
+                remaining_s=rem_global,
+                search_s=part_budget,
+                estimate_s=eff_est_verify,
+                estimate_source=estimate_source,
+                first_denial_s=clock.denial,
+                useful_s=clock.useful_s,
+                verify_scale_s=tau_verify,
+                child_scale_s=tau_child,
+                avoided=len(cur_avoid),
             )
             t_part0 = monotonic()
             plan = propose_partition(
                 norm_q,
+                **({"mobility": mobility} if mobility.active else {}),
                 m=m_arg,
-                optional_slots=opt_slots,
-                max_machines=sub_max_machines,
+                optional_slots=choice.optional,
+                max_machines=choice.cap,
                 cut_library=cut_library,
                 avoid_plans=cur_avoid,
                 facility_policy=config.facility_policy,
                 power_policy=config.power_policy,
                 interface_policy=config.interface_policy,
-                root_decide_facilities=(
-                    config.root_decide_facilities if depth == 0 else False
-                ),
+                root_decide_facilities=(config.root_decide_facilities if depth == 0 else False),
                 target_empty_rect=target_empty_rect if depth == 0 else None,
                 optimize_empty_rect=eff_opt_er_node,
                 best_lower_bound=best_lower_bound if depth == 0 else (0, 0),
@@ -1349,6 +1429,16 @@ def solve_node(
             )
             dt_part = float(plan.elapsed_s) if plan.elapsed_s > 0.0 else (monotonic() - t_part0)
 
+            curve = plan.stats.get("curve", {})
+            clock.observe_partition(curve)
+            if config.log_progress and depth <= 1:
+                _log_progress(
+                    config,
+                    f"search path={obs.path()} d={depth} k={k_attempt} status={plan.status} "
+                    f"part_s={dt_part:.3f} usable_s={curve.get('t_first_usable_s')} "
+                    f"first_valid_s={curve.get('t_first_valid_sol')} "
+                    f"stop={curve.get('stop_reason')} watchdog_scale={curve.get('watchdog',{}).get('estimate_s',eff_est_verify)}",
+                )
             if plan.status != "FEASIBLE" or not plan.blocks:
                 if history is not None:
                     history.append(
@@ -1363,6 +1453,8 @@ def solve_node(
                 if plan.status == "INFEASIBLE":
                     # 完备性红线：FreeRectPartitioner INFEASIBLE 绝不置父块 proven_infeasible=True！
                     if not cur_avoid:
+                        if policy.exhaust():
+                            continue
                         break
                     if (
                         active_tau is not None
@@ -1370,11 +1462,21 @@ def solve_node(
                     ):
                         break
                     continue
-                if monotonic() >= deadline or not cur_avoid:
+                if monotonic() >= deadline:
+                    break
+                policy.feedback(obs.UNDECIDED)
+                if curve.get("stop_reason") in ("budget_exhausted", "initial_stall"):
+                    # 上层本次未提出候选，重试别的种子。不把它计作一次下层超时。
+                    continue
+                if not cur_avoid:
                     break
                 continue
 
             m_act = len(plan.blocks)
+            if mobility.active:
+                picked = Placement.read(plan.parent_q, mobility)
+                obs.emit("placement", engine="partition", core=picked.core, reserve=picked.reserve,
+                         changed=picked != Placement.read(norm_q, mobility), status="CANDIDATE")
             children_can_subdivide = (
                 config.max_recursion_depth is None
                 or (depth + 1) < config.max_recursion_depth
@@ -1389,18 +1491,16 @@ def solve_node(
             if rem_after_part <= 0.0:
                 break
             if is_composite_layer:
-                part_obs_samples.append(dt_part)
                 if tau_child is None:
-                    tau_child = dt_part
-                elif not child_obs_samples:
-                    tau_child = float(median(part_obs_samples))
-                wave_tau = max(tau_child, dt_part)
+                    _, _, waves_est = hw_lane.plan_batch(m_act, plan.blocks)
+                    tau_child = initial_child_window(rem_after_part, waves_est, factory=is_root_219)
+                wave_tau = tau_child
                 per_child_window: float | None = luby_mult * wave_tau
                 cur_luby_window = per_child_window
             else:
-                _, _, waves_est = hw_lane.plan_batch(m_act, plan.blocks)
                 if tau_verify is None:
-                    tau_verify = dt_part * waves_est
+                    # 单层合拢给全批一个窗口，波次由调度器在批内划分。
+                    tau_verify = rem_after_part / max(2, m_act)
                 per_child_window = None
                 cur_luby_window = luby_mult * tau_verify
 
@@ -1455,8 +1555,23 @@ def solve_node(
                     else rem_join
                 )
 
+            obs.emit(
+                "window",
+                budget_s=rem_join,
+                per_child_s=eff_per_child_bud,
+                tested_s=tested_window,
+                composite=is_composite_layer,
+                luby=luby_mult,
+            )
             _export_parent_cuts_to_temp()
+            # 整厂把选址交给完整包含该设施的大区。该区的联合模型已经给
+            # 每个子题选了具体位置，否决只回到该位置，重分时可再次改选。
+            child_scope = (
+                Mobility.from_request(norm_q, target_empty_rect, resolved=plan.parent_q)
+                if need_root_decide else FIXED
+            )
             child_solver = _NodeChildSolver(
+                mobility=child_scope,
                 config=config,
                 depth_next=depth + 1,
                 parent_deadline=child_parent_deadline,
@@ -1490,6 +1605,8 @@ def solve_node(
             )
 
             join_extra_kw: dict[str, Any] = {}
+            if child_scope.active:
+                join_extra_kw["mobility"] = child_scope
             if _callable_accepts_kwarg(solve_and_join_children, "per_child_budget_s"):
                 join_extra_kw["per_child_budget_s"] = eff_per_child_bud
             if _callable_accepts_kwarg(solve_and_join_children, "cancel_on_unknown"):
@@ -1529,67 +1646,85 @@ def solve_node(
             )
             if depth <= 1:
                 solved_cnt = sum(1 for v in join_res.pools.values() if v)
+                prod, solved_prod, machines = obs.production_progress(
+                    blocks_work, join_res.pools
+                )
                 _log_progress(
                     config,
                     f"join-done d={depth} k={k_attempt} status={join_res.status} "
                     f"solved={solved_cnt}/{m_act} failed={join_res.failed_indices} "
-                    f"elapsed={obs_verify:.1f}s",
+                    f"production={solved_prod}/{prod} machines={machines} "
+                    f"elapsed={obs_verify:.1f}s path={obs.path()} terminal={obs.terminal(join_res)} "
+                    f"first_kill_s={join_res.stats.get('first_proof_s')}",
                 )
+            reason = obs.terminal(join_res)
+            if reason == "SEAM_CONFLICT" and join_res.stats.get("timed_out"):
+                reason = obs.UNDECIDED
+            clock.observe_verification(reason, obs_verify, join_res.stats.get("first_proof_s"))
+            policy.feedback(reason)
             if is_composite_layer:
-                fresh_comp_obs = [
-                    float(join_res.block_obs_s[b_idx])
-                    for b_idx, b_q in enumerate(blocks_work)
-                    if join_res.pools.get(b_idx)
-                    and not is_atomic_leaf(b_q)
-                    and float(join_res.block_obs_s.get(b_idx, 0.0)) > 0.0
+                # 只用真正摆通的大区计时，跳过缓存命中和未启动的大区。
+                fresh = [
+                    float(join_res.block_obs_s[i])
+                    for i, b in enumerate(blocks_work)
+                    if join_res.pools.get(i)
+                    and not is_atomic_leaf(b)
+                    and join_res.block_obs_s.get(i, 0) > 0
                 ]
-                if join_res.status in ("FEASIBLE", "SEAM_CONFLICT"):
-                    child_obs_samples.extend(fresh_comp_obs)
-                    if child_obs_samples:
-                        tau_child = float(median(child_obs_samples))
-                    if obs_verify > 0.0:
-                        verify_obs_samples.append(obs_verify)
-                        t_verify_hat = float(median(verify_obs_samples))
-                elif join_res.status == "CHILD_UNKNOWN":
-                    child_obs_samples.extend(fresh_comp_obs)
-                    if child_obs_samples and tau_child is not None:
-                        cand_med = float(median(child_obs_samples))
-                        if cand_med > tau_child:
-                            tau_child = cand_med
-            else:
-                if (
-                    join_res.status in ("FEASIBLE", "SEAM_CONFLICT")
-                    and obs_verify > 0.0
-                ):
-                    verify_obs_samples.append(obs_verify)
-                    t_verify_hat = float(median(verify_obs_samples))
-                    tau_verify = t_verify_hat
-                elif (
-                    join_res.status == "CHILD_UNKNOWN"
-                    and not verify_obs_samples
-                    and tau_verify is not None
-                    and obs_verify >= tau_verify
-                ):
-                    tau_verify = max(tau_verify, obs_verify) * 2
-
+                child_obs_samples.extend(fresh)
+                if child_obs_samples:
+                    tau_child = median(child_obs_samples)
+                    if is_root_219:
+                        tau_child = max(tau_child, min(
+                            initial_child_window(deadline-monotonic(), m_act, factory=True),
+                            rem_after_part,
+                        ))
+            elif clock.verification is not None:
+                tau_verify = clock.verification
+            elif (
+                reason == obs.EXHAUSTED
+                and tau_verify is not None
+                and obs_verify >= tau_verify
+                and tested_window >= tau_verify
+            ):
+                # Luby 的倍数只对当轮生效，不重复带入下一次基准值。
+                tau_verify *= 2
+            obs.emit(
+                "feedback",
+                status=join_res.status,
+                terminal=reason,
+                elapsed_s=obs_verify,
+                verify_scale_s=tau_verify,
+                child_scale_s=tau_child,
+                estimate_s=clock.verification,
+                useful_s=clock.useful_s,
+                first_proof_s=join_res.stats.get("first_proof_s"),
+            )
             if join_res.status == "FEASIBLE" and join_res.witness is not None:
+                actual_parent = join_res.resolved_q or plan.parent_q
+                if mobility.active:
+                    join_res.witness.placement = Placement.read(actual_parent, mobility)
                 p_bundle = _extract_bundle_from_join(
-                    blocks_work, join_res.child_witnesses
+                    join_res.resolved_blocks or blocks_work, join_res.child_witnesses
                 )
                 setattr(join_res.witness, "_leaf_bundle", p_bundle)
                 if witness_hub is not None and depth >= 1:
-                    witness_hub.publish_witness(plan.parent_q, join_res.witness)
+                    witness_hub.publish_witness(actual_parent, join_res.witness)
                 return _NodeOutcome(
                     status="FEASIBLE",
                     witness=join_res.witness,
-                    resolved_q=plan.parent_q,
+                    resolved_q=actual_parent,
                     report=join_res.report,
                     leaf_bundle=p_bundle,
                 )
 
             # 单失败子块精准归因：确保仅对实际失败子块产永久割，绝不牵连健康兄弟或父块
             if join_res.status == "CHILD_INFEASIBLE":
-                if len(cut_library) == cuts_before and join_res.failed_indices:
+                if (
+                    len(cut_library) == cuts_before
+                    and join_res.failed_indices
+                    and not join_res.stats.get("attributed")
+                ):
                     for f_idx in join_res.failed_indices:
                         if 0 <= f_idx < len(blocks_work):
                             q_failed = blocks_work[f_idx]
@@ -1649,8 +1784,11 @@ def solve_node(
                     )
                     if merged_ij is None or merged_ij["框"] == plan.parent_q["框"]:
                         continue
+                    if cap is not None and sum(merged_ij["规格"].values()) > cap:
+                        continue
                     merge_out = solve_node(
                         merged_ij,
+                        mobility=child_scope.for_block(merged_ij),
                         config=config,
                         cut_library=cut_library,
                         deadline=join_deadline_k,
@@ -1699,6 +1837,7 @@ def solve_node(
                         break
                     _export_parent_cuts_to_temp()
                     rejoin_child_solver = _NodeChildSolver(
+                        mobility=child_scope,
                         config=config,
                         depth_next=depth + 1,
                         parent_deadline=join_deadline_k,
@@ -1737,6 +1876,7 @@ def solve_node(
                         merged_join = solve_and_join_children(
                             plan.parent_q,
                             reduced_blocks,
+                            mobility=child_scope,
                             cut_library=cut_library,
                             witness_hub=witness_hub,
                             solve_leaf_fn=rejoin_child_solver,
@@ -1756,12 +1896,15 @@ def solve_node(
                         _sync_back_from_children()
 
                     if merged_join.status == "FEASIBLE" and merged_join.witness is not None:
+                        actual_parent = merged_join.resolved_q or plan.parent_q
+                        if mobility.active:
+                            merged_join.witness.placement = Placement.read(actual_parent, mobility)
                         m_bundle = _extract_bundle_from_join(
-                            reduced_blocks, merged_join.child_witnesses
+                            merged_join.resolved_blocks or reduced_blocks, merged_join.child_witnesses
                         )
                         setattr(merged_join.witness, "_leaf_bundle", m_bundle)
                         if witness_hub is not None and depth >= 1:
-                            witness_hub.publish_witness(plan.parent_q, merged_join.witness)
+                            witness_hub.publish_witness(actual_parent, merged_join.witness)
                         if history is not None:
                             history.append(
                                 {
@@ -1774,7 +1917,7 @@ def solve_node(
                         return _NodeOutcome(
                             status="FEASIBLE",
                             witness=merged_join.witness,
-                            resolved_q=plan.parent_q,
+                            resolved_q=actual_parent,
                             report=merged_join.report,
                             leaf_bundle=m_bundle,
                         )
@@ -1805,6 +1948,7 @@ def _apply_work_unit_to_config(
     lane_hw: HardwareProfile,
 ) -> SolverConfig:
     cfg_u = copy.copy(base_cfg)
+    cfg_u.work_unit = unit.unit_id
     cfg_u.facility_policy = FacilityPolicy(
         storage_policy=unit.storage_policy_hint,
         wall_policy=base_cfg.facility_policy.wall_policy,
@@ -1939,6 +2083,9 @@ def _portfolio_lane_worker_entry(
         )
         if _did_exhaust_unavoided_root_partition(lane_history[h_before:]):
             saw_unavoided_root_part_infeasible = True
+        if out_u.no_setup_time:
+            conn.send(("done", lane_idx, os.getpid(), None, executed_units, lane_history))
+            return True
         if out_u.status == "FEASIBLE" and out_u.witness is not None:
             conn.send(
                 (
@@ -2021,7 +2168,7 @@ def _portfolio_lane_worker_entry(
                     "err",
                     lane_idx,
                     os.getpid(),
-                    f"{type(exc).__name__}: {exc}",
+                    obs.exception_text(),
                     executed_units,
                     lane_history,
                 )
@@ -2149,7 +2296,7 @@ def _run_sharded_or_portfolio_root(
             )
             if _did_exhaust_unavoided_root_partition(history[h_before:]):
                 saw_unavoided_root_part_infeasible = True
-            if out_u.status == "FEASIBLE" and out_u.witness is not None:
+            if out_u.no_setup_time or (out_u.status == "FEASIBLE" and out_u.witness is not None):
                 return out_u
             if out_u.proven_infeasible or out_u.status == "INFEASIBLE":
                 terminal_infeasible_single = out_u
@@ -2281,6 +2428,12 @@ def _run_sharded_or_portfolio_root(
                     if proc.is_alive():
                         stop_worker(proc)
 
+                    if msg is None or proc.exitcode not in (0, None):
+                        raise obs.failure(
+                            "portfolio",
+                            f"车道 {lane_i} 退出码 {proc.exitcode}",
+                            exitcode=proc.exitcode,
+                        )
                     if isinstance(msg, tuple) and len(msg) == 6:
                         tag, _, c_pid, out_obj, exec_u, lane_hist = msg
                         lane_pids.add(int(c_pid))
@@ -2305,7 +2458,7 @@ def _run_sharded_or_portfolio_root(
                                 active.clear()
                                 break
                         elif tag == "err":
-                            raise RuntimeError(f"Portfolio 车道 {lane_i} 异常: {out_obj}")
+                            raise obs.failure("portfolio", str(out_obj), lane=lane_i)
 
                 if winner_outcome is not None or (
                     infeasible_outcome is not None
@@ -2318,6 +2471,11 @@ def _run_sharded_or_portfolio_root(
                         active.pop(r_conn, None)
                         r_conn.close()
                         proc.join()
+                        raise obs.failure(
+                            "portfolio",
+                            f"未收到结果，退出码 {proc.exitcode}",
+                            exitcode=proc.exitcode,
+                        )
         finally:
             for r_conn, (_, proc) in list(active.items()):
                 stop_worker(proc)
@@ -2586,6 +2744,7 @@ def _attempt_dynamic_tombstone_rescue(
     return None, rep_rescued
 
 
+@obs.observe_contract
 def solve_contract(
     q: dict[str, Any],
     *,
@@ -2653,7 +2812,7 @@ def solve_contract(
         eff_er = (
             [int(v) for v in target_empty_rect]
             if target_empty_rect is not None
-            else (list(norm_q["空地"][0]) if norm_q.get("空地") else None)
+            else (list(norm_q["空地"][0]) if is_219_req and norm_q.get("空地") else None)
         )
         is_fixed_4tuple_er = eff_er is not None and len(eff_er) == 4
         upper_score = empty_score_upper_bound(norm_q)
@@ -2686,6 +2845,7 @@ def solve_contract(
                     )
 
         cuts_start = len(lib)
+        obs.initial_library(lib)
         start_t = monotonic()
         deadline = start_t + max(0.0, float(budget_s))
 
@@ -2804,6 +2964,7 @@ def solve_contract(
                     history=history,
                     stats={
                         "total_cuts": len(lib),
+                        "terminal": obs.terminal(outcome, expired=monotonic() >= deadline),
                         "witness_hub_total": len(witness_hub),
                         "witness_hub_hits": witness_hub.stats["lookup_hits"],
                         "hardware": hw.to_dict(),
@@ -2838,10 +2999,11 @@ def solve_contract(
             resolved_q = outcome.resolved_q or norm_q
             cur_wit = outcome.witness
             manifest = cur_wit.manifest
-            resolved_er = (
-                list(resolved_q["空地"][0]) if resolved_q.get("空地") else round_er
-            )
             is_219 = _is_full_219_factory(resolved_q)
+            # 子块的保留区只是交集，不能据此把它升级成全局目标。
+            resolved_er = (
+                list(resolved_q["空地"][0]) if is_219 and resolved_q.get("空地") else round_er
+            )
             verify_dir = (
                 (cfg.out_dir / "verify")
                 if (ckpt is not None and cfg.out_dir is not None)
@@ -3119,14 +3281,19 @@ def scan_44_widths(
         best_feasible_w: int | None = None
         completed_map: dict[str, dict[str, Any]] = {}
         if ckpt is not None and cfg.resume:
-            if ckpt.state.get("best_width_44") is not None:
-                best_feasible_w = int(ckpt.state["best_width_44"])
+            best = ckpt.load_best_result(total_cuts=len(lib))
+            if best is not None and best.certified and best.stats.get("width_44") is not None:
+                best_feasible_w = int(best.stats["width_44"])
             completed_map = dict(ckpt.state.get("completed_widths") or {})
 
         step = -1 if start_w >= min_w else 1
         for w in range(int(start_w), int(min_w) + step, step):
             w_key = str(w)
             prev = completed_map.get(w_key)
+            if prev and prev.get("status") == "FEASIBLE" and (
+                best_feasible_w is None or best_feasible_w > w
+            ):
+                prev = None
             if prev is not None and (
                 prev.get("status") == "FEASIBLE"
                 or prev.get("proven_infeasible") is True
@@ -3300,6 +3467,10 @@ def optimize_219_empty_rect(
             rw, rh = (er_list[0], er_list[1]) if len(er_list) == 2 else (er_list[2], er_list[3])
 
             prev = completed_cands.get(r_key)
+            if prev and prev.get("status") == "FEASIBLE" and (
+                best_result is None or best_result.best_score < tuple(prev.get("score") or (0, 0))
+            ):
+                prev = None
             if prev is not None and (
                 (prev.get("status") == "FEASIBLE" and prev.get("certified") is True)
                 or prev.get("proven_infeasible") is True
@@ -3425,6 +3596,16 @@ def optimize_219_empty_rect(
             lib.close()
 
 
+def _parse_split_caps(raw: str) -> tuple[int, ...]:
+    try:
+        caps = tuple(int(value) for value in raw.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("按层给出以逗号分隔的台数上限") from exc
+    if any(n < 1 for n in caps):
+        raise argparse.ArgumentTypeError("每层的分块上限都必须大于零")
+    return caps
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="重写.solver",
@@ -3456,7 +3637,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--root-k",
         type=int,
         default=None,
-        help="显式指定根层分块数 K（默认由 K_max=8 可选槽位自动决定）",
+        help="固定根层分块数，默认按问题规模尝试不同粒度",
+    )
+    parser.add_argument(
+        "--split-caps",
+        type=_parse_split_caps,
+        default=None,
+        help="逐层限制切分后的制造机台数，最后一层只直摆。例如 22,8 表示先切至多 22 台的大区，再切至多 8 台的终末块",
     )
     parser.add_argument(
         "--max-recursion-depth",
@@ -3537,6 +3724,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument("--budget", type=float, default=30, help="求解预算秒数（默认: 30）")
+    parser.add_argument("--search-mode", choices=("tasks", "timed"), default="timed",
+                        help="tasks 逐任务发放工作量，timed 用于旧定时策略对照")
+    parser.add_argument("--plan-work", type=float, default=TaskLimits.plan,
+                        help="一次完整规划可申请的 CP-SAT 确定性工作量")
+    parser.add_argument("--leaf-work", type=float, default=TaskLimits.leaf,
+                        help="初次逐格精确任务的确定性工作量，未决重试可增加")
+    parser.add_argument("--task-limit", type=int, help="任务模式下每条车道的任务次数上限")
     parser.add_argument(
         "--workers",
         type=int,
@@ -3550,10 +3744,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="节点可用总 CPU 核数上限（覆盖自动探测）",
     )
     parser.add_argument(
+        "--medium-probe",
+        choices=("split", "hybrid"),
+        default="split",
+        help="中等块默认直接切分。hybrid 显式试用逐格求解与一核原生辅助",
+    )
+    parser.add_argument(
         "--mem-gib",
         type=float,
         default=None,
-        help="节点可用内存 GiB 上限（覆盖自动探测）",
+        help="并发调度使用的内存预算 GiB，系统进程组上限由运行脚本的 MEM 指定",
     )
     parser.add_argument(
         "--portfolio-lanes",
@@ -3634,6 +3834,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.max_recursion_depth is not None and args.max_recursion_depth < 0:
         parser.error("--max-recursion-depth 不能为负")
 
+    if args.split_caps and args.max_recursion_depth not in (None, len(args.split_caps)):
+        parser.error("--split-caps 的层数须与 --max-recursion-depth 一致")
     eff_run_dir = args.run_dir if args.run_dir is not None else args.out_dir
     if args.resume and eff_run_dir is None:
         parser.error("使用 --resume 时必须同时指定 --run-dir（或 --out-dir）")
@@ -3680,6 +3882,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         workers=auto_hw.total_cores,
         total_workers=auto_hw.total_cores,
         mem_gib=auto_hw.mem_gib,
+        medium_probe=args.medium_probe,
+        split_caps=args.split_caps,
+        search_mode=args.search_mode,
+        plan_work=args.plan_work,
+        leaf_work=args.leaf_work,
+        task_limit=args.task_limit,
         portfolio_lanes=args.portfolio_lanes,
         subblock_pool_workers=args.subblock_workers,
         threads_per_leaf=args.leaf_threads,
@@ -3828,7 +4036,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _log_progress(
             cfg,
             f"contract-done status={res.status} certified={res.certified} "
-            f"score={list(res.best_score)} cuts={len(lib)}(+{res.cuts_recorded}) "
+            f"score={list(res.best_score)} cuts={len(lib)} library_delta={res.cuts_recorded} "
+            f"self_generated_cuts={res.stats.get('self_generated_cuts')} imported_cuts={res.stats.get('imported_cuts')} "
             f"elapsed={res.elapsed_s:.2f}s",
         )
         payload = {
@@ -3839,10 +4048,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             **res.verification_metadata(),
             "verified_empty_rect": res.verified_empty_rect,
             "cuts_recorded": res.cuts_recorded,
+            "library_delta": res.cuts_recorded,
             "total_cuts": len(lib),
             "witness_hub_hits": int(res.stats.get("witness_hub_hits", 0)),
+            **{
+                k: res.stats[k]
+                for k in (
+                    "run_id",
+                    "self_generated_cuts",
+                    "imported_cuts",
+                    "preinstalled_cuts",
+                    "cut_intercept_hits",
+                    "child_terminals",
+                    "terminal",
+                )
+                if k in res.stats
+            },
             "shard_id": cfg.shard_id,
             "num_shards": cfg.num_shards,
+            "lease_slots": res.stats.get("lease_slots", []),
             "hardware": res.stats.get("hardware"),
             "resumed": bool(res.stats.get("resumed_from_checkpoint", False)),
             "elapsed_s": round(res.elapsed_s, 3),

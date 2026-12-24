@@ -32,6 +32,14 @@ bool bendPins=false;
 int cutAxis=-1,cutAt=-1;
 int directMode=2; bool allowBoundaryBridge=true; bool ignorePower=false;
 bool softRoutes=false; double conflictWeight=25;
+// Motion is an explicit property of the request. A core and its mouths
+// form one rigid assembly. Other type-5 obstacles never become movable.
+struct FacilityMotion{
+    int core=-1,reserve=-1;
+    bool rotate=false,fullWalls=false;
+    int ox=0,oy=0,rootW=0,rootH=0;
+    bool enabled() const {return core>=0 || reserve>=0;}
+} motion;
 int stride,xmax,low,high,rightEdge,gridSize,dx[4],xstep[4]={0,1,0,-1},ystep[4]={-1,0,1,0};
 int at(int x,int y){return (y-low+1)*stride+x+1;}
 int xx(int c){return c%stride-1;}
@@ -61,6 +69,15 @@ void read_state(string path,State&s){
     for(int i=0;i<n;i++){Body b;f>>b.type>>b.x>>b.y>>b.bw>>b.bh>>b.d;s.body.push_back(b);}
     for(int i=0;i<m;i++){Net n;int l;f>>n.a>>n.b>>n.mat>>l;while(l--){int x,y;f>>x>>y;n.path.push_back(at(x,y));}s.nets.push_back(n);}
     if(!f)throw runtime_error("state records");
+    string marker;
+    if(f>>marker){
+        if(marker!="MOTION" || !(f>>motion.core>>motion.reserve>>motion.rotate
+                >>motion.fullWalls>>motion.ox>>motion.oy>>motion.rootW>>motion.rootH))
+            throw runtime_error("invalid facility motion");
+        for(auto [i,type]:{pair{motion.core,6},pair{motion.reserve,5}})
+            if(i < -1 || i>=n || (i>=0 && s.body[i].type!=type))
+                throw runtime_error("invalid facility index");
+    }
 }
 void save(const State&s,string path){
     ofstream f(path+".new");f<<xmax<<" "<<low<<" "<<high<<" "<<s.body.size()<<" "<<s.nets.size()<<"\n";
@@ -96,6 +113,21 @@ struct Weights{double length=.16, cross=.10, power=55, miss=64,poles=.40;};
 Weights weights;
 vector<double> rowPrice; vector<int> envelope; double gravity=0,spillPrice=0,trimPrice=0; int trimAt=0;
 vector<int> ports(const Body&u,bool output);
+bool isJunction(const Body& b){return b.type==8 || b.type==9;}
+
+// d is the direction of flow, including at a receiving mouth.
+bool acceptsDirection(const Body& b,int d,bool out){
+    if((b.type==8 && out) || (b.type==9 && !out) || (bendPins && b.type==4))
+        return d!=(b.d+2)%4;
+    return d==b.d;
+}
+bool directAllowed(const Body& a,const Body& b){
+    if(isJunction(a) || isJunction(b))return true;
+    if((a.type==4 || b.type==4) && a.type<8 && b.type<8)return true;
+    if(b.type==11)return directMode>=1 && (a.type==0 || a.type==1 || a.type==7);
+    if(a.type==10)return directMode>=2 && (b.type==1 || b.type==7);
+    return false;
+}
 // Count usable machine mouths independently of temporary track assignment.
 // A directly adjacent edge transport is a valid first or last cell.
 double contactPenalty(const State& s){
@@ -123,7 +155,8 @@ double contactPenalty(const State& s){
                         if(find(pp.begin(),pp.end(),adj)!=pp.end()){extPin=true;break;}
                     }
                 }
-                open+=j==-1||extPin||(j>=0 && s.body[j].type==4 && s.body[j].d==b.d);
+                open+=j==-1 || extPin || (j>=0 && (isJunction(s.body[j]) || s.body[j].type==4)
+                    && acceptsDirection(s.body[j],b.d,!out));
             }
             deficit+=max(0,degree[i][out]-open);
         }
@@ -133,12 +166,11 @@ double contactPenalty(const State& s){
 // Retain a routed port if sliding its machine still leaves the same physical
 // endpoint. This also transports intact routes inside a group translation.
 bool endpointOK(const Body& b,int cell,int d,bool out){
-    if(!hits(cell,b))return false;
-    if(bendPins && b.type==4)return d!=(b.d+2)%4;
-    if(b.type==8 && out) return d!=(b.d+2)%4;
-    if(b.type==9 && !out) return d!=(b.d+2)%4;
-    if(d!=b.d)return false;
-    auto pp=ports(b,out);return find(pp.begin(),pp.end(),cell)!=pp.end();
+    if(!acceptsDirection(b,d,out))return false;
+    if(isJunction(b) || (b.type==4 && bendPins))return hits(cell,b);
+    // Virtual endpoints lie one cell OUTSIDE the grid, not inside b.
+    auto pp=ports(b,out);
+    return find(pp.begin(),pp.end(),cell)!=pp.end();
 }
 void evaluate(State&s){
     s.depths.assign(high-low,0);s.unpowered.clear();s.missing.clear();
@@ -262,22 +294,24 @@ struct Router{
         int toDir=n.b<0?1:(s.body[n.b].d+destOffset)%4;
         if(a.type==8)sourceDir=(sourceDir+4+ri(3)-1)%4;
         int xmin=rightEdge-1,xhi=rightEdge-1,ymin=low,yhi=high-1;
-        // A boundary pin or exterior seam belt can connect directly in l==2 steps
-        // when directMode permits non-transport mouths at the block boundary.
-        if(n.b>=0 && sourceDir==toDir){
+        // A junction itself is transport. A touching pair of physical ports
+        // needs no intermediate belt, including on the boundary.
+        if(n.b>=0 && directAllowed(a,s.body[n.b])){
             const auto& b=s.body[n.b];
-            bool legacyPin=(a.type==4 || b.type==4) && a.type<8 && b.type<8;
-            bool outDirect=(directMode>=1 && b.type==11 && (a.type==0 || a.type==1 || a.type==7));
-            bool inDirect=(directMode>=2 && a.type==10 && (b.type==1 || b.type==7));
-            if(legacyPin || outDirect || inDirect){
-                auto outs=ports(a,true);shuffle(outs.begin(),outs.end(),rng);
-                auto inputs=ports(b,false);
+            auto outs=ports(a,true);
+            auto inputs=ports(b,false);
+            for(int k=0;k<(a.type==8 ? 4 : 1);++k){
+                int d=(sourceDir+k)%4;
+                if(!acceptsDirection(a,d,true) || !acceptsDirection(b,d,false))continue;
+                if(b.type==4 && d!=toDir)continue;
+                shuffle(outs.begin(),outs.end(),rng);
                 for(int c:outs){
-                    int e=c+dx[sourceDir];
-                    if(g.hasPort(c,sourceDir) || g.hasPort(e,(sourceDir+2)%4))continue;
-                    if(find(inputs.begin(),inputs.end(),e)!=inputs.end()){
-                        n.path={c,e};g.add(n.path);return true;
-                    }
+                    int e=c+dx[d];
+                    if(find(inputs.begin(),inputs.end(),e)==inputs.end())continue;
+                    if(g.hasPort(c,d) || g.hasPort(e,(d+2)%4))continue;
+                    n.path={c,e};
+                    g.add(n.path);
+                    return true;
                 }
             }
         }
@@ -357,6 +391,60 @@ struct Router{
 };
 bool bounding(const Body&u){return u.x>=0&&u.y>=low&&u.x2()<rightEdge&&u.y2()<high;}
 struct Search{
+    int facilityMoves=0;
+    bool changedFacility=false;
+    // A moved core may expose another port on the same face. Keep the
+    // assigned material, face and direction, only change the local offset.
+    bool slidePort(State& s,vector<char>& moved){
+        vector<int> mouths;
+        for(int i=0;i<int(s.body.size());++i)if(s.body[i].type==7)mouths.push_back(i);
+        if(mouths.empty())return false;
+        int index=mouths[ri(mouths.size())];
+        auto& pin=s.body[index];
+        const auto& core=s.body[motion.core];
+        int side=pin.x==core.x?3:pin.x==core.x2()?1:pin.y==core.y?0:2;
+        int offset=pin.d==side ? 1+3*ri(3) : 1+ri(7);
+        int& coord=side%2 ? pin.y : pin.x;
+        int next=(side%2 ? core.y : core.x)+offset;
+        if(coord==next)return false;
+        coord=next;
+        moved[index]=1;
+        changedFacility=true;
+        return true;
+    }
+    bool moveFacility(State& s,vector<char>& moved){
+        bool core=motion.core>=0 && (motion.reserve<0 || ri(2));
+        if(core && ri(3)==0)return slidePort(s,moved);
+        int index=core?motion.core:motion.reserve;
+        auto& u=s.body[index];
+        Body old=u;
+        int turns=core && motion.rotate && ri(2) ? 1+ri(3) : 0;
+        if(turns){
+            u.d=(u.d+turns)%4;
+        }else{
+            int d=ri(4);
+            u.x+=xstep[d]; u.y+=ystep[d];
+            if(!bounding(u))return false;
+        }
+        if(motion.fullWalls){
+            int x=motion.ox+u.x,y=motion.oy+u.y;
+            if(x<2 || y+u.h()>motion.rootH-2)return false;
+            if(!core && x==2 && y+u.h()==motion.rootH-2)return false;
+        }
+        moved[index]=1;
+        if(core){
+            for(int i=0;i<int(s.body.size());++i){
+                auto& pin=s.body[i];
+                if(pin.type!=7)continue;
+                int x=pin.x-old.x,y=pin.y-old.y;
+                for(int k=0;k<turns;++k){int t=x;x=old.w()-1-y;y=t;}
+                pin.x=u.x+x;pin.y=u.y+y;pin.d=(pin.d+turns)%4;
+                moved[i]=1;
+            }
+        }
+        changedFacility=true;
+        return true;
+    }
     Router router; State best,cur,closest; double closestTie=1e30;string prefix;int bestArea=1000000,partialDefects=1000000,bestSky=1000000;double bestTie=1e12;
     array<double,8> profileBest{1e12,1e12,1e12,1e12,1e12,1e12,1e12,1e12};
     int iter=0,changes=0,feasible=0,accepted=0; Clock::time_point start=Clock::now();
@@ -659,15 +747,25 @@ struct Search{
     bool propose(State&s,double temp){
         vector<char> moved(s.body.size()),rip(s.nets.size()),keep(s.nets.size());int op=ri(100);
         if(s.nets.empty())op=42;
-        if(op<72 && none_of(s.body.begin(),s.body.end(),[](const Body& b){
+        changedFacility=false;
+        bool onlySites=op<72 && none_of(s.body.begin(),s.body.end(),[](const Body& b){
             return b.type==1 || b.type==2 || b.type==8 || b.type==9;
-        }))op=80;
+        });
+        if(onlySites && !motion.enabled())op=80;
         if(op<72){
-            if(op<9){if(!scatterMove(s,moved))return false;}
+            if(motion.enabled() && (onlySites || ri(8)==0)){
+                if(!moveFacility(s,moved))return false;
+            }
+            else if(op<9){if(!scatterMove(s,moved))return false;}
             else if(op<19){if(!clusterMove(s,moved,keep))return false;}
             else if(!bodyMove(s,moved,temp))return false;
             for(int i=0;i<(int)s.body.size();i++)if(moved[i]&&s.body[i].type!=3)
-                for(int j=0;j<(int)s.body.size();j++)if(i!=j&&s.body[j].type!=3&&overlaps(s.body[i],s.body[j]))return false;
+                for(int j=0;j<(int)s.body.size();j++){
+                    if(i==j || s.body[j].type==3)continue;
+                    if((i==motion.core && s.body[j].type==7) ||
+                       (j==motion.core && s.body[i].type==7))continue;
+                    if(overlaps(s.body[i],s.body[j]))return false;
+                }
             if(intensive){
                 for(int j=0;j<(int)s.nets.size();++j){
                     auto& n=s.nets[j];if(n.b<0 || n.path.size()<2 || keep[j] || (!moved[n.a]&&!moved[n.b]))continue;
@@ -675,7 +773,9 @@ struct Search{
                     for(auto [sx,sy]:{pair{0,0},pair{a.x-cur.body[n.a].x,a.y-cur.body[n.a].y},
                                         pair{b.x-cur.body[n.b].x,b.y-cur.body[n.b].y}}){
                         int offset=sy*stride+sx;
-                        bool inside=all_of(n.path.begin(),n.path.end(),[&](int c){
+                        // Only the routed interior must stay within the frame.
+                        // Endpoint positions are validated by their own port sets.
+                        bool inside=all_of(n.path.begin()+1,n.path.end()-1,[&](int c){
                             return xx(c)+sx>=0 && xx(c)+sx<rightEdge && yy(c)+sy>=low && yy(c)+sy<high;
                         });
                         if(!inside)continue;
@@ -776,11 +876,13 @@ struct Search{
             double delta=s.score-cur.score+min(intensive?8.:85.,sinceValid*.002)*(ns-nc);
             if(delta<=0 || rnd()<exp(-delta/temp)){
                 cur=move(s);accepted++;
+                if(changedFacility && ++facilityMoves==1)cerr<<"facility_moves 1\n";
                 if(ns==0){if(sinceValid>100||ri(1100)==0)recent=cur;sinceValid=0;}
             }
             if(!cur.missing.empty()||!cur.unpowered.empty()||cur.conflicts)++sinceValid;
             if(sinceValid>150000&&bestSky<1000000){cur=recent;evaluate(cur);sinceValid=0;}
         }
+        if(motion.enabled())cerr<<"facility_moves "<<facilityMoves<<"\n";
         cerr<<"ITERATIONS "<<iter<<" FEASIBLE "<<feasible<<"\n";
         if(bestSky==1000000){
             cerr<<"last state: "<<cur.missing.size()<<" unrouted, "<<cur.unpowered.size()<<" unpowered; "<<cur.conflicts<<" track conflicts; routes";

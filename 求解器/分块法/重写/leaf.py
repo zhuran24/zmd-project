@@ -22,8 +22,11 @@ from typing import Any
 
 from ortools.sat.python import cp_model as cp
 
+from . import observation as obs
+from .work import Work
 from .workers import enter_worker, stop_worker, worker_directory, writer_fds
 from .spec import (
+    pole_covers_rect as _pole_covers_unit_rect,
     BOX_MAX_INLETS,
     CORE_INLET_TOTAL,
     CORE_OUTLET_OFFSETS,
@@ -47,6 +50,7 @@ from .spec import (
     validate_subblock_contract,
     wall_port_rect,
 )
+from .facilities import FIXED, Mobility, Placement
 
 TRANSPORT_KINDS: frozenset[str] = frozenset(
     {"传送带", "桥接器", "分流器", "汇流器", "物品准入口"}
@@ -60,6 +64,8 @@ _LOWER_SRC = _LOWER_DIR / "src"
 # 下层启发式两阶段流水线计数（初始摆位 positions + 走线修复 router）与单次 router 内置重启轮数（与 CLI 参数同源）
 _HEUR_PIPELINE_STAGES: int = 2
 _ROUTER_RESTARTS_PER_TRIAL: int = 3
+# 本机的初始降温标尺，只影响温度变化。任务结束仍由精确求解或已有答案决定。
+_NATIVE_SECONDS_PER_WORK = 1.0
 # 单核分摊下启用 C++ router || 精确 CP-SAT 分时双路竞速的最小刚体数（<=2 刚体极小块直走进程内 CP-SAT）
 _MIN_RIGIDS_SINGLE_CORE_RACE: int = 3
 
@@ -93,6 +99,7 @@ class LeafWitness:
     bodies: list[dict[str, Any]] = field(default_factory=list)
     engine: str = "exact"
     witness_id: str | None = None
+    placement: Placement | None = None
 
 
 @dataclass
@@ -117,15 +124,6 @@ def _pole_cells(pt: tuple[int, int]) -> set[tuple[int, int]]:
     px, py = int(pt[0]), int(pt[1])
     pw, ph = UNIT_SIZES["供电桩"]
     return {(px + dx, py + dy) for dx in range(pw) for dy in range(ph)}
-
-
-def _pole_covers_unit_rect(
-    pole: tuple[int, int], rect: tuple[int, int, int, int]
-) -> bool:
-    px, py = int(pole[0]), int(pole[1])
-    rx, ry, rw, rh = rect
-    # 2x2 供电桩以自身为中心向四周外扩 5 格构成 12x12 供电场：[px-5 .. px+6] x [py-5 .. py+6]
-    return rx - 6 <= px <= rx + rw + 4 and ry - 6 <= py <= ry + rh + 4
 
 
 def _extract_powered_unit_rects(witness: LeafWitness) -> list[tuple[int, int, int, int]]:
@@ -1391,6 +1389,8 @@ def _try_heuristic_lower(
     workers: int = 1,
     base_seed: int = 17,
     per_seed_cap_s: float | None = None,
+    mobility: Mobility = FIXED,
+    cooling_window_s: float | None = None,
 ) -> list[LeafWitness]:
     """调用原生 C++ `router.cpp` 抢正例见证（支持 `forbidden_poles / forbid_mouth_cells / forbid_bridge_cells` 净化过滤，超时/失败 0 假割）。"""
     deadline = monotonic() + max(0.0, budget_s)
@@ -1401,7 +1401,7 @@ def _try_heuristic_lower(
     if str(_LOWER_SRC) not in sys.path:
         sys.path.insert(0, str(_LOWER_SRC))
     from placement import positions  # type: ignore
-    from network import network, save_state, solution  # type: ignore
+    from network import network, save_state, solution, SearchMiss, InvalidCandidate  # type: ignore
 
     router_bin = native_router_binary()
     if deadline <= monotonic():
@@ -1428,13 +1428,17 @@ def _try_heuristic_lower(
     if pmode in ("relaxed_ignore", "fixed_shared"):
         base_env["REAL_IGNORE_POWER"] = "1"
 
-    p_trial = _prepare_lower_problem(p_block)
+    p_initial = _prepare_lower_problem(p_block)
+    starts = []
     with worker_directory("leaf-heur-") as tdir:
         active: list[dict[str, Any]] = []
         trial_idx = 0
+        launches = 0
+        setup_s = 0.0
+        first_phase_s = None
 
         def _launch_one() -> bool:
-            nonlocal trial_idx
+            nonlocal trial_idx, launches, setup_s, first_phase_s
             while monotonic() < deadline:
                 cur_trial = trial_idx
                 trial_idx += 1
@@ -1442,7 +1446,19 @@ def _try_heuristic_lower(
                 rem_now = deadline - monotonic()
                 if rem_now <= 0.0:
                     return False
+                setup_start = monotonic()
                 try:
+                    p_trial = p_initial
+                    if mobility.active:
+                        pose = Placement.read(q_norm, mobility)
+                        if cur_trial:
+                            pose = Placement.sample(q_norm, mobility, seed)
+                            try:
+                                start_q = pose.checked(q_norm, mobility)
+                            except ValueError as exc:
+                                raise SearchMiss(str(exc)) from exc
+                            p_trial = _prepare_lower_problem(q_to_block_problem(start_q))
+                        p_trial = dict(p_trial, _mobility=mobility)
                     units, nets, fixed = network(p_trial, False, seed)
                     positions(
                         {"plot": [x0, y0, x0 + w - 1, y0 + h - 1]},
@@ -1450,10 +1466,14 @@ def _try_heuristic_lower(
                         nets,
                         fixed,
                         seed,
-                        rem_now / _HEUR_PIPELINE_STAGES,
+                        (deadline - monotonic()) / _HEUR_PIPELINE_STAGES,
                     )
-                except Exception:
+                except SearchMiss:
+                    if any(slot["proc"].poll() is not None for slot in active):
+                        return False
                     continue
+                finally:
+                    setup_s += monotonic() - setup_start
                 rem_after = deadline - monotonic()
                 if rem_after <= 0.0:
                     return False
@@ -1464,6 +1484,7 @@ def _try_heuristic_lower(
                 best_file.unlink(missing_ok=True)
                 mats = save_state(start_file, p_trial, units, nets)
 
+                rem_after = deadline - monotonic()
                 left_w = max(1, want_w - len(witnesses))
                 default_cap = rem_after / float(left_w)
                 run_s = (
@@ -1471,37 +1492,40 @@ def _try_heuristic_lower(
                     if (per_seed_cap_s is not None and per_seed_cap_s > 0.0)
                     else default_cap
                 )
-                if run_s <= 0.0:
+                if run_s < 0.001:
                     return False
                 router_restarts = _ROUTER_RESTARTS_PER_TRIAL
-                restart_s = run_s / router_restarts
+                window = run_s if cooling_window_s is None else min(run_s, cooling_window_s)
+                restart_s = window / router_restarts
+                if first_phase_s is None:
+                    first_phase_s = restart_s
                 soft_flag = "1" if (cur_trial % router_restarts == 1) else "0"
                 trial_env = dict(base_env)
                 # 若存在局部 forbid_mouth_cells，交替尝试全退带 direct_mode="none" 以保证 0 禁顶口冲突
                 if has_mouth_forbids and (cur_trial % _HEUR_PIPELINE_STAGES == 1):
                     trial_env["REAL_DIRECT_MODE"] = "none"
-                try:
-                    with open(err_file, "wb") as err_fh:
-                        proc = subprocess.Popen(
-                            [
-                                str(router_bin),
-                                str(start_file),
-                                str(prefix_file),
-                                str(seed),
-                                str(round(max(0.01, run_s), 3)),
-                                str(router_restarts),
-                                str(round(max(0.01, restart_s), 3)),
-                                "0",
-                                soft_flag,
-                                "fit",
-                            ],
-                            stdout=subprocess.DEVNULL,
-                            stderr=err_fh,
-                            env=trial_env,
-                            pass_fds=writer_fds(),
-                        )
-                except Exception:
-                    continue
+                with open(err_file, "wb") as err_fh:
+                    proc = subprocess.Popen(
+                        [
+                            str(router_bin),
+                            str(start_file),
+                            str(prefix_file),
+                            str(seed),
+                            str(run_s),
+                            str(router_restarts),
+                            str(restart_s),
+                            "0",
+                            soft_flag,
+                            "fit",
+                        ],
+                        stdout=subprocess.DEVNULL,
+                        stderr=err_fh,
+                        env=trial_env,
+                        pass_fds=writer_fds(),
+                    )
+                launches += 1
+                if mobility.active:
+                    starts.append((pose.core, pose.reserve))
                 active.append(
                     {
                         "proc": proc,
@@ -1516,10 +1540,16 @@ def _try_heuristic_lower(
             return False
 
         try:
-            for _ in range(par_lanes):
-                if not _launch_one():
-                    break
 
+            def fill_lanes():
+                while len(active) < par_lanes and monotonic() < deadline:
+                    # 起点准备也耗时。已有进程返回就先收结果，避免让真解等到剩余起点全部建好。
+                    if any(slot["proc"].poll() is not None for slot in active):
+                        break
+                    if not _launch_one():
+                        break
+
+            fill_lanes()
             while active and len(witnesses) < want_w:
                 made_progress = False
                 still_running: list[dict[str, Any]] = []
@@ -1541,15 +1571,23 @@ def _try_heuristic_lower(
                         if slot["err_file"].is_file()
                         else b""
                     )
+                    if rc != 0:
+                        raise RuntimeError(
+                            f"router 退出码 {rc}\n{err_bytes.decode(errors='replace')}"
+                        )
                     if (
-                        rc == 0
-                        and best_file.is_file()
+                        best_file.is_file()
                         and re.search(rb"FEASIBLE [1-9]", err_bytes) is not None
                     ):
                         try:
                             bodies, paths = solution(
                                 best_file, slot["p_trial"], slot["units"], slot["mats"]
                             )
+                            actual = q_norm
+                            final_pose = None
+                            if mobility.active:
+                                final_pose = Placement.from_native(bodies, mobility)
+                                actual = final_pose.checked(q_norm, mobility)
                             if pmode in ("relaxed_ignore", "fixed_shared"):
                                 bodies = [
                                     {**b, "active": False}
@@ -1557,36 +1595,118 @@ def _try_heuristic_lower(
                                     else b
                                     for b in bodies
                                 ]
-                            paths_clean = _clean_raw_nets_bfs(
-                                q_norm, slot["p_trial"], bodies, paths
-                            )
+                            resolved = q_to_block_problem(actual) if mobility.active else slot["p_trial"]
+                            paths_clean = _clean_raw_nets_bfs(actual, resolved, bodies, paths)
                             wit = _build_leaf_witness(
-                                q_norm, slot["p_trial"], bodies, paths_clean, engine="heuristic"
+                                actual, resolved, bodies, paths_clean, engine="heuristic"
                             )
                             wit = _relocate_exterior_poles_to_free_interior(
-                                q_norm, wit, budget_s=max(0.01, deadline - monotonic())
+                                actual, wit, budget_s=max(0.01, deadline - monotonic())
                             )
-                            verify_leaf_contract_in_memory(q_norm, wit)
+                            verify_leaf_contract_in_memory(actual, wit)
+                            wit.placement = final_pose
                             sig = tuple(p["口坐标"] for p in wit.pins)
                             if sig not in seen_pin_sigs:
                                 seen_pin_sigs.add(sig)
                                 witnesses.append(wit)
-                        except Exception:
-                            pass
-
+                        except (InvalidCandidate, ValueError) as exc:
+                            obs.emit("rejected_witness", reason=str(exc))
                 active = still_running
                 if len(witnesses) >= want_w or monotonic() >= deadline:
                     break
-                while len(active) < par_lanes and monotonic() < deadline:
-                    if not _launch_one():
-                        break
+                fill_lanes()
                 if active and not made_progress:
-                    sleep(0.01)
+                    sleep(min(0.01, max(0.0, deadline - monotonic())))
         finally:
             for slot in active:
                 _terminate_popen_safely(slot["proc"])
+            if obs.enabled():
+                progress = []
+                moved = 0
+                for f in sorted(tdir.glob("*.stderr")):
+                    moves = 0
+                    for line in f.read_text(errors="replace").splitlines():
+                        if line.startswith("facility_moves "):
+                            moves = int(line.split()[-1])
+                            continue
+                        match = re.fullmatch(
+                            r"partial (\d+) missing (\d+) unpowered (\d+) conflicts (\d+)", line
+                        )
+                        if match:
+                            total, missing, unpowered, conflicts = map(int, match.groups())
+                            progress.append((total, missing, unpowered, conflicts))
+                    moved += moves
+                if witnesses:
+                    progress.append((0, 0, 0, 0))
+                best = min(progress) if progress else None
+                obs.emit(
+                    "native",
+                    frame=q_norm["框"],
+                    seed=base_seed,
+                    trials=launches,
+                    phase_s=first_phase_s,
+                    seeds_attempted=trial_idx,
+                    facility_starts=starts,
+                    facility_moves=moved,
+                    setup_s=setup_s,
+                    best=(
+                        dict(zip(("total", "missing", "unpowered", "conflicts"), best))
+                        if best
+                        else None
+                    ),
+                    accepted=bool(witnesses),
+                    improvements=progress,
+                )
 
     return witnesses[:want_w]
+
+
+def _exact_search(qn, p_block, deadline, workers, *, proof_only=False, search_limit=None, work=None):
+    """找图优先用紧凑接法。只有否决才需验证未枚举的分汇选择。"""
+    from .spec import junction_review
+
+    model, _ = _load_exact_engine()
+    br = qn["边界规则"]
+    work = work or Work()
+    solver = cp.CpSolver()
+    solver.parameters.num_workers = max(1, int(workers))
+    if work.limit is not None:
+        # 短任务的目标是进入搜索。预处理只做一轮，免得全额花在探测上。
+        solver.parameters.cp_model_probing_level = 0
+        solver.parameters.max_presolve_iterations = 1
+    # 独立复证没有找首图的需求，直接选择所需范围，避免重复解紧凑模型。
+    items = junction_review(qn) if proof_only else {}
+    while True:
+        # 成品补搜枚举的是来源和去处的子集和。任意中间速率没有
+        # 穷尽时，即使补搜没有找到图也不能发出跨接法的否决。
+        complete = not br["allow_product_merge"] or not any(it in PRODUCTS for it in items)
+        if not work.remaining or monotonic() >= deadline or (proof_only and not complete):
+            return None, solver, cp.UNKNOWN
+        problem = dict(p_block, _free_junction_items=items) if items else p_block
+        b = model.Block(
+            problem, order=False, direct_mode=br["direct_mode"],
+            allow_boundary_bridge=br["allow_boundary_bridge"],
+            power_mode=qn["供电"]["mode"],
+        )
+        remaining = deadline - monotonic()
+        if search_limit is not None:
+            # 外部消融器用小题耗时标定的是 CP 搜索时间。建模仍从节点总时限扣除。
+            remaining = min(remaining, search_limit)
+        if remaining <= 0:
+            return b, solver, cp.UNKNOWN
+        solver.parameters.max_time_in_seconds = remaining
+        status = work.solve("junctions" if items else "exact", solver, b.m)
+        if status == cp.MODEL_INVALID:
+            raise ValueError(solver.response_stats())
+        if status != cp.INFEASIBLE:
+            return b, solver, status
+        if items:
+            return b, solver, cp.INFEASIBLE if complete else cp.UNKNOWN
+        if proof_only:
+            return b, solver, status
+        items = junction_review(qn)
+        if not items:
+            return b, solver, status
 
 
 def _solve_leaf_exact_inproc(
@@ -1597,41 +1717,19 @@ def _solve_leaf_exact_inproc(
     *,
     max_witnesses: int,
     workers: int,
+    work_limit: float | None = None,
 ) -> LeafResult:
     """进程内零预扣精确 CP-SAT 求解（内置 `forbid_bridge_cells`、BFS 最短路拉直与框外桩词典序内迁）。"""
     pmode = qn["供电"]["mode"]
     dmode = qn["边界规则"]["direct_mode"]
     allow_bridge = qn["边界规则"]["allow_boundary_bridge"]
-    exact_model, exact_driver = _load_exact_engine()
-    b = exact_model.Block(
-        p_block,
-        order=False,
-        direct_mode=dmode,
-        allow_boundary_bridge=allow_bridge,
-        power_mode=pmode,
-    )
-
-    rem = deadline - monotonic()
-    if rem <= 0.0:
-        return LeafResult(
-            status="UNKNOWN",
-            witnesses=[],
-            proven_infeasible=False,
-            power_mode=pmode,
-            direct_mode=dmode,
-            allow_boundary_bridge=allow_bridge,
-            elapsed_s=round(monotonic() - t0, 4),
-            engine="exact",
-            stats={"cp_status": "UNKNOWN", "reason": "budget_exhausted_before_cp"},
-        )
-
-    n_workers = max(1, int(workers))
+    _, exact_driver = _load_exact_engine()
+    # 逐格模型的预处理是串行的。工作量制让一个精确线程用完配额，
+    # 其余车道可以同时推进别的分法。原生找图和放宽证否仍独立竞速。
+    n_workers = 1 if work_limit is not None else max(1, int(workers))
     max_w = max(1, int(max_witnesses))
-    solver = cp.CpSolver()
-    solver.parameters.num_workers = n_workers
-    solver.parameters.max_time_in_seconds = rem
-    st = solver.solve(b.m)
-
+    work = Work(work_limit)
+    b, solver, st = _exact_search(qn, p_block, deadline, n_workers, work=work)
     if st == cp.INFEASIBLE:
         return LeafResult(
             status="INFEASIBLE",
@@ -1646,6 +1744,7 @@ def _solve_leaf_exact_inproc(
                 "cp_status": "INFEASIBLE",
                 "variables": len(b.m.proto.variables),
                 "constraints": len(b.m.proto.constraints),
+                **work.summary(),
             },
         )
 
@@ -1659,7 +1758,9 @@ def _solve_leaf_exact_inproc(
             allow_boundary_bridge=allow_bridge,
             elapsed_s=round(monotonic() - t0, 4),
             engine="exact",
-            stats={"cp_status": "UNKNOWN"},
+            stats={"cp_status": "UNKNOWN", "branches": solver.num_branches if work.calls else 0,
+                   "variables": len(b.m.proto.variables) if b is not None else 0,
+                   **work.summary()},
         )
 
     bodies, raw_nets, _ = exact_driver.decode(b, solver, prune_poles=True)
@@ -1676,19 +1777,19 @@ def _solve_leaf_exact_inproc(
         int(r["段"][0]) < int(r["段"][1]) and r.get("格") is None for r in qn["过界带"]
     )
 
-    while len(witnesses) < max_w and has_flex_seams and monotonic() < deadline:
+    while len(witnesses) < max_w and has_flex_seams and monotonic() < deadline and work.remaining:
         active_pin_vars = [v for _, _, _, _, _, v in b.pins if solver.value(v)]
         if not active_pin_vars:
             break
         b.m.add(sum(active_pin_vars) <= len(active_pin_vars) - 1)
         rem_loop = deadline - monotonic()
-        if rem_loop <= 0.0:
+        if rem_loop <= 0.0 or not work.remaining:
             break
         left_slots = max(1, max_w - len(witnesses))
         s_next = cp.CpSolver()
         s_next.parameters.num_workers = n_workers
         s_next.parameters.max_time_in_seconds = rem_loop / float(left_slots)
-        st_next = s_next.solve(b.m)
+        st_next = work.solve("alternate", s_next, b.m)
         if st_next not in (cp.OPTIMAL, cp.FEASIBLE):
             break
         solver = s_next
@@ -1713,7 +1814,7 @@ def _solve_leaf_exact_inproc(
         allow_boundary_bridge=allow_bridge,
         elapsed_s=round(monotonic() - t0, 4),
         engine="exact",
-        stats={"witness_count": len(witnesses), "winner": "exact_cp"},
+        stats={"witness_count": len(witnesses), "winner": "exact_cp", **work.summary()},
     )
 
 
@@ -1727,16 +1828,19 @@ def _racer_cpp_heur_entry(
     budget_s: float,
     max_w: int,
     seed: int,
+    mobility: Mobility = FIXED,
+    work_limit: float | None = None,
 ) -> None:
-    enter_worker(ppid, cores)
+    enter_worker(ppid, cores, graceful=True)
     try:
         wits = _try_heuristic_lower(
-            qn, p_block, budget_s, max_w, workers=n_threads, base_seed=seed
+            qn, p_block, budget_s, max_w, workers=n_threads, base_seed=seed, mobility=mobility,
+            cooling_window_s=work_limit * _NATIVE_SECONDS_PER_WORK if work_limit else None,
         )
         conn.send(("OK", wits))
     except BaseException as exc:
         try:
-            conn.send(("ERR", f"{type(exc).__name__}: {exc}"))
+            conn.send(("ERR", obs.exception_text()))
         except BaseException:
             pass
     finally:
@@ -1767,7 +1871,13 @@ def _racer_relax_prover_entry(
                 conn.send(("INFEASIBLE", "L1_plus"))
                 return
         except Exception:
-            pass
+            obs.emit(
+                "error",
+                terminal=obs.ERROR,
+                origin="relax_l1_plus",
+                traceback=obs.exception_text(),
+            )
+            raise
 
         rem = budget_s - (monotonic() - t0)
         if rem <= 0.0:
@@ -1795,7 +1905,7 @@ def _racer_relax_prover_entry(
             conn.send(("UNDETERMINED", "feasible_or_unknown"))
     except BaseException as exc:
         try:
-            conn.send(("ERR", f"{type(exc).__name__}: {exc}"))
+            conn.send(("ERR", obs.exception_text()))
         except BaseException:
             pass
     finally:
@@ -1814,6 +1924,7 @@ def _racer_exact_entry(
     p_block: dict[str, Any],
     budget_s: float,
     max_w: int,
+    work_limit: float | None = None,
 ) -> None:
     enter_worker(ppid, cores)
     try:
@@ -1825,11 +1936,12 @@ def _racer_exact_entry(
             t0,
             max_witnesses=max_w,
             workers=n_threads,
+            work_limit=work_limit,
         )
         conn.send(("RES", res))
     except BaseException as exc:
         try:
-            conn.send(("ERR", f"{type(exc).__name__}: {exc}"))
+            conn.send(("ERR", obs.exception_text()))
         except BaseException:
             pass
     finally:
@@ -1848,6 +1960,23 @@ def _order_cores_p_then_e(core_ids: Sequence[int]) -> list[int]:
         return sorted({int(c) for c in core_ids})
 
 
+def _race_cores(ordered, compete_relaxed, *, by_work):
+    """亲和集已按性能排序。只有精确搜索使用多线程时才给它保留多个核心。"""
+    if not ordered:
+        return [], [], []
+    if by_work:
+        exact = ordered[:1]
+        native = ordered[1:2] or exact
+        relaxed = (ordered[2:3] or native) if compete_relaxed else []
+    else:
+        exact = ordered[:max(1, len(ordered) - 1 - int(compete_relaxed))]
+        native = ordered[-1:]
+        relaxed = ordered[-2:-1] if len(ordered) > 2 else native
+        if not compete_relaxed:
+            relaxed = []
+    return exact, native, relaxed
+
+
 def solve_leaf(
     q: dict[str, Any],
     budget_s: float,
@@ -1856,6 +1985,9 @@ def solve_leaf(
     *,
     seed: int = 17,
     core_ids: Sequence[int] | None = None,
+    constructive_only: bool = False,
+    mobility: Mobility = FIXED,
+    work_limit: float | None = None,
 ) -> LeafResult:
     """先做算术筛，再在给定 CPU 集合内并发搜索。核数不足时几个求解进程分时运行。"""
     t0 = monotonic()
@@ -1867,7 +1999,8 @@ def solve_leaf(
     allow_bridge = qn["边界规则"]["allow_boundary_bridge"]
 
     # 0ms 算术 / Hall 区间 / L1+ 快筛（在无桩松弛流形上完备证死）
-    if _check_entry_arith_l1_plus_infeasible(qn):
+    mobility = mobility.for_block(qn)
+    if not mobility.active and _check_entry_arith_l1_plus_infeasible(qn):
         return LeafResult(
             status="INFEASIBLE",
             witnesses=[],
@@ -1881,7 +2014,7 @@ def solve_leaf(
         )
 
     total_budget = float(budget_s)
-    if total_budget <= 0.0:
+    if total_budget <= 0.0 or work_limit == 0:
         return LeafResult(
             status="UNKNOWN",
             witnesses=[],
@@ -1891,7 +2024,7 @@ def solve_leaf(
             allow_boundary_bridge=allow_bridge,
             elapsed_s=round(monotonic() - t0, 4),
             engine="exact",
-            stats={"reason": "non_positive_budget"},
+            stats={"reason": "non_positive_budget", **Work(work_limit).summary()},
         )
 
     deadline = t0 + total_budget
@@ -1900,17 +2033,48 @@ def solve_leaf(
     n_workers = len(ordered_c) if ordered_c else max(1, int(workers))
     p_block = q_to_block_problem(qn)
 
+    if constructive_only:
+        # 只用于独立核对原生引擎。递归求解不走此入口。
+        wits = _try_heuristic_lower(
+            qn,
+            p_block,
+            max(0.0, deadline - monotonic()),
+            max_w,
+            workers=n_workers,
+            base_seed=seed,
+            mobility=mobility,
+        )
+        return LeafResult(
+            status="FEASIBLE" if wits else "UNKNOWN",
+            witnesses=wits,
+            power_mode=pmode,
+            direct_mode=dmode,
+            allow_boundary_bridge=allow_bridge,
+            elapsed_s=monotonic() - t0,
+            engine="heuristic",
+            stats={
+                "winner": "cpp_heur" if wits else None,
+                "constructive_only": True,
+                "witness_count": len(wits),
+            },
+        )
+
     rigid_total = sum(int(v) for v in qn["规格"].values()) + len(qn["成品箱"])
     can_fork = "fork" in multiprocessing.get_all_start_methods()
-    if not can_fork or (n_workers == 1 and rigid_total < _MIN_RIGIDS_SINGLE_CORE_RACE):
-        return _solve_leaf_exact_inproc(
+    if not can_fork or (not mobility.active and n_workers == 1 and rigid_total < _MIN_RIGIDS_SINGLE_CORE_RACE):
+        result = _solve_leaf_exact_inproc(
             qn,
             p_block,
             deadline,
             t0,
             max_witnesses=max_w,
             workers=n_workers,
+            work_limit=work_limit,
         )
+        if mobility.active and result.proven_infeasible:
+            return LeafResult(status="UNKNOWN", elapsed_s=monotonic()-t0,
+                              stats={"reason": "fixed_pose_only"})
+        return result
 
     # E3_HybridRace: 只要 pmode != "relaxed_ignore"，任何并发核槽（含 2 核与 1 核槽）均 100% 保持三路竞速
     rem_race = deadline - monotonic()
@@ -1930,31 +2094,18 @@ def solve_leaf(
     ppid = os.getpid()
     racers: list[tuple[str, Connection, multiprocessing.Process]] = []
 
-    if pmode != "relaxed_ignore":
-        if len(ordered_c) >= 3:
-            c_heur = [ordered_c[-1]]
-            c_rel = [ordered_c[-2]]
-            c_ex = ordered_c[:-2]
-        elif len(ordered_c) == 2:
-            # 2 核槽 [c0, c1]：exact 独占首核 P 核 [c0]，cpp_heur 与 relax 共享尾核 [c1] 分时竞速（严格绑在 ordered_c 内零越界）
-            c_ex = [ordered_c[0]]
-            c_heur = [ordered_c[1]]
-            c_rel = [ordered_c[1]]
-        elif len(ordered_c) == 1:
-            # 1 核槽 [c0]：三路同绑 [c0] 由 OS 分时竞速，严禁空亲和集越界偷核
-            c_ex = [ordered_c[0]]
-            c_heur = [ordered_c[0]]
-            c_rel = [ordered_c[0]]
-        else:
-            c_heur = []
-            c_rel = []
-            c_ex = []
-        ex_threads = max(1, n_workers - 2)
+    compete_relaxed = pmode != "relaxed_ignore" and not mobility.active
+    c_ex, c_heur, c_rel = _race_cores(ordered_c, compete_relaxed, by_work=work_limit is not None)
+    ex_threads = 1 if work_limit is not None else max(1, n_workers - 1 - int(compete_relaxed))
+    if work_limit is not None:
+        obs.emit("race_allocation", exact=c_ex, native=c_heur, relaxed=c_rel)
+
+    if compete_relaxed:
 
         r_h, w_h = ctx.Pipe(duplex=False)
         p_h = ctx.Process(
             target=_racer_cpp_heur_entry,
-            args=(w_h, ppid, c_heur, 1, qn, p_block, rem_race, max_w, int(seed)),
+            args=(w_h, ppid, c_heur, 1, qn, p_block, rem_race, max_w, int(seed), mobility, work_limit),
             daemon=False,
         )
         r_r, w_r = ctx.Pipe(duplex=False)
@@ -1966,7 +2117,7 @@ def solve_leaf(
         r_e, w_e = ctx.Pipe(duplex=False)
         p_e = ctx.Process(
             target=_racer_exact_entry,
-            args=(w_e, ppid, c_ex, ex_threads, qn, p_block, rem_race, max_w),
+            args=(w_e, ppid, c_ex, ex_threads, qn, p_block, rem_race, max_w, work_limit),
             daemon=False,
         )
         p_h.start()
@@ -1977,21 +2128,16 @@ def solve_leaf(
         w_e.close()
         racers = [("cpp_heur", r_h, p_h), ("relax", r_r, p_r), ("exact", r_e, p_e)]
     else:
-        c_heur = [ordered_c[-1]] if ordered_c else []
-        # 当 n_workers == 1 且传入单核亲和集 ordered_c=[c0] 时，双路同绑 [c0] 由 OS 分时调度，严禁空亲和集越界偷核
-        c_ex = ordered_c[:-1] if len(ordered_c) >= 2 else (list(ordered_c) if ordered_c else [])
-        ex_threads = max(1, n_workers - 1)
-
         r_h, w_h = ctx.Pipe(duplex=False)
         p_h = ctx.Process(
             target=_racer_cpp_heur_entry,
-            args=(w_h, ppid, c_heur, 1, qn, p_block, rem_race, max_w, int(seed)),
+            args=(w_h, ppid, c_heur, 1, qn, p_block, rem_race, max_w, int(seed), mobility, work_limit),
             daemon=False,
         )
         r_e, w_e = ctx.Pipe(duplex=False)
         p_e = ctx.Process(
             target=_racer_exact_entry,
-            args=(w_e, ppid, c_ex, ex_threads, qn, p_block, rem_race, max_w),
+            args=(w_e, ppid, c_ex, ex_threads, qn, p_block, rem_race, max_w, work_limit),
             daemon=False,
         )
         p_h.start()
@@ -2009,7 +2155,10 @@ def solve_leaf(
     try:
         while alive_map:
             conns = [rc for rc, _ in alive_map.values()]
-            ready = wait_connections(conns, timeout=0.03)
+            remaining = deadline - monotonic()
+            ready = wait_connections(conns, timeout=max(0.0, min(remaining, 0.03)))
+            if not ready and monotonic() >= deadline:
+                break
             for rc in ready:
                 hit_tag = next(
                     (tg for tg, (c_obj, _) in alive_map.items() if c_obj is rc),
@@ -2025,6 +2174,11 @@ def solve_leaf(
                 rc.close()
                 pr.join(timeout=0.05)
 
+                if msg[0] in ("ERR", "EOF") or pr.exitcode not in (0, None):
+                    details = (
+                        msg[1] if msg[0] == "ERR" else f"未收到正常结果，退出码 {pr.exitcode}"
+                    )
+                    raise obs.failure(hit_tag, details, worker_pid=pr.pid, exitcode=pr.exitcode)
                 if hit_tag == "cpp_heur" and msg[0] == "OK":
                     w_list: list[LeafWitness] = msg[1] or []
                     if w_list:
@@ -2057,7 +2211,16 @@ def solve_leaf(
                     break
                 elif hit_tag == "exact" and msg[0] == "RES":
                     lr: LeafResult = msg[1]
-                    if lr.status in ("FEASIBLE", "INFEASIBLE"):
+                    if mobility.active and lr.status == "INFEASIBLE":
+                        # 精确模型只查入口位姿。它的否决不能排除原生搜索中的其他位姿。
+                        if work_limit is not None:
+                            lr.status = "UNKNOWN"
+                            lr.proven_infeasible = False
+                            lr.stats["reason"] = "fixed_pose_only"
+                            chosen_result = lr
+                            break
+                        continue
+                    if lr.status in ("FEASIBLE", "INFEASIBLE") or work_limit is not None:
                         lr.elapsed_s = round(monotonic() - t0, 4)
                         chosen_result = lr
                         break
@@ -2068,11 +2231,9 @@ def solve_leaf(
             for tg in list(alive_map.keys()):
                 rc_chk, pr_chk = alive_map[tg]
                 if not pr_chk.is_alive() and not rc_chk.poll():
-                    alive_map.pop(tg, None)
-                    try:
-                        rc_chk.close()
-                    except OSError:
-                        pass
+                    raise obs.failure(
+                        tg, f"无结果，退出码 {pr_chk.exitcode}", exitcode=pr_chk.exitcode
+                    )
     finally:
         for _, rc_all, pr_all in racers:
             stop_worker(pr_all)
@@ -2081,7 +2242,7 @@ def solve_leaf(
             except OSError:
                 pass
 
-    if chosen_result is not None:
+    if chosen_result is not None and (chosen_result.status != "UNKNOWN" or not partial_heur_wits):
         return chosen_result
 
     if partial_heur_wits:
@@ -2106,7 +2267,10 @@ def solve_leaf(
         allow_boundary_bridge=allow_bridge,
         elapsed_s=round(monotonic() - t0, 4),
         engine="exact",
-        stats={"cp_status": "UNKNOWN", "winner": "timeout"},
+        stats={
+            "cp_status": "UNKNOWN",
+            "winner": "timeout" if monotonic() >= deadline else "undetermined",
+        },
     )
 
 
@@ -2159,21 +2323,7 @@ def prove_relaxation_infeasible(
     if budget <= 0.0 or deadline <= monotonic():
         return False
 
-    exact_model, _ = _load_exact_engine()
-    p_rel = q_to_block_problem(qn)
-    b = exact_model.Block(
-        p_rel,
-        order=False,
-        direct_mode=qn["边界规则"]["direct_mode"],
-        allow_boundary_bridge=qn["边界规则"]["allow_boundary_bridge"],
-        power_mode=eff_pmode,
+    _, _, st = _exact_search(
+        qn, q_to_block_problem(qn), deadline, workers, proof_only=True, search_limit=budget
     )
-
-    solver = cp.CpSolver()
-    solver.parameters.num_workers = max(1, int(workers))
-    remaining = min(budget, deadline - monotonic())
-    if remaining <= 0:
-        return False
-    solver.parameters.max_time_in_seconds = remaining
-    st = solver.solve(b.m)
     return st == cp.INFEASIBLE

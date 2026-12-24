@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# 只处理运行环境。选题和调度的默认值只在 Python 入口定义。
+set -euo pipefail
+package="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+project="$(cd "$package/../../.." && pwd)"
+export PYTHONPATH="$(dirname "$package")${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONDONTWRITEBYTECODE=1
+export TMPDIR="${BLOCKS_TMPDIR:-$HOME/zmd-work/runs/blocks/tmp}"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+python3 -B -c 'import os; from pathlib import Path; from blocks.paths import outside_repo; outside_repo(Path(os.environ["TMPDIR"])).mkdir(parents=True, exist_ok=True)'
+limit="${ZMD_LIMIT:-$project/工具/限内存}"
+if [[ "${1:-}" == replay ]]; then
+    shift
+    exec "$limit" python3 -Bu -m blocks.replay "$@"
+fi
+exec "$limit" python3 -Bu -m blocks "$@"

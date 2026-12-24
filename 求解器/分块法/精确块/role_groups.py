@@ -1,10 +1,54 @@
 """精确摆图与割库共用的接线选择。只依赖物料、带速和题面许可。"""
 
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
+from functools import lru_cache
+from itertools import combinations
 
 
 class UnbalancedFlow(ValueError):
     """某种物料的总进出不匹配，不能靠分流和汇流补齐。"""
+
+
+def _lane_moves(lanes):
+    """一步对应一个 1 进 2/3 出或 2/3 进 1 出的运输件。"""
+    for k in (2, 3):
+        for group in set(combinations(lanes, k)):
+            rest = list(lanes)
+            for rate in group:
+                rest.remove(rate)
+            combined = sum(group)
+            yield tuple(sorted(rest + [combined])), (group, (combined,))
+    for total in set(lanes):
+        rest = list(lanes)
+        rest.remove(total)
+        for a in range(1, total // 2 + 1):
+            group = (a, total - a)
+            yield tuple(sorted(rest + list(group))), ((total,), group)
+            for b in range(a, (total - a) // 2 + 1):
+                group = (a, b, total - a - b)
+                yield tuple(sorted(rest + list(group))), ((total,), group)
+
+
+@lru_cache(maxsize=512)
+def minimum_junction_plan(supply, demand):
+    """总速不超过一条满带时，在整数分拆图上找分汇数最少的接法。
+
+    跳过同速直连后仍有多种分组。只在速率总和不超过 20 时展开
+    （最多 627 个状态），不让大题的流量变成指数枚举。
+    """
+    if sum(supply) > 20 or sum(supply) != sum(demand):
+        return None
+    queue = deque([supply])
+    plans = {supply: ()}
+    while queue:
+        current = queue.popleft()
+        if current == demand:
+            return plans[current]
+        for nxt, move in _lane_moves(current):
+            if nxt not in plans:
+                plans[nxt] = (*plans[current], move)
+                queue.append(nxt)
+    return None
 
 
 def _connect_rates(supply, demand):
@@ -40,6 +84,16 @@ def _synthesize_junctions(balance):
         rates = sorted(entries, reverse=True)
         supply = [r for r, n in rates for _ in range(n)]
         demand = [r for r, n in rates for _ in range(-n)]
+        if min(len(supply), len(demand)) > 1:
+            plan = minimum_junction_plan(tuple(sorted(supply)), tuple(sorted(demand)))
+            if plan is not None:
+                for ins, outs in plan:
+                    kind = "分流器" if len(ins) == 1 else "汇流器"
+                    yield (f"{kind[:-1]}{number}", 1,
+                           [(item, r) for r in ins], [(item, r) for r in outs],
+                           dict(kind=kind, item=item))
+                    number += 1
+                continue
         outgoing, incoming = _connect_rates(supply, demand)
         for kind, groups in (("分流器", outgoing), ("汇流器", incoming)):
             for lanes in groups:
@@ -72,7 +126,8 @@ def _product_choices(junction, enabled):
 
 
 def role_groups(
-    units, external, products, *, half_three, allow_product_merge, allow_junctions=True
+    units, external, products, *, half_three, allow_product_merge, allow_junctions=True,
+    free_items=(),
 ):
     """从机器与外部收支生成固定角色、设备多口选择和汇流拓扑选择。
 
@@ -96,6 +151,13 @@ def role_groups(
         else:
             yield "fixed", row
             continue
+        if item in free_items:
+            yield "unit_options", (
+                count,
+                [(key, ins, outs, fields),
+                 (key + suffix, ins, [(item, 10)] * lanes, fields)],
+            )
+            continue
         k = min(count, max(0, balance[item, 20]))
         if not k:
             yield "fixed", row
@@ -111,7 +173,17 @@ def role_groups(
         )
     if not allow_junctions and any(balance.values()):
         raise ValueError(f"需要分汇，逐标签余量 {dict(balance)}")
-    for row in _synthesize_junctions(balance):
+    # 补证时端口守恒决定分汇器个数。允许多对，也允许机器直接出半带。
+    for item in sorted(free_items):
+        for branches in free_items[item]:
+            trunk = [(item, sum(branches))]
+            lanes = [(item, r) for r in branches]
+            for kind, ins, outs in (("分流器", trunk, lanes), ("汇流器", lanes, trunk)):
+                if kind == "汇流器" and item in products and not allow_product_merge:
+                    continue
+                yield "optional", (kind + item, ins, outs, dict(kind=kind, item=item))
+    remaining = {tag: n for tag, n in balance.items() if tag[0] not in free_items}
+    for row in _synthesize_junctions(remaining):
         fields = row[-1]
         if fields["kind"] == "汇流器" and fields["item"] in products:
             choices = _product_choices(row, allow_product_merge)

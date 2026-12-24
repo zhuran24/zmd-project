@@ -59,6 +59,7 @@ def _role_groups(p):
         half_three=br.get("half_leaf_three_way", False),
         allow_product_merge=br.get("allow_product_merge", True),
         allow_junctions=bool(br) or p.get("允许分汇", False),
+        free_items=p.get("_free_junction_items", ()),
     )
 
 
@@ -492,9 +493,8 @@ class Block:
                                 [],
                             )
                         )
-                    idle = m.new_bool_var("")
-                    m.add(sum(assignments) + idle == 1)
-                    self.register([(mouth, d)], True, [], idle, self.direct_out)
+                    # 几何层已经预留槽位，未选矿种时没有实体和物理端口。
+                    m.add_at_most_one(assignments)
             for ore_name, cnt in wall_quota.items():
                 m.add(sum(wall_slots[ore_name]) == cnt)
         core = normalize_core(p)
@@ -695,6 +695,11 @@ class Block:
                 key, count, ins, outs, fields = payload
                 vs = build_role_poses(key, ins, outs, fields)
                 m.add(sum(vs) == count)
+            elif mode == "optional":
+                build_role_poses(*payload)
+            elif mode == "unit_options":
+                count, alternatives = payload
+                m.add(sum(v for r in alternatives for v in build_role_poses(*r)) == count)
             elif mode == "merge_options":
                 _, choices = payload
                 modes = [m.new_bool_var("") for _ in choices]

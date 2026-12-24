@@ -30,9 +30,12 @@ from typing import Any, Callable
 
 from ortools.sat.python import cp_model as cp
 
+from . import observation as obs
+from . import refinement
+from . import packing, sections
 from .bare_table import prove_l1_plus_infeasible
 from 精确块.role_groups import UnbalancedFlow, role_groups
-from .spec import PRODUCTS, relaxed_contract
+from .spec import PRODUCTS, junction_review, relaxed_contract
 
 SIZES3: tuple[tuple[int, int], ...] = ((3, 3), (5, 5), (6, 4))
 SIDES: tuple[str, ...] = ("上", "右", "下", "左")
@@ -212,20 +215,37 @@ def atomic_write_json(target: Path, obj: object) -> None:
 
 
 def append_jsonl_durable(target: Path, record: dict) -> None:
-    """单行 JSONL 追加写入并立即 fsync，适配云端抢占式实例增量持久化。"""
+    """持久化新记录。"""
+    append_indexed_rows(target, [record])
+
+
+def append_indexed_rows(target: Path, rows, cursors=None) -> None:
+    """一次写入已建索引的连续记录。只接续已知前缀，不跳过并发写入。"""
+    if not rows:
+        return
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    line = (
-        json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        + "\n"
-    ).encode("utf-8")
+    data = b"".join(
+        (json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n")
+        .encode("utf-8") for row in rows
+    )
     fd = os.open(str(target), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
     try:
-        view = memoryview(line)
-        written = 0
-        while written < len(view):
+        view = memoryview(data)
+        written = os.write(fd, view)
+        uninterrupted = written == len(data)
+        while written < len(data):
             written += os.write(fd, view[written:])
         os.fsync(fd)
+        if cursors is not None and uninterrupted:
+            # O_APPEND 的本次写入终点来自该文件描述符。stat 的文件大小
+            # 可能还包含另一个写者刚刚追加的行。
+            end = os.lseek(fd, 0, os.SEEK_CUR)
+            st = os.fstat(fd)
+            identity = st.st_dev, st.st_ino
+            key = target.resolve()
+            if end == written or cursors.get(key) == (*identity, end - written):
+                cursors[key] = (*identity, end)
     finally:
         os.close(fd)
 
@@ -639,7 +659,7 @@ def normalize_cut_rule(raw_rule: dict) -> dict:
 
         norm_walls = sorted(w3 for w3, _ in walls_with_ore)
         fix["walls"] = norm_walls
-        if kind == "L1":
+        if kind in {"L1", "L1_plus"}:
             fix.pop("wall_ore_quota", None)
             fix.pop("fixed_wall_ores", None)
         else:
@@ -658,7 +678,7 @@ def normalize_cut_rule(raw_rule: dict) -> dict:
             [str(entry[0]), int(entry[1]), str(entry[2])] for entry in raw_walls
         )
         fix["walls"] = norm_walls
-        if kind == "L1":
+        if kind in {"L1", "L1_plus"}:
             fix.pop("wall_ore_quota", None)
             fix.pop("fixed_wall_ores", None)
         else:
@@ -679,6 +699,11 @@ def normalize_cut_rule(raw_rule: dict) -> dict:
                 else:
                     fix.pop("fixed_wall_ores", None)
 
+    if kind == "L1_plus" and fix.get("core"):
+        data = fix["core"]
+        fix["core"] = {"rel_pos": data["rel_pos"]}
+        if rule["core_cells"]:
+            fix["core"]["取货轴"] = data["取货轴"]
     if kind == "L1" and isinstance(fix.get("core"), dict):
         fix["core"] = {"rel_pos": [int(v) for v in fix["core"]["rel_pos"]]}
     if isinstance(fix.get("reserves"), list):
@@ -814,7 +839,7 @@ def validate_external_cut_record(rec: dict) -> tuple[str, dict, dict, dict]:
         raise ValueError("外部永久割必须显式声明 static_only=True")
 
     kind = rule.get("kind")
-    if kind not in ("L1", "exact_relaxed"):
+    if kind not in ("L1", "L1_plus", "L2", "exact_relaxed"):
         raise ValueError(f"未知的外部永久割类型: {kind}")
 
     for dim_key in ("w", "h"):
@@ -830,7 +855,7 @@ def validate_external_cut_record(rec: dict) -> tuple[str, dict, dict, dict]:
     _validate_fixture_structure(rule.get("fixture"), kind)
 
     shapes = rule.get("shapes")
-    if kind == "L1" or shapes is not None:
+    if kind in {"L1", "L1_plus"} or shapes is not None:
         if (
             not isinstance(shapes, list)
             or len(shapes) != 3
@@ -838,6 +863,10 @@ def validate_external_cut_record(rec: dict) -> tuple[str, dict, dict, dict]:
         ):
             raise ValueError("外部割 shapes 须为长度 3 的非负整数列表")
 
+    if kind == "L1_plus":
+        packing.validate(rule)
+    if kind == "L2":
+        sections.validate(rule)
     if kind == "exact_relaxed":
         for req_k in _EXACT_RELAXED_REQUIRED_KEYS:
             if req_k not in rule:
@@ -1509,6 +1538,9 @@ def d4_transform_rule(rule: dict, op: str) -> dict | None:
     if op == "id":
         return {k: v for k, v in rule.items() if k != "id"}
 
+    if rule["kind"] == "L2":
+        # 截面位置和方向依赖原坐标系；尚未对它们做镜像或转轴。
+        return None
     W: int | None = int(rule["w"]) if rule.get("w") is not None else None
     H: int | None = int(rule["h"]) if rule.get("h") is not None else None
     fix = rule["fixture"]
@@ -1612,6 +1644,10 @@ def d4_transform_rule(rule: dict, op: str) -> dict | None:
         "core": new_core,
         "reserves": new_res,
     }
+    if rule["kind"] == "L1_plus" and new_core:
+        new_fix["core"] = {"rel_pos": new_core["rel_pos"]}
+        if rule["core_cells"]:
+            new_fix["core"]["取货轴"] = new_core["取货轴"]
     if rule["kind"] == "exact_relaxed":
         wq = fix.get("wall_ore_quota") or [0, 0]
         new_fix["wall_ore_quota"] = [int(wq[0]), int(wq[1])]
@@ -1704,7 +1740,7 @@ def _variant_dedup_key(tr: dict) -> tuple:
 
 def symmetric_variants(rule: dict, *, _already_normalized: bool = False) -> list[dict]:
     """展开静态永久割在正方形 D4 对称群下的全部去重合法变体（空/定框核空地 8 变体、单墙左<->底 4 变体、双墙 2 变体）。"""
-    if not rule.get("static_only", True):
+    if rule["kind"] == "L2" or not rule.get("static_only", True):
         return [{k: v for k, v in rule.items() if k != "id" and not k.startswith("_")}]
     base = dict(rule) if _already_normalized else normalize_cut_rule(rule)
     base.pop("id", None)
@@ -2752,6 +2788,22 @@ def assumptions_imply_query(rule: dict, q: dict) -> bool:
 
 def rule_matches_contract(variant_rule: dict, q: dict) -> bool:
     """判断单个已展开变体 variant_rule 是否严格排除子块契约 q（支持擦除引理边界内的颜色投影子集单调性）。"""
+    if variant_rule["kind"] == "L2":
+        return sections.matches(variant_rule, q)
+    if variant_rule["kind"] == "L1_plus":
+        if any(
+            v is not None and v != sz
+            for v, sz in zip((variant_rule["w"], variant_rule["h"]), q["框"][2:])
+        ):
+            return False
+        fix = extract_fixture(q, geometry_only=True)
+        if fix.get("core") and variant_rule["core_cells"]:
+            fix["core"]["取货轴"] = q["核心"].get("取货轴")
+        if variant_rule["fixture"] != fix:
+            return False
+        grid = packing.from_contract(q)
+        actual = packing.demands(q, grid, rigid_shape_counts(q))
+        return packing.dominates(packing.vector(variant_rule), actual)
     if len(variant_rule.get("fixture", {}).get("walls") or [()]) > 0 and len(
         (variant_rule["fixture"]["walls"] or [[]])[0]
     ) == 4:
@@ -2972,6 +3024,15 @@ def _color_projection_subsumes(broad: dict, narrow: dict) -> bool:
 
 def rule_subsumes(broad: dict, narrow: dict) -> bool:
     """判断同向宽割 broad 是否完全逻辑蕴含 narrow（支持颜色投影子集单调与彩色角色超图严格双射反链消冗余）。"""
+    if "L2" in (broad["kind"], narrow["kind"]):
+        return broad["kind"] == narrow["kind"] and sections.implies(broad, narrow)
+    if "L1_plus" in (broad["kind"], narrow["kind"]):
+        return (
+            broad["kind"] == narrow["kind"]
+            and broad["fixture"] == narrow["fixture"]
+            and all(broad[k] in (None, narrow[k]) for k in ("w", "h"))
+            and packing.dominates(packing.vector(broad), packing.vector(narrow))
+        )
     if _color_projection_subsumes(broad, narrow):
         return True
     if broad.get("kind") == "exact_relaxed" and narrow.get("kind") == "exact_relaxed":
@@ -3272,43 +3333,47 @@ def _eligible_periodic_wall_axis(fixture: dict, w: int, h: int) -> str | None:
     return None
 
 
-PROOF_VERSION = 2
+PROOF_VERSION = 3
 
 
 def reusable_proof(rule: dict, evidence: dict) -> bool:
-    """旧版少算墙边运输格，也没有枚举三股成品的串联合流。
-
-    规则本身的摘要和几何对称与证明版本无关。旧结论只在其依赖的模型
-    没有放宽时继承。未经重证的受影响记录仍留在原文件，不可用于排除。
-    """
+    """按证明所用的模型继承旧数据，不改写原始记录。"""
     version = evidence.get("proof_version", 1)
-    if version == PROOF_VERSION:
-        return True
-    if version != 1:
+    if version not in (1, 2, PROOF_VERSION):
         return False
-    if rule["kind"] == "L1":
+    kind = rule["kind"]
+    if kind == "L2":
+        return version >= 2 and evidence.get("mode") == "section_capacity"
+    if kind == "L1_plus":
+        return version >= 2 and evidence.get("mode") == "packing_fronts"
+    if kind == "L1" or version == PROOF_VERSION:
         return True
+
+    # 旧逐格模型预先抵消同速端口，闲置墙槽也注册物理口。消过轴的
+    # 记录同样检查端口和机型，不能只看某一张有坐标的原题。
     fix = rule["fixture"]
     walls = fix.get("walls", [])
-    if walls and (
-        sum(fix.get("wall_ore_quota") or ()) < len(walls)
-        or rule["shapes"][1]
-        and any(rule.get(k) in (None, 5) for k in ("w", "h"))
-    ):
+    if walls:
+        quota = fix.get("wall_ore_quota")
+        if quota is not None and sum(quota) < len(walls):
+            return False
+        if any(not w[3] for w in fix.get("fixed_wall_ores") or ()):
+            return False
+        if version == 1 and (quota is None or (
+            rule["shapes"][1] and any(rule.get(k) in (None, 5) for k in ("w", "h"))
+        )):
+            return False
+    # 包含成品或非满速带本身不改变证明。还原真实端口后与新题共用
+    # 同一个判据，保留独立的旧墙口、周期扩大和证明版本限制。
+    try:
+        original = reconstruct_contract_from_rule(rule)
+    except (ValueError, KeyError, TypeError):
         return False
-    if not rule.get("allow_product_merge", False):
-        return True
-
-    inputs = Counter()
-    for _, io, item, _, count in rule.get("face", ()):
-        if io == "进" and item in PRODUCTS:
-            inputs[item] += count
-    catalog = _spec_catalog()
-    for name, count in rule.get("specs", {}).items():
-        for item, _ in catalog.get(name, {}).get("outs", ()):
-            if item in PRODUCTS:
-                inputs[item] += count
-    return all(n < 3 for n in inputs.values())
+    if original.get("墙口配额") is not None and sum(
+        original["墙口配额"].values()
+    ) < len(original.get("墙口", ())):
+        return False
+    return not junction_review(original)
 
 
 class CutLibrary:
@@ -3387,6 +3452,7 @@ class CutLibrary:
         self._hg_key_by_obj_id: dict[int, tuple] = {}
         self._mono_by_obj_id: dict[int, bool] = {}
         self._variants_by_cid: dict[str, dict[int, dict]] = defaultdict(dict)
+        self._projected = defaultdict(dict)
         self._preinstall_cache: tuple[list[tuple[str, dict]], list[tuple[str, dict]]] | None = None
 
         if db_path is not None:
@@ -3591,6 +3657,10 @@ class CutLibrary:
         imported = 0
         duplicates = 0
         rejected = 0
+        received = []
+        recovered = []
+        local_rows = []
+        run_id = obs.run_id()
         for rec in rows:
             raw_id = rec.get("id")
             if isinstance(raw_id, str) and raw_id in self._known_cut_ids:
@@ -3630,7 +3700,7 @@ class CutLibrary:
             }
             if persist_to_local:
                 if self.jsonl_path is not None and not same_as_local:
-                    append_jsonl_durable(self.jsonl_path, rec_payload)
+                    local_rows.append(rec_payload)
                 if (
                     self.shared_jsonl_path is not None
                     and cid not in self._shared_exported_ids
@@ -3649,6 +3719,12 @@ class CutLibrary:
                 duplicates += 1
                 self.external_stats["duplicates"] += 1
                 continue
+            if run_id:
+                # 发证者可能在写完记录、上报事件之前被同批兄弟取消。
+                if src_dict.get("run_id") == run_id:
+                    recovered.append(cid)
+                else:
+                    received.append(cid)
             if (
                 len(rows) >= 256
                 and self.shared_jsonl_path is not None
@@ -3665,6 +3741,9 @@ class CutLibrary:
             imported += 1
             self.external_stats["imported"] += 1
 
+        if local_rows:
+            append_indexed_rows(self.jsonl_path, local_rows, self._external_cursors)
+        obs.imported(received, recovered=recovered)
         return {"imported": imported, "duplicates": duplicates, "rejected": rejected}
 
     def detach_db_after_fork(self) -> None:
@@ -3761,6 +3840,10 @@ class CutLibrary:
                     for cid_v, var in b_map.values():
                         if var.get("periodic_wall_axes") and not is_rule_covered_by_static_arith(var):
                             sub_list.append((cid_v, var))
+            for bucket in self._projected.values():
+                for cid, rule in bucket.values():
+                    root_list.append((cid, rule))
+                    sub_list.append((cid, rule))
             self._preinstall_cache = (root_list, sub_list)
 
         base_cands = list(self._preinstall_cache[0] if root_decide else self._preinstall_cache[1])
@@ -3783,7 +3866,7 @@ class CutLibrary:
             raise ValueError(f"严禁非 INFEASIBLE 结论入永久割库: {evidence.get('status')}")
         if not rule.get("static_only", True):
             raise ValueError("永久几何割库仅接纳 static_only=True 的纯静态无解证明")
-        if rule.get("kind") not in ("L1", "exact_relaxed"):
+        if rule.get("kind") not in ("L1", "L1_plus", "L2", "exact_relaxed"):
             raise ValueError(f"未知的永久割类型: {rule.get('kind')}")
 
     @staticmethod
@@ -3918,6 +4001,24 @@ class CutLibrary:
         has_core = rule["fixture"].get("core") is not None
         total_rigids = self._rule_total_rigids(rule)
         top_group = self._buckets[(kind, has_core)]
+
+        if kind in ("L1_plus", "L2"):
+            self._preinstall_cache = None
+            for var in symmetric_variants(rule, _already_normalized=True):
+                var["id"] = cid
+                group = self._projected[(var["w"], var["h"])]
+                if any(rule_subsumes(other, var) for _, other in group.values()):
+                    continue
+                for oid, (previous, other) in list(group.items()):
+                    if rule_subsumes(var, other):
+                        del group[oid]
+                        top_group[self._rule_total_rigids(other)].pop(oid, None)
+                        self._variants_by_cid[previous].pop(oid, None)
+                key = id(var)
+                group[key] = (cid, var)
+                top_group[total_rigids][key] = (cid, var)
+                self._variants_by_cid[cid][key] = var
+            return
 
         inv_fp_cache: tuple | None = None
         if kind == "exact_relaxed":
@@ -4241,6 +4342,10 @@ class CutLibrary:
     def publish(self, rule: dict, evidence: dict, source: dict | None = None) -> str:
         """发布本次求解新证明的规则。已有记录使用 restore_record，保留原证明版本。"""
         self._validate_evidence(rule, evidence)
+        if rule["kind"] == "L1_plus":
+            packing.validate(rule)
+        if rule["kind"] == "L2":
+            sections.validate(rule)
         clean_rule = normalize_cut_rule(rule)
         cid = canonical_digest(clean_rule)
         evidence = dict(evidence, proof_version=PROOF_VERSION)
@@ -4249,6 +4354,8 @@ class CutLibrary:
         if cid in self.rules:
             return cid
         src = dict(source or {}, engine="CP-SAT")
+        if run_id := obs.run_id():
+            src["run_id"] = run_id
         if self.shard_id is not None and "shard_id" not in src:
             src["shard_id"] = self.shard_id
         record_doc = {
@@ -4259,7 +4366,7 @@ class CutLibrary:
             "source": src,
         }
         if self.jsonl_path is not None:
-            append_jsonl_durable(self.jsonl_path, record_doc)
+            append_indexed_rows(self.jsonl_path, [record_doc], self._external_cursors)
         if self.shared_jsonl_path is not None and cid not in self._shared_exported_ids:
             same_file = (
                 self.jsonl_path is not None
@@ -4270,6 +4377,15 @@ class CutLibrary:
             self._shared_exported_ids.add(cid)
         self._save_sqlite_record(record_doc)
         self._index_rule(cid, clean_rule, evidence)
+        obs.emit(
+            "cut",
+            id=cid,
+            kind=clean_rule["kind"],
+            mode=evidence.get("mode"),
+            stage=src.get("stage"),
+            shape=clean_rule.get("shapes"),
+            size=[clean_rule.get("w"), clean_rule.get("h")],
+        )
         if self.log_stderr:
             print(
                 f"[solver] cut+1 id={cid[:10]} kind={clean_rule['kind']} "
@@ -4331,6 +4447,11 @@ class CutLibrary:
             r_keys_l1.append(tuple((int(r[0]), int(r[1]), int(r[2]), int(r[3])) for r in q_res))
 
         _, _, qw_i, qh_i = (int(v) for v in q["框"])
+        for dim in ((qw_i, qh_i), (qw_i, None), (None, qh_i)):
+            for cid, var in self._projected.get(dim, {}).values():
+                if cid not in seen_ids and rule_matches_contract(var, q):
+                    hits.append(var)
+                    seen_ids.add(cid)
         for wk in w_keys_l1:
             for ck in c_keys_l1:
                 for rk in r_keys_l1:
@@ -4815,11 +4936,140 @@ class CutLibrary:
 
         return "INFEASIBLE", best_rule
 
+    def record_sections(
+        self,
+        q: dict,
+        *,
+        deadline: float,
+        source: dict | None = None,
+        allow_second=True,
+        on_proven=None,
+        second_budget_s: float | None = None,
+    ) -> list[dict]:
+        """两份证据分别重证。删借道以后仍然无解才允许发布第二份。"""
+        start = monotonic()
+        base = sections.project(q)
+        if refinement.active():
+            if not sections.conflict(base) or sections.prove(base, deadline-start) != "INFEASIBLE":
+                return []
+            rule = base
+        else:
+            rule = sections.reduce_failure(base, deadline)
+        if rule is None:
+            return []
+        cid = self.publish(
+            rule, dict(engine="CP-SAT", status="INFEASIBLE", mode="section_capacity"), source
+        )
+        if on_proven is not None:
+            on_proven()
+        out = [dict(self.rules[cid], id=cid)]
+        after = monotonic()
+        obs.emit(
+            "refine_end",
+            stage="section_capacity",
+            frame=q["框"],
+            validated=True,
+            rule_id=cid,
+            total_s=after - start,
+            refinement_s=after - start,
+        )
+        without = sections.without_transit(q) if allow_second else None
+        if refinement.active():
+            refinement.submit("section", q, deadline-after, source)
+        if second_budget_s is not None:
+            deadline = min(deadline, after + second_budget_s)
+        if without is not None and after < deadline:
+            wide = relaxed_contract(without, drop_pin_slots=True)
+            if not self.violated_by(wide):
+                if refinement.active():
+                    refinement.submit("without_transit", wide, deadline-monotonic(),
+                                      dict(source or {}, stage="without_transit"))
+                    return out
+                other = self.record_infeasible(
+                    wide,
+                    already_proven_relaxed=False,
+                    budget_s=max(0.0, deadline - monotonic()),
+                    source={"stage": "without_transit"},
+                    generalize=False,
+                )
+                if other is not None:
+                    out.append(other)
+        return out
+
+    def record_packing(
+        self, q: dict, *, deadline: float, source: dict | None = None, confirmed: bool = False
+    ) -> list[dict]:
+        """在同一固定几何下分别从机身和落脚格开始消融，只提交已证无解的向量。"""
+        grid = packing.from_contract(q)
+        if grid.free_squares or any(len(r) != 4 for r in q.get("空地") or []):
+            return []
+        demands = packing.demands(q, grid, rigid_shape_counts(q))
+        t = monotonic()
+        extent = dict(w=grid.w, h=grid.h)
+
+        def publish(pt):
+            fixture = extract_fixture(q, geometry_only=True)
+            if pt[3]:
+                fixture["core"]["取货轴"] = q["核心"]["取货轴"]
+            rule = dict(static_only=True, **extent, fixture=fixture, shapes=list(pt[:3]))
+            if not any(pt[3:]):
+                rule["kind"] = "L1"
+            else:
+                rule.update(kind="L1_plus", core_cells=pt[3], wall_cells=pt[4])
+            cid = self.publish(
+                rule, dict(engine="CP-SAT", status="INFEASIBLE", mode="packing_fronts"), source
+            )
+            return dict(self.rules[cid], id=cid)
+
+        # 与前置筛共用同一份几何模型。即使没有落脚格，已有的纯装箱
+        # 证明也应立即可用，不能为它重新解一次原题再等待消融。
+        if confirmed:
+            base = publish(demands)
+            if refinement.active():
+                refinement.submit("packing", q, deadline-t, source)
+                return [base]
+        fixture = extract_fixture(q, geometry_only=True)
+        axes = []
+        if axis := packing.expandable_axis(fixture):
+            axes = [axis]
+        elif not (fixture["walls"] or fixture.get("core") or fixture["reserves"]):
+            # 空框纯 L1 的两个轴都可以试放宽。优先放宽长边，不从原框的失败推断结果。
+            axes = sorted(extent, key=extent.get, reverse=True)
+        for axis in axes:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                break
+            expanded = dict(extent, fixture=fixture)
+            expanded[axis] = None
+            large = packing.from_rule(expanded)
+            if packing.solve(large, demands, remaining / 2) == "INFEASIBLE":
+                grid = large
+                extent[axis] = None
+                confirmed = True
+                break
+        frontier = packing.reduce_failure(grid, demands, deadline, confirmed=confirmed)
+        rules = [publish(pt) for pt in frontier]
+        obs.emit(
+            "refine_end",
+            stage="packing_fronts",
+            frame=q["框"],
+            validated=bool(frontier),
+            total_s=monotonic() - t,
+            refinement_s=monotonic() - t,
+            initial=demands,
+            frontier=frontier,
+        )
+        return rules
+
+    @obs.observe_refinement
     def record_infeasible(
         self,
         q: dict,
         *,
         already_proven_relaxed: bool = False,
+        on_proven: Callable[[], None] | None = None,
+        generalize: bool = True,
+        refinement_budget_s: float | None = None,
         prove_fn: Callable[..., bool] | None = None,
         power_scope: str = "relaxed_ignore",
         budget_s: float | None = None,
@@ -4886,10 +5136,20 @@ class CutLibrary:
             if dt > 0.0 and not _is_zero_cost_arith_kill(q_prove, drop_pin_slots=False):
                 t_prove = dt if t_prove is None else max(t_prove, dt)
 
+        if on_proven is not None:
+            on_proven()
+        if refinement_budget_s is not None:
+            # 独立限制证明后的可选消融。计时从重证完成算起，不占用重证本身的预算。
+            deadline = min(deadline, monotonic() + max(0.0, refinement_budget_s))
+            if isinstance(prove_fn, partial) and prove_fn.func is prove_relaxation_infeasible:
+                prove_fn = partial(prove_fn, outer_deadline=deadline)
+
         # 先检查是否 L1 刚体装箱本身即无解（若是，直接提炼更宽的 L1 MIS + 三步消融割）
         # L1 自己给每次缩减和消轴分配时间，不能把单次估时再当成整组的时限。
-        rem_l1 = deadline - monotonic()
-        if rem_l1 > 0.0:
+        start_l1 = monotonic()
+        rem_l1 = deadline - start_l1
+        defer = generalize and not is_custom_oracle and refinement.active()
+        if generalize and not defer and rem_l1 > 0.0:
             st_l1, l1_rule = self.l1_screen(
                 q,
                 budget_s=rem_l1,
@@ -4899,6 +5159,12 @@ class CutLibrary:
             )
             if st_l1 == "INFEASIBLE" and l1_rule is not None:
                 return l1_rule
+            if (q.get("核心") or q.get("墙口")) and not is_custom_oracle:
+                # 其余判定可能用到了配方。只在纯装箱重新证否后推广。
+                limit = min(deadline, monotonic() + max(monotonic() - start_l1, t_prove or 0.0))
+                wide = self.record_packing(q, deadline=limit, source=source)
+                if wide:
+                    return wide[0]
 
         _, _, w, h = (int(v) for v in q["框"])
         fixture = extract_fixture(q, geometry_only=False)
@@ -4935,6 +5201,13 @@ class CutLibrary:
             source,
         )
         best_rule = dict(self.rules[cid], id=cid)
+        if defer:
+            cleaned = relaxed_contract(q, power_scope=power_scope)
+            refinement.submit("exact", cleaned, deadline-monotonic(), source,
+                              power_scope=power_scope, prove_s=t_prove)
+            return best_rule
+        if not generalize:
+            return best_rule
 
         # 消融 0：若原契约是固定混合矿种，测自由 "墙口配额" 亦证死时升级为不带 fixed_wall_ores 的通用配额宽割
         if "fixed_wall_ores" in best_rule["fixture"]:
@@ -5379,6 +5652,18 @@ class CutLibrary:
         return best_rule
 
 
+def wall_front_rule(q: dict) -> dict:
+    """全部墙口必须出矿时，用实际的墙前落脚格集描述连续空隙矛盾。"""
+    grid = packing.from_contract(q)
+    if not grid.wall_points or grid.outside_walls or grid.free_squares:
+        raise ValueError("墙前空隙投影需要框内落脚格和具体设施位置")
+    return dict(
+        kind="L1_plus", static_only=True, w=grid.w, h=grid.h,
+        fixture=extract_fixture(q, geometry_only=True),
+        shapes=list(rigid_shape_counts(q)), core_cells=0, wall_cells=len(grid.wall_points),
+    )
+
+
 def record_l1_plus_failure(
     library: CutLibrary | None,
     q: dict,
@@ -5396,6 +5681,22 @@ def record_l1_plus_failure(
     if depth is not None:
         source["depth"] = depth
     before = len(library)
+    if reason in ("wall_front_gap", "arith:wall_front_gap"):
+        rule = wall_front_rule(q)
+        if cold_reverify_rule(rule, timeout_s=max(0, deadline - monotonic())):
+            library.publish(rule, dict(engine="CP-SAT", status="INFEASIBLE", mode="packing_fronts"), source)
+        return max(0, len(library) - before)
+    if reason == "cpsat_l1_plus":
+        started = monotonic()
+        # 按一次实测装箱耗时给两条消融路径留出尝试量，不占用整轮外层预算。
+        demand = packing.demands(q, packing.from_contract(q), rigid_shape_counts(q))
+        probes = sum(1 + n.bit_length() for n in demand if n)
+        # 自适应标定对毫秒级小题有效。昂贵的原题只把剩余时间中的
+        # 一份用于额外提炼，不能因初证慢而让上层停在已否决的分法上。
+        optional = max(0.0, deadline - started) / max(1, probes)
+        limit = started + min(optional, elapsed_s * 2 * probes)
+        if library.record_packing(q, deadline=limit, source=source, confirmed=True):
+            return max(0, len(library) - before)
     library.record_infeasible(
         relaxed_contract(q),
         already_proven_relaxed=True,
@@ -5461,6 +5762,8 @@ def is_rule_covered_by_static_arith(rule: dict) -> bool:
     from .bare_table import check_arith_l1_plus_infeasible, is_bare_impossible
 
     kind = rule.get("kind")
+    if kind in ("L1_plus", "L2"):
+        return False
     w = rule.get("w")
     h = rule.get("h")
     fix = rule.get("fixture") or {}
@@ -5522,6 +5825,8 @@ def is_rule_covered_by_static_arith(rule: dict) -> bool:
 
 def reconstruct_contract_from_rule(rule: dict) -> dict:
     """从一条持久化的永久割在虚拟外邻边沙盒中反向构造标准测试子块契约，供单核冷重解核验完备性。"""
+    if rule["kind"] in ("L1_plus", "L2"):
+        raise ValueError("投影没有保留完整配方和连线，请用 cold_reverify_rule 重证原投影")
     return _build_sandbox_contract(rule)
 
 
@@ -5532,6 +5837,20 @@ def cold_reverify_rule(
     timeout_s: float | None = None,
 ) -> bool:
     """单核冷重解核验一条永久割是否为真实 CP-SAT INFEASIBLE。"""
+    if rule["kind"] == "L2":
+        return (
+            sections.prove(rule, timeout_s if timeout_s is not None else float("inf"))
+            == "INFEASIBLE"
+        )
+    if rule["kind"] == "L1_plus":
+        return (
+            packing.solve(
+                packing.from_rule(rule),
+                packing.vector(rule),
+                float("inf") if timeout_s is None else timeout_s,
+            )
+            == "INFEASIBLE"
+        )
     q = reconstruct_contract_from_rule(rule)
     if rule["kind"] == "L1":
         _, _, w, h = q["框"]
