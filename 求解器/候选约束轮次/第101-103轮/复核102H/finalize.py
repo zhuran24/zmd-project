@@ -43,7 +43,7 @@ check=dict(status='passed',report=str(REPORT),report_bytes=REPORT.stat().st_size
            links_checked=len(links),python_files_parsed=len(source_files),verdict_count=8,
            reader_review='reader_review.md',
            scope='Eight full H candidates; old counterexamples are not counterexamples to the eight new candidates.',
-           runtime='All computation scripts executed individually; run_all.py is a serial reproduction entrypoint.',
+           runtime='Each computation runs separately. The review report lists the serial replay order.',
            output_policy='Only 复核102H.md and files below 复核102H were written; no git, cargo, sim2 or foreign code imports.')
 (HERE/'delivery_check.json').write_text(json.dumps(check,ensure_ascii=False,indent=2)+'\n')
 manifest=[]

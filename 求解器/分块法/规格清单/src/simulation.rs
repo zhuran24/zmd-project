@@ -1,3 +1,5 @@
+pub mod extra;
+
 use crate::{save, spec::Net};
 use endfield_sim::{
     Action, Channel, Counter, CounterPolicy, Event, Id, Item, Kind, LegalBase, Parameters, Res,

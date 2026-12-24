@@ -1,0 +1,31 @@
+{
+  "与内核共用": {
+    "budget-cycle.json": "3f0c70b4bd993a6221e5935bbafb6efa6b151d623be6a85b261e0f5c2b0f9af8",
+    "cache-off.json": "4cfa5777d3a76a72ead02d59dd863a9a15389a1a17099a7d97b03f7f7d999376",
+    "cache-on.json": "4cfa5777d3a76a72ead02d59dd863a9a15389a1a17099a7d97b03f7f7d999376",
+    "identity-full.json": "2ee7f0e0a71873e87ae91d3c85e98bf5b8fd6c3081838621e580d5bd535e4a7c",
+    "双门窗口恢复.json": "55989679b5940afb0d5fc93a7a73992a75728b977d07a78338e01aebb0858460",
+    "同刻双箱争余量.json": "176286183974df333d4eb6b5c8934a48624113baf0275acd7f253780da03d61f",
+    "成熟旧货重试.json": "d558d61e2907cc0907825a985cbdcbd6715977f6238bb0c397004ea9e2dfb97b",
+    "无线一满一可收.json": "270c835859f363b89c59397f410e0dc9814ce236968c8efa2e65d8973927deaf",
+    "无线全拒收.json": "e4ca30509fc5654b9c99da84b943fa1112dc83f9e45d08e2053a8e349a780097",
+    "无线多格全收.json": "1398f5981b52c43e4a8e94ade5ab1659e1cdb927c7271c7dc5f71ec0bb7e75b2",
+    "无线空箱.json": "858350d51d3ac35c670655b71a41e18897ea77072245882bcf36ad5f5df50341",
+    "无线部分接收.json": "bafecbe78615499887788dc0836d95da614cbcfdcb3661813e3cb85643720887",
+    "生产环带-cycle.json": "adcbb228cee464047971c424e9fa378ca9496de317c85f8505f818f06a91ec46",
+    "累计审计与窗口周期-cycle.json": "369c40661dd46181d2d2af775a549ba2efc1da58f9047520f1ce7dbd470a6e12",
+    "累计调低保留-cycle.json": "3a83a1d8ac06332cd1311db60066e65d7a05c251d6f8202f59e8900098c004f2",
+    "累计调低保留.json": "b64d7839e8451a664ab8dba33583dc01600429c267bcf441d9d11df4e9c7273a",
+    "累计调高资格.json": "7a3b786032861c0568373eae98d21a15214bf07d516c587bdc920be725afca0c",
+    "装载与普通制造.json": "2b6e6577870a7d75f3de264602f390378a782ea67900cdb29583ca3cd43efb0e",
+    "身份实际切换.json": "46fac8d4ac4b9a70a2bbba50b07a8978b15264d3f9f0a3137bb7384ab1e965b7",
+    "身份断边恢复.json": "a7357bbb8f2560dbba4c056f930977cd56b99671c8d51c608b1b143880e1651c",
+    "阻尼恢复.json": "5215e5c2024325fcd980fde3c9e5697e1f3e4e7fa382308914f3e06ec041b57a",
+    "静止成熟与暂停键-cycle.record.json": "ddfcd9459525f880c06a7eabf380583b6c43b31689e332f460cc58f0f8047573"
+  },
+  "复核独有": [
+    "checkpoint-record.json",
+    "同种年龄分组-cycle.json",
+    "静止成熟与暂停键-cycle.json"
+  ]
+}

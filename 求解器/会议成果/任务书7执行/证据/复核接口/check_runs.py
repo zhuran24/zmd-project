@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-from pathlib import Path
+from run_records import REVIEW as E, records
 from fractions import Fraction
 from collections import defaultdict
 import json,copy
-E=Path(__file__).resolve().parent
 flows=['core_inbound','wireless_inbound','port_outbound','external_supply','player_withdrawal','representative_adjustment']
 def n(x):
  while isinstance(x,dict):x=x['value']
@@ -20,8 +19,7 @@ def states(trace):
   yield r,old,new
   old=new
 rows=[]
-for p in sorted((E/'runs').glob('*.json')):
- r=json.loads(p.read_text())
+for p, r in records(E / 'runs'):
  if r.get('schema')!='kernel-output-v4':continue
  ticks=0;totals=defaultdict(Fraction);attempts=[]
  for tick,old,new in states(r['trace']):

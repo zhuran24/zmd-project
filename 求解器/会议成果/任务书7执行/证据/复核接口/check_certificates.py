@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Independent evidence reader: hashes, state normalization, periods and accounting; no kernel checker import."""
-from pathlib import Path
+from run_records import AUTHOR, REVIEW as E, contents, locate, records
 from collections import defaultdict
 from fractions import Fraction
 import copy,json,hashlib
-B=Path('/home/zhuran24/zmd-research-fresh/求解器');E=Path(__file__).resolve().parent
 PRODUCTS=['高容谷地电池','精选荞愈胶囊'];ORES=['源矿','蓝铁矿'];references={};checks=[]
-def read(p):return json.loads(p.read_text())
+def read(p):return json.loads(contents(p))
 def num(x):
  while isinstance(x,dict):x=x['value']
  return Fraction(str(x))
@@ -22,7 +21,10 @@ def bind(node,parent):
   for x in node:bind(x,parent)
  elif isinstance(node,dict):
   if 'path' in node and 'sha256' in node:
-   p=(parent/node['path']).resolve();actual=hashlib.sha256(p.read_bytes()).hexdigest();assert actual==node['sha256'],(p,actual,node['sha256']);references[str(p)]=actual
+   p = locate(parent, node['path'])
+   actual = hashlib.sha256(contents(p)).hexdigest()
+   assert actual == node['sha256'], (p, actual, node['sha256'])
+   references[str(p)] = actual
   for x in node.values():bind(x,parent)
 def normalize(state,source):
  s=clean(copy.deepcopy(state));t=num(s['environment']['time']);units={u['id']:u['kind'] for u in source['layout']['units']};trans={'传送带','桥接器','汇流器','分流器','物品准入口'}
@@ -80,14 +82,14 @@ def decode_trace(r):
   ticks.append((row,copy.deepcopy(previous)))
  return trace.get('start_state'),ticks
 
-for folder in [B/'会议成果/任务书7执行/证据/内核/runs',E/'runs']:
- for p in sorted(folder.glob('*.json')):
-  r=read(p);bind(r,p.parent)
+for folder in (AUTHOR / 'runs', E / 'runs'):
+ for p, r in records(folder):
+  bind(r, p.parent)
   if r.get('schema')!='kernel-cycle-v3':continue
   assert r['environment_assumption']=='仓库收得下成品。'
   if r['cycle'] is None:
    assert r['status']=='inconclusive';checks.append({'file':str(p),'status':r['status'],'completed_ticks':r['budget']['completed_ticks']});continue
-  c=r['cycle'];source=read((p.parent/r['replay_input_ref']['path']).resolve());a=num(c['start_time']);b=num(c['end_time']);P=num(c['period']);assert b-a==P>0
+  c=r['cycle'];source=read(locate(p.parent, r['replay_input_ref']['path']));a=num(c['start_time']);b=num(c['end_time']);P=num(c['period']);assert b-a==P>0
   assert num(c['start_state']['environment']['time'])==a and num(c['end_state']['environment']['time'])==b
   assert normalize(c['start_state'],source)==c['start_key']==normalize(c['end_state'],source)==c['end_key']
   assert [num(x['time']) for x in c['ledger']]==list(range(int(a)+1,int(b)+1))

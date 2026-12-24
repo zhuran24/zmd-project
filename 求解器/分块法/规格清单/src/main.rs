@@ -27,10 +27,13 @@ fn run() -> Res<()> {
             spec::check(&table)?;
             save(output, &spec::generate(&table, mode)?)?;
         }
+        [cmd, net, output] if cmd == "追加" => {
+            simulation::extra::run(&read(net)?, output)?;
+        }
         [cmd, net, output] if cmd == "验收" => {
             simulation::run(&read(net)?, output)?;
         }
-        _ => return Err("用法：./核对 [规格表.json]；./生成 规格表.json 储存箱|核心直入 逻辑网.json；./运行 验收 逻辑网.json 验收.json".into()),
+        _ => return Err("用法：./核对 [规格表.json]；./生成 规格表.json 储存箱|核心直入 逻辑网.json；./运行 验收|追加 逻辑网.json 报告.json".into()),
     }
     Ok(())
 }
