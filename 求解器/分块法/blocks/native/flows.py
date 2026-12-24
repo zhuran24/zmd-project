@@ -59,7 +59,7 @@ def _branch(bodies, wires, parts, ids, root, split):
     item = parts[ids[0]].item
     while ids:
         mid = len(bodies)
-        bodies.append(Body(kind, f"{kind}.{mid}", attributes={"item": item}))
+        bodies.append(Body(kind, f"{kind}.{mid}"))
         ends = (root, mid) if split else (mid, root)
         wires.append(Wire(*ends, item, sum(parts[i].rate for i in ids)))
         take = 2 if len(ids) > 3 else len(ids)

@@ -7,27 +7,27 @@ import subprocess
 import sys
 from time import monotonic
 
-from ..contract import Rect
+from ..contract import BlockContract
 from .network import network
 from .placement import positions
 from .protocol import save_state, solution
 from .state import SearchMiss
 
+INITIAL_TEMPERATURE = 3
 COOLING_CYCLES = 3
-FIT_OBJECTIVE = "fit"
-NO_RIGHT_PADDING = "0"
 
 
-def _route(folder, source, data, seed, remaining, binary):
-    # C++ 的一轮内有三个降温周期。它只尝试构图，没有证否权限。
+def _route(folder, source, q: BlockContract, seed, remaining, binary):
+    # 奇数种子允许搜索途中临时占用冲突，交付前仍需消除全部冲突。
+    allow_temporary_conflicts = seed % 2 == 1
     env = {k: v for k, v in os.environ.items() if not k.startswith("REAL_")}
     env.update(
         REAL_REPAIR="1",
         ZMD_ROUTER_PARENT_PID=str(os.getpid()),
-        REAL_DIRECT_MODE=data["边界规则"]["direct_mode"],
-        REAL_BOUNDARY_BRIDGE=str(int(data["边界规则"]["allow_boundary_bridge"])),
+        REAL_DIRECT_MODE=q.rules.direct_mode,
+        REAL_BOUNDARY_BRIDGE=str(int(q.rules.allow_boundary_bridge)),
     )
-    if data["供电"]["mode"] == "relaxed_ignore":
+    if q.power.mode == "relaxed_ignore":
         env["REAL_IGNORE_POWER"] = "1"
     cmd = [
         binary,
@@ -35,11 +35,9 @@ def _route(folder, source, data, seed, remaining, binary):
         str(folder / "route"),
         str(seed),
         str(remaining),
-        str(COOLING_CYCLES),
+        str(INITIAL_TEMPERATURE),
         str(remaining / COOLING_CYCLES),
-        NO_RIGHT_PADDING,
-        str(seed % 2),
-        FIT_OBJECTIVE,
+        str(int(allow_temporary_conflicts)),
     ]
     with (folder / "router.log").open("wb") as log:
         with subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=log) as proc:
@@ -54,17 +52,16 @@ def _route(folder, source, data, seed, remaining, binary):
 
 
 def attempt(folder: Path, seed: int, seconds_left, binary: str):
-    data = json.loads((folder.parent / "network.json").read_text())
-    frame = Rect(*data["框"])
-    graph = network(data, seed)
-    positions(frame, graph, seed, seconds_left())
+    q = BlockContract.from_dict(json.loads((folder.parent / "contract.json").read_text()))
+    graph = network(q, seed)
+    positions(q.frame, graph, seed, seconds_left())
     source = folder / "input"
-    labels = save_state(source, frame, graph)
+    labels = save_state(source, q.frame, graph)
     remaining = seconds_left()
     if remaining <= 0:
         raise SearchMiss("初摆截止")
-    result = _route(folder, source, data, seed, remaining, binary)
-    bodies, paths = solution(result, frame, graph.bodies, labels)
+    result = _route(folder, source, q, seed, remaining, binary)
+    bodies, paths = solution(result, q.frame, graph.bodies, labels)
     return {"bodies": bodies, "paths": paths}
 
 

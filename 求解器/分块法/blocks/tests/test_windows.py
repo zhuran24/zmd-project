@@ -10,7 +10,6 @@ from blocks import verify
 from blocks.contract import BlockContract, Count, GridLayout, Pin, Rect
 from blocks.flow import balance
 from blocks.lower.necessary import check_necessary
-from blocks.native.adapter import to_router
 from blocks.native.network import network
 
 WINDOWS = Path(__file__).with_name("evidence") / "实切"
@@ -65,7 +64,7 @@ def test_half_circle_sand_leaf_returns_seeds_in_both_networks(seed, splitters):
     q, g = _pair("半圈砂叶")
     (plant,) = [u for u in g.units if u.spec == "砂叶半圈种植"]
     assert g.opening == (("放货", plant.name, "砂叶种子", 40),)
-    bodies, wires, _ = network(to_router(q), seed)
+    bodies, wires, _ = network(q, seed)
     assert sum(b.kind == "分流器" for b in bodies) == splitters
     (seed_lane,) = [w for w in wires if w.item == "砂叶种子"]
     assert seed_lane.rate == 20

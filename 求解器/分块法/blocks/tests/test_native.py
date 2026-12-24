@@ -36,37 +36,21 @@ class Native(unittest.TestCase):
             with self.subTest(q=limited):
                 self.assertFalse(eligible(limited))
 
-    def test_adapter_preserves_local_origin(self):
-        from blocks.contract import (
-            BlockContract,
-            Core,
-            Box,
-            Count,
-            CoreOutput,
-            Lane,
-            Rect,
-            Pin,
-            Power,
-            Wall,
-        )
-        from blocks.native.adapter import to_router
+    def test_fixed_bodies_and_pins_share_the_frame_origin(self):
+        from blocks.contract import BlockContract, Core, Count, Pin, Rect, Wall
+        from blocks.native.network import network
 
         q = BlockContract(
             Rect(0, 20, 20, 21),
             walls=(Wall("左", 29),),
             pins=(Pin(4, "右", "出", "源矿", 20, 20, 40, 22),),
-            core=Core((5, 24), "左右", (CoreOutput("左", "源矿", 1),), (Lane("高容谷地电池", 4),)),
-            boxes=(Box("高容谷地电池", (4, 4)),),
-            power=Power(fixed=((2, 25),)),
+            core=Core((5, 24), "左右"),
             quota=(Count("源矿", 1),),
         )
-        encoded = to_router(q)
-        self.assertEqual(encoded["过界带"][0]["格"], 2)
-        self.assertEqual(encoded["墙口"][0]["起"], 9)
-        self.assertEqual(encoded["墙口配额"], {"源矿": 1, "蓝铁矿": 0})
-        self.assertEqual(encoded["核心"]["位置"], [5, 24])
-        self.assertEqual(encoded["成品箱"][0]["收货"][0]["数"], 2)
-        self.assertIn([2, 25, 2, 2], encoded["空地"])
+        wall, core, pin = network(q, 0).bodies
+        self.assertEqual(wall.rect, Rect(0, 9, 1, 3))
+        self.assertEqual(core.rect, Rect(5, 4, 9, 9))
+        self.assertEqual(pin.rect, Rect(19, 2, 1, 1))
 
     @staticmethod
     def bridge():

@@ -147,11 +147,9 @@ def _greedy(network, fixed_grid, target, rng, until):
 def positions(frame: Rect, network: Network, seed: int, packtime: float):
     deadline = monotonic() + packtime
     if network.fixed == len(network.bodies):
-        return "全固定"
+        return
     rng = np.random.default_rng(seed)
     grid = _fixed_grid(frame, network)
     target = _attract(network, (frame.w, frame.h), rng)
-    if _greedy(network, grid, target, rng, deadline - packtime / 2):
-        return "几何初排"
-    pack(grid, network, target.center, target.delta, seed, deadline)
-    return "CP机身初排"
+    if not _greedy(network, grid, target, rng, deadline - packtime / 2):
+        pack(grid, network, target.center, target.delta, seed, deadline)

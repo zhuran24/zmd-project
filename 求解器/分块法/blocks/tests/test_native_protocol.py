@@ -3,7 +3,6 @@
 import pytest
 
 from blocks.contract import BlockContract, Core, CoreOutput, Count, Pin, Rect, Wall
-from blocks.native.adapter import to_router
 from blocks.native.min_assignment import min_cost_bipartite_assign
 from blocks.native.network import network
 from blocks.native.placement import _fixed_grid, positions
@@ -18,7 +17,7 @@ def test_wall_rotated_once_and_pinned_edge_does_not_take_land(tmp_path):
         quota=(Count("源矿", 1),),
         pins=(Pin(3, "右", "出", "源矿", 20, 12, 17, 13),),
     )
-    graph = network(to_router(q), 0)
+    graph = network(q, 0)
     assert graph.fixed == 3
     assert graph.bodies[0].rect == Rect(0, 0, 1, 3)
     grid = _fixed_grid(q.frame, graph)
@@ -40,7 +39,7 @@ def test_pinned_core_outlet_has_priority_on_an_unassigned_face():
         pins=(Pin(0, "下", "出", "蓝铁矿", 20, 10, 18, 14),),
     )
     for seed in range(6):
-        graph = network(to_router(q), seed)
+        graph = network(q, seed)
         core, mouth, pin = graph.bodies
         assert core.rect == Rect(0, 0, 9, 9)
         assert mouth.rect == pin.rect == Rect(4, 8, 1, 1)
@@ -56,7 +55,7 @@ def test_vertical_window_keeps_its_span_and_distinct_material_rates(tmp_path):
             Pin(2, "右", "出", "砂叶", 10, 22, 25),
         ),
     )
-    graph = network(to_router(q), 0)
+    graph = network(q, 0)
     assert graph.bodies[0].size == (4, 1)
     assert graph.bodies[0].rect == Rect(0, 1, 1, 4)
     assert save_state(tmp_path / "in", q.frame, graph) == [("砂叶", 20), ("砂叶", 10)]
@@ -86,5 +85,5 @@ def test_matching_and_geometric_fallback(monkeypatch):
     monkeypatch.setattr(placement, "_greedy", lambda *args: False)
     bodies = [Body("精炼炉", "甲"), Body("精炼炉", "乙")]
     net = Network(bodies, [Wire(0, 1, "蓝铁块", 20)], 0)
-    assert positions(Rect(8, 10, 6, 3), net, 3, 2) == "CP机身初排"
+    positions(Rect(8, 10, 6, 3), net, 3, 2)
     assert {body.rect for body in bodies} == {Rect(0, 0, 3, 3), Rect(3, 0, 3, 3)}

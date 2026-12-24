@@ -17,7 +17,7 @@ from ..contract import BlockContract, GridLayout
 from ..verify import verdict
 from ..flow import balance
 from ..paths import ROOT, outside_repo
-from .adapter import BadCandidate, from_router, to_router
+from .adapter import BadCandidate, from_router
 
 SEED_STRIDE = 101
 VERIFY_FRACTION = 0.1
@@ -192,7 +192,7 @@ def construct(q: BlockContract, *, budget_s: float, workers: int, seed: int) -> 
         raise PermissionError(f"已准备的原生布线程序没有执行权限 {binary}")
     with TemporaryDirectory(prefix="blocks-native-") as tmp:
         folder = Path(tmp)
-        (folder / "network.json").write_text(json.dumps(to_router(q), ensure_ascii=False))
+        (folder / "contract.json").write_text(json.dumps(q.to_dict(), ensure_ascii=False))
         with ExitStack() as stack:
             pending = {}
             for i in range(workers):

@@ -20,6 +20,12 @@ class Body:
     d: int = 0
     attributes: dict = field(default_factory=dict)
 
+    @classmethod
+    def at(cls, frame: Rect, xy: Point, kind: str, name: str, d: int = 0, **attributes):
+        """所有固定实体在入表时从合同全局格转成布线器的框内格。"""
+        x, y = xy
+        return cls(kind, name, x - frame.x, y - frame.y, d, attributes)
+
     @property
     def size(self) -> Point:
         """向上时的尺寸。虚拟边口以第一维记录可选跨度。"""

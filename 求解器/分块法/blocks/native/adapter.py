@@ -1,6 +1,6 @@
 """和独立布线引擎交换数据。它只看局部坐标和候选网络，不能替代原题验收。"""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 from ..catalog import CORE_OUTLET_OFFSETS
 from ..contract import (
@@ -10,44 +10,12 @@ from ..contract import (
     OPPOSITE,
     SIDES,
     direction_between,
-    pole_body,
 )
 from ..lower.shared import assemble_layout
 
 
 class BadCandidate(ValueError):
     """原生搜索返回了不能按本题解释的摆法。"""
-
-
-def to_router(q: BlockContract) -> dict:
-    """设备和保留地用全局格，边口与墙口从各自左端或上端起算。"""
-    data = q.to_dict()
-    data.pop("临时限制", None)  # 实际约束都已在外口、边界规则和供电中
-    for p in data["过界带"]:
-        first = q.frame.span(p["边"])[0]
-        p["局段"] = [v - first for v in p["段"]]
-        if p["格"] is not None:
-            p["格"] -= first
-    walls = []
-    for w in q.walls:
-        if q.quota is None and w.ore is None:
-            data["空地"].append(list(w.rect(q.root)))
-        else:
-            walls.append(dict(边=w.side, 起=w.start - q.frame.span(w.side)[0], 数=1, 矿=w.ore))
-    data["墙口"] = walls
-    for pt in q.power.fixed:
-        overlap = q.frame.intersect(pole_body(pt))
-        if overlap:
-            data["空地"].append(list(overlap))
-    data["成品箱"] = [
-        {"收货": [dict(货=b.item, 速=s, 数=n) for s, n in Counter(b.rates).items()]}
-        for b in q.boxes
-    ]
-    if q.core:
-        core = data["核心"]
-        core["位置"] = core.pop("左上")
-        core["出矿轴"] = core.pop("取货轴")
-    return data
 
 
 def _bodies(bodies):
@@ -78,6 +46,7 @@ def _bodies(bodies):
             spec = body["spec"]
             unit = Unit(("制造", kind, side), xy, name, spec)
         else:
+            # 布线器的 d 是流向，分流器在施工清单里记录唯一的入口朝向。
             unit = Unit((kind, OPPOSITE[side] if kind == "分流器" else side), xy, name)
         units.append(unit)
     return units, opening
@@ -118,7 +87,7 @@ def from_router(q: BlockContract, bodies, paths) -> GridLayout:
                 raise BadCandidate("桥接器不能转弯")
             kind = ("传送带", *turns[0]) if len(turns) == 1 else ("桥接器", "右")
             units.append(Unit(kind, cell))
-        poles = tuple(sorted((*q.power.fixed, *(u.xy for u in units if u.kind[0] == "供电桩"))))
+        poles = tuple(sorted(u.xy for u in units if u.kind[0] == "供电桩"))
         non_poles = [u for u in units if u.kind[0] != "供电桩"]
         result = assemble_layout(q, non_poles, poles, slots, opening, "cpp")
     except (KeyError, IndexError, TypeError, ValueError) as exc:

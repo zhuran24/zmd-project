@@ -90,8 +90,7 @@ def pack(occupied, network, target, delta, seed, deadline):
     status = solver.solve(model)
     if status not in (cp.FEASIBLE, cp.OPTIMAL):
         raise SearchMiss(
-            "固定件与机身初排",
-            dict(status=solver.status_name(status), seconds=round(solver.wall_time, 3)),
+            f"固定件与机身初排未完成，求解状态 {solver.status_name(status)}，耗时 {solver.wall_time:.3f} 秒"
         )
     slots = {}
     for i, x, y, rot in choices:
