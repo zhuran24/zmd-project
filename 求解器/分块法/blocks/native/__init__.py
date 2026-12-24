@@ -69,12 +69,18 @@ def _compile(binary):
     binary.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=binary.parent) as tmp:
         target = Path(tmp) / "router"
-        subprocess.run(
-            [limit, _compiler(), *_FLAGS, _SOURCE, "-o", target],
-            env=dict(os.environ, TMPDIR=tmp),
-            check=True,
-            timeout=COMPILE_TIMEOUT,
-        )
+        command = [limit, _compiler(), *_FLAGS, _SOURCE, "-o", target]
+        # 编译驱动还会派生 cc1plus 等进程。超时先收回整个组，再清理临时目录并释放锁。
+        with subprocess.Popen(
+            command, env=dict(os.environ, TMPDIR=tmp), start_new_session=True
+        ) as compiler:
+            try:
+                status = compiler.wait(timeout=COMPILE_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                _stop(compiler)
+                raise
+            if status:
+                raise subprocess.CalledProcessError(status, command)
         target.chmod(0o755)
         target.replace(binary)
 
@@ -112,7 +118,7 @@ def prepare() -> Path:
 
 def _stop(proc):
     if proc.poll() is None:
-        # 只处理本次 start_new_session 创建的进程组，连同该进程启动的布线器。
+        # 只处理本次 start_new_session 创建的进程组，包含其派生的子进程。
         try:
             os.killpg(proc.pid, signal.SIGTERM)
         except ProcessLookupError:

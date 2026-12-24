@@ -20,6 +20,7 @@ def _pair(name):
     data = json.loads((WINDOWS / f"{name}.json").read_text())
     q = BlockContract.from_dict(data["q"])
     g = GridLayout.from_dict(data["g"])
+    assert q.power.mode == "self_contained"
     assert verify.check(q, g) == "VALID"
     return q, g
 
@@ -39,7 +40,6 @@ def _pair(name):
 )
 def test_reference_window(name):
     q, g = _pair(name)
-    assert q.power.mode == "self_contained"
     assert {p.id: p.slot for p in q.pins} == {c.id: c.slot for c in g.pins}
     if name == "实08-半载钢瓶":
         assert g.poles == ((59, 21),)

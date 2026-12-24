@@ -11,7 +11,7 @@
       {"id": 0, "边": "右", "向": "出", "货": "砂叶粉末", "速": 10, "段": [15, 33], "格": null},
       {"id": 1, "边": "右", "向": "出", "货": "砂叶粉末", "速": 20, "段": [15, 33], "格": null}
     ],
-    "供电": {"mode": "relaxed_shared_pool", "fixed_poles": [], "forbidden_poles": []},
+    "供电": {"mode": "self_contained", "fixed_poles": [], "forbidden_poles": []},
     "边界规则": {
       "direct_mode": "both",
       "allow_boundary_bridge": true,

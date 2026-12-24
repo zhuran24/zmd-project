@@ -12,7 +12,7 @@
       {"id": 1, "边": "上", "向": "进", "货": "砂叶粉末", "速": 10, "段": [20, 33], "格": 26},
       {"id": 2, "边": "右", "向": "出", "货": "细磨荞花粉末", "速": 10, "段": [20, 31], "格": 27}
     ],
-    "供电": {"mode": "relaxed_shared_pool", "fixed_poles": [], "forbidden_poles": []},
+    "供电": {"mode": "self_contained", "fixed_poles": [], "forbidden_poles": []},
     "边界规则": {
       "direct_mode": "both",
       "allow_boundary_bridge": true,

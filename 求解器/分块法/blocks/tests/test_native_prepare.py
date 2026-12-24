@@ -1,5 +1,6 @@
 """真实占住临时构建目录的锁，分开验证等待、失败上报和产物丢失。"""
 
+from contextlib import nullcontext
 import fcntl
 from io import StringIO
 import json
@@ -19,7 +20,7 @@ def locked_build(tmp_path, monkeypatch):
     binary = tmp_path / "bin" / "router"
     binary.parent.mkdir()
     monkeypatch.setattr(native, "_binary", lambda: binary)
-    monkeypatch.setattr(native.subprocess, "run", Mock(side_effect=AssertionError("不应启动编译")))
+    monkeypatch.setattr(native.subprocess, "Popen", Mock(side_effect=AssertionError("不应启动编译")))
     with (tmp_path / "prepare.lock").open("a") as holder:
         fcntl.flock(holder, fcntl.LOCK_EX)
         real_lock = fcntl.flock
@@ -68,7 +69,7 @@ def test_waiter_reuses_the_binary_published_by_the_lock_holder(locked_build, mon
     monkeypatch.setattr(native, "sleep", wait, raising=False)
     assert native.prepare() == binary
     wait.assert_called_once()
-    native.subprocess.run.assert_not_called()
+    native.subprocess.Popen.assert_not_called()
 
 
 @pytest.mark.parametrize("missing,error", [(True, FileNotFoundError), (False, PermissionError)])
@@ -97,9 +98,11 @@ def test_compiler_failure_never_publishes_a_partial_binary(tmp_path, monkeypatch
         target = Path(command[command.index("-o") + 1])
         target.write_bytes(b"partial")
         assert not binary.exists()
-        raise subprocess.CalledProcessError(1, command)
+        compiler = Mock()
+        compiler.wait.return_value = 1
+        return nullcontext(compiler)
 
-    monkeypatch.setattr(native.subprocess, "run", fail_after_write)
+    monkeypatch.setattr(native.subprocess, "Popen", fail_after_write)
     with pytest.raises(subprocess.CalledProcessError):
         native.prepare()
     assert not binary.exists()
