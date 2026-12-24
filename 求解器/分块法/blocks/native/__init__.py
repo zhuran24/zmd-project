@@ -1,9 +1,4 @@
-"""用原有的独立 C++ 布线器补足中型块搜图速度。
-
-只复用 下层/src 的 network.py（建网）、placement.py（初摆）、router.cpp
-和它们的 common、problem、min_assignment。旧分块程序、证否和验收不参与。
-worker 只生成原始候选，收到原题验证通过的图才允许返回。可预编译，也可由搜索树首次选用原生构造时准备。
-"""
+"""隔离进程中并行试摆。仅交付经过原题复验的图，构造失败不证否。"""
 
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -21,8 +16,7 @@ from time import monotonic, sleep
 from ..contract import BlockContract, GridLayout
 from ..verify import verdict
 from ..flow import balance
-from ..catalog import CATALOG_PATH
-from ..paths import outside_repo
+from ..paths import ROOT, outside_repo
 from .adapter import BadCandidate, from_router, to_router
 
 SEED_STRIDE = 101
@@ -32,8 +26,9 @@ LOCK_TIMEOUT = COMPILE_TIMEOUT + 5  # 给持锁者一次完整编译及发布、
 LOCK_RETRY_S = 0.05
 
 _FAMILY = Path(__file__).resolve().parents[2]
-_SOURCE = _FAMILY / "下层"
-_BUILD = Path(os.environ.get("LOWER_BUILD_DIR", Path.home() / "zmd-work/build/下层"))
+_SOURCE = Path(__file__).with_name("router.cpp").resolve()
+_BUILD = Path(os.environ.get("LOWER_BUILD_DIR", Path.home() / "zmd-work/build"))
+_FLAGS = ("-std=c++20", "-O3", "-DNDEBUG")
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,12 +53,30 @@ def eligible(q: BlockContract):
     )
 
 
+def _compiler():
+    return os.environ.get("CXX") or "g++"
+
+
 def _binary():
-    # 不同工作树、不同源码版本不复用来路不明的旧二进制。
-    h = hashlib.sha256()
-    for source in (_SOURCE / "src/router.cpp", _SOURCE / "编译"):
-        h.update(source.read_bytes())
-    return outside_repo(_BUILD / "blocks" / h.hexdigest() / "bin/router")
+    key = hashlib.sha256(_SOURCE.read_bytes())
+    key.update(json.dumps([_compiler(), *_FLAGS]).encode())
+    return outside_repo(_BUILD / "blocks" / key.hexdigest() / "bin/router")
+
+
+def _compile(binary):
+    """同目录临时构建，失败不留可被其他进程误用的产物。"""
+    limit = os.environ.get("ZMD_LIMIT") or ROOT / "工具/限内存"
+    binary.parent.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=binary.parent) as tmp:
+        target = Path(tmp) / "router"
+        subprocess.run(
+            [limit, _compiler(), *_FLAGS, _SOURCE, "-o", target],
+            env=dict(os.environ, TMPDIR=tmp),
+            check=True,
+            timeout=COMPILE_TIMEOUT,
+        )
+        target.chmod(0o755)
+        target.replace(binary)
 
 
 def _acquire_build_lock(guard):
@@ -88,16 +101,10 @@ def prepare() -> Path:
         return binary
     directory = binary.parent.parent
     directory.mkdir(parents=True, exist_ok=True)
-    # 下层编译脚本另有 compiler.lock，并原子发布。这里只串行检查和首次启动。
     with (directory / "prepare.lock").open("a") as guard:
         _acquire_build_lock(guard)
-        if not binary.is_file():
-            subprocess.run(
-                [str(_SOURCE / "编译")],
-                env=dict(os.environ, LOWER_BUILD_DIR=str(directory)),
-                check=True,
-                timeout=COMPILE_TIMEOUT,
-            )
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            _compile(binary)
         if not os.access(binary, os.X_OK):
             raise RuntimeError(f"布线程序不可执行 {binary}")
     return binary
@@ -123,7 +130,7 @@ def _launch(stack, folder, seed, seconds, binary):
     env = dict(
         os.environ,
         PYTHONPATH=str(_FAMILY),
-        LOWER_CATALOG=str(CATALOG_PATH),
+        PYTHONSAFEPATH="1",
         OMP_NUM_THREADS="1",
         OPENBLAS_NUM_THREADS="1",
         MKL_NUM_THREADS="1",
@@ -139,9 +146,7 @@ def _launch(stack, folder, seed, seconds, binary):
         str(seconds),
         str(binary),
     ]
-    proc = subprocess.Popen(
-        cmd, env=env, cwd=_SOURCE / "src", start_new_session=True, stdout=log, stderr=log
-    )
+    proc = subprocess.Popen(cmd, env=env, start_new_session=True, stdout=log, stderr=log)
     stack.callback(_stop, proc)
     return proc
 

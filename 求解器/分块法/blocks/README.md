@@ -31,7 +31,7 @@ run=求解器/分块法/blocks/运行
 - 已实测 Linux、Python 3.14、OR-Tools 9.15.6755 和 10.0.0rc1、NumPy 2.5、pytest 9。完整编译还使用 C++20、Rust 2024、Cargo 和仓库的 `工具/限内存`。本机须能使用 `systemd-run --user`。使用已有机器上的 Python 环境即可。
 - 当前用户环境是 OR-Tools 10.0.0rc1 与 protobuf 7.37.1。该预发布包的 `ortools.__version__` 只显示 `10.0.0`，精确版本用 `python3 -m pip show ortools protobuf` 查看。9.15 对照使用 protobuf 6.33.6。
 - 一次求解只有在首次选用原生直摆且仍有剩余时间时，才检查或编译 C++ 布线器。同一棵树共用这次准备。物料筛查已经否决或图库已交图时，无须准备布线器。首次准备和等待编译锁的时间记在 `events.jsonl` 对应的 `direct` 完成事件的 `prepare_s`，单次直摆和总搜索时限都不扣这一段。冷启动实际等待时间还要加上它。
-- 原生准备锁最多等待 185 秒，拿锁后编译命令另有 180 秒上限。等待超时按构建环境错误上报，求解命令会在运行目录写入 `error.json`，状态为 `CRASH_ERROR`。最初的 `ready` 事件只表示搜索开始。
+- 原生布线器按源码、编译器命令及选项区分产物，首次使用时持锁编译并原子发布。可用 `CXX` 指定编译器，`LOWER_BUILD_DIR` 指定仓外构建目录。原生准备锁最多等待 185 秒，拿锁后编译命令另有 180 秒上限。等待超时按构建环境错误上报，求解命令会在运行目录写入 `error.json`，状态为 `CRASH_ERROR`。最初的 `ready` 事件只表示搜索开始。
 - Rust 构建按锁文件离线执行。新机器如无本地依赖缓存，先在允许联网的环境中为 `规则模拟器/Cargo.toml` 和 `工具/公共驱动/Cargo.toml` 各做一次 `cargo fetch --locked --manifest-path 文件名`。`--prepare` 在搜索前编译或核对工具，打印绝对路径。可指定 `CARGO_TARGET_DIR`、`LOWER_BUILD_DIR`、`BLOCKS_BUILD_DIR`。仓内只留源码和测试样本。
 - 包装脚本默认沿用 `工具/限内存` 的进程组上限，可在命令前加 `MEM=8G` 或其他可用值。`--workers` 是每次求解可用的线程预算，`--leaf-workers` 可另设更低的直摆上限。
 - 每次运行在 `~/zmd-work/runs/blocks/` 下新建目录，或指定 `--run-dir`。默认从空库开始。只有显式提供 `--store 仓外目录` 时才与其他本机进程共享 SQLite 割和图库。缓存不能恢复尚未结束的整棵树。不同运行有各自的时间预算、事件和成绩。
@@ -42,7 +42,7 @@ run=求解器/分块法/blocks/运行
 1. [contract.py](contract.py) 定义原题、实体、口和结果，都是值对象。[codec.py](codec.py) 负责中文 JSON 的读写。[validate.py](validate.py) 处理无效输入，不能把写错字段当成一道无解题。
 2. [engine.py](engine.py) 从 `solve → visit → screen` 开始。先查原题收支、已核的图和能证否的条件。然后 `_explore` 在仍有机会的尝试间轮换。运行时限、台数预算和尝试先后由 [policy.py](policy.py) 指定。
 3. 要切时，[upper](upper/__init__.py) 在同一模型里选择整组框、机器分配、设施与有向物流。默认求满足，未加入手工打分、网格热启动或均分要求。[partition.py](partition.py) 将分配变成子题，并按父题重新核对。每次真实过缝都有一对同号口。
-4. 要直摆时，[lower](lower/solve.py) 提供逐格解和先摆后连。[native](native/__init__.py) 使用已有独立 `下层/src` 的建网、初摆和 C++ 布线器找候选，不依赖旧 `重写` 包。只有一张候选通过 [verify](verify/check.py) 才能交图。未找到图与严格证否分开。
+4. 要直摆时，[lower](lower/solve.py) 提供逐格解和先摆后连。[native](native/__init__.py) 将原题转换成局部坐标，在独立进程里[建网](native/network.py)、[初摆](native/placement.py)，经[状态文件](native/protocol.py)调用包内 [C++ 布线器](native/router.cpp)。只有一张候选通过 [verify](verify/check.py) 才能交图。未找到图与严格证否分开。
 5. 每张分法先筛一遍孩子，再做较贵的求解。一份子题被证否，只结束需要该子题的这张分法。有新图时，[cache.py](cache.py) 先查能否让本批兄弟直接复用。平移、改号之后仍按目标题验收。
 6. [seam.py](seam.py) 协调完整口位组合，[power.py](power.py) 统一选择桩。已定口与试探定口取交。临时失败只能否决本次试探，不能删掉父题。合图由 [verify/combine.py](verify/combine.py) 逐格反查真实过缝，再验父题。合并验证未完成时保留原图。
 7. [verify/factory.py](verify/factory.py) 对整厂执行真实模拟器、单品驱动和双品联合探针。单品通过不能替代双品同时交付。采样不代替所有可能的建造、调试与后续运行证明。

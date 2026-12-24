@@ -7,27 +7,18 @@ import subprocess
 import sys
 from time import monotonic
 
-# 独立引擎的绝对导入仅在这个进程内可见。工作目录是 下层/src。
-from common import InvalidCandidate, SearchMiss
-from network import network, save_state, solution
-from placement import positions
+from ..contract import Rect
+from .network import network
+from .placement import positions
+from .protocol import save_state, solution
+from .state import SearchMiss
 
 COOLING_CYCLES = 3
-NETWORK_VARIANTS = 2 * 3  # 两种半速接法与三种墙口排列。
 FIT_OBJECTIVE = "fit"
 NO_RIGHT_PADDING = "0"
 
 
-def attempt(folder: Path, seed: int, seconds_left, binary: str):
-    data = json.loads((folder.parent / "network.json").read_text())
-    x, y, w, h = data["框"]
-    units, nets, fixed = network(data, False, seed, variant=seed % NETWORK_VARIANTS)
-    positions({"plot": [x, y, x + w - 1, y + h - 1]}, units, nets, fixed, seed, seconds_left())
-    source = folder / "input"
-    labels = save_state(source, data, units, nets)
-    remaining = seconds_left()
-    if remaining <= 0:
-        raise SearchMiss("初摆截止")
+def _route(folder, source, data, seed, remaining, binary):
     # C++ 的一轮内有三个降温周期。它只尝试构图，没有证否权限。
     env = {k: v for k, v in os.environ.items() if not k.startswith("REAL_")}
     env.update(
@@ -59,10 +50,21 @@ def attempt(folder: Path, seed: int, seconds_left, binary: str):
     result = folder / "route.best.state"
     if not result.exists():
         raise SearchMiss("本轮结束，没有完整图")
-    try:
-        bodies, paths = solution(result, data, units, labels)
-    except (IndexError, ValueError, StopIteration) as exc:
-        raise InvalidCandidate(f"布线结果格式错误 {exc}") from exc
+    return result
+
+
+def attempt(folder: Path, seed: int, seconds_left, binary: str):
+    data = json.loads((folder.parent / "network.json").read_text())
+    frame = Rect(*data["框"])
+    graph = network(data, seed)
+    positions(frame, graph, seed, seconds_left())
+    source = folder / "input"
+    labels = save_state(source, frame, graph)
+    remaining = seconds_left()
+    if remaining <= 0:
+        raise SearchMiss("初摆截止")
+    result = _route(folder, source, data, seed, remaining, binary)
+    bodies, paths = solution(result, frame, graph.bodies, labels)
     return {"bodies": bodies, "paths": paths}
 
 
@@ -72,7 +74,7 @@ def main():
     end = monotonic() + float(seconds)
     try:
         candidate = attempt(folder, int(seed), lambda: max(0, end - monotonic()), binary)
-    except (SearchMiss, InvalidCandidate) as exc:
+    except SearchMiss as exc:
         (folder / "miss").write_text(str(exc), encoding="utf-8")
     else:
         (folder / "candidate.json").write_text(
