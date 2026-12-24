@@ -29,7 +29,7 @@ run=求解器/分块法/blocks/运行
 ## 环境和落盘
 
 - 已实测 Linux、Python 3.14、OR-Tools 9.15.6755 和 10.0.0rc1、NumPy 2.5、pytest 9。完整编译还使用 C++20、Rust 2024、Cargo 和仓库的 `工具/限内存`。本机须能使用 `systemd-run --user`。使用已有机器上的 Python 环境即可。
-- 当前用户环境是自编的 OR-Tools `10.0.0rc1+zmd.5780.5781` 与 protobuf 7.37.1。它在官方 rc1 上只补了上游主线的两处修复，[#5781](https://github.com/google/or-tools/pull/5781) 和 [#5780](https://github.com/google/or-tools/issues/5780)，都是把有解的模型报成无解。`ortools.__version__` 只显示 `10.0.0`，精确版本用 `python3 -m pip show ortools protobuf` 查看。9.15 对照使用 protobuf 6.33.6。官方版也能跑，误报由下面的复查兜底。换版本后先跑一次验收。
+- 当前用户环境是自编的 OR-Tools `10.0.0rc1+zmd.5780.5781` 与 protobuf 7.37.1。它在官方 rc1 上只补了上游主线的两处修复，[#5781](https://github.com/google/or-tools/pull/5781) 和 [#5780](https://github.com/google/or-tools/issues/5780)，都是把有解的模型报成无解。`ortools.__version__` 只显示 `10.0.0`，精确版本用 `python3 -m pip show ortools protobuf` 查看。9.15 对照使用 protobuf 6.33.6。官方版也能跑，下面的复查能拦下大多数误报，但拦不全。换版本后先跑一次验收。
 - 一次求解只有在首次选用原生直摆且仍有剩余时间时，才检查或编译 C++ 布线器。同一棵树共用这次准备。物料筛查已经否决或图库已交图时，无须准备布线器。首次准备和等待编译锁的时间记在 `events.jsonl` 对应的 `direct` 完成事件的 `prepare_s`，单次直摆和总搜索时限都不扣这一段。冷启动实际等待时间还要加上它。
 - 原生布线器按源码、编译器命令及选项区分产物，首次使用时持锁编译并原子发布。可用 `CXX` 指定编译器，`LOWER_BUILD_DIR` 指定仓外构建目录。原生准备锁最多等待 185 秒，拿锁后编译命令另有 180 秒上限。等待超时按构建环境错误上报，求解命令会在运行目录写入 `error.json`，状态为 `CRASH_ERROR`。最初的 `ready` 事件只表示搜索开始。
 - Rust 构建按锁文件离线执行。新机器如无本地依赖缓存，先在允许联网的环境中为 `规则模拟器/Cargo.toml` 和 `工具/公共驱动/Cargo.toml` 各做一次 `cargo fetch --locked --manifest-path 文件名`。`--prepare` 在搜索前编译或核对工具，打印绝对路径。可指定 `CARGO_TARGET_DIR`、`LOWER_BUILD_DIR`、`BLOCKS_BUILD_DIR`。仓内只留源码和测试样本。
@@ -57,7 +57,7 @@ run=求解器/分块法/blocks/运行
 
 `verify.check` 与 `verdict` 使用同一套验收逻辑。成功返回 `VALID`，否决抛 `ValueError`，未定抛 `VerifyUndecidedError`。离线检查关闭时 `offline_status` 为 `NOT_CHECKED`。开启后若首测未入环，驱动没有执行重建，这一项为 `UNDECIDED`。
 
-OR-Tools 偶尔把有解的模型报成无解。所有求解都走 [cpsat.py](cpsat.py)，判了无解要换一条路线复查，两次一致才采信，复查没算完按未定处理。复查找到了解会直接使用，同时报警并把模型存进临时目录。
+OR-Tools 偶尔把有解的模型报成无解。所有求解都走 [cpsat.py](cpsat.py)，判了无解要换一条路线复查，两次一致才采信，复查没算完按未定处理。时限、线程数和 `--plan-work` 由两次求解共用。复查找到了解会直接使用，同时报警并把模型存进 `~/zmd-work/runs/cpsat-误报无解/`。原生构造在子进程里跑，那里的报警不会显示出来，有没有误报过以这个目录为准。复查也可能跟着误报，在官方 rc1 上测过 187 道自造的误报题，拦下 183 道。
 
 只有当前条件上的收支矛盾、已证必要条件不成立、逐格模型完整排除，以及范围覆盖当前条件的已复核证明，才能给出 `INFEASIBLE`。定口、试桩等临时条件随结果返回。一种选址被否决仍可重选。原生搜索失败、分法枚举结束、单次拼接冲突、动态未通过都不能据此宣布整题无解。
 

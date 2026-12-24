@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
+from math import inf
 from time import monotonic
 from typing import Literal
 from ortools.sat.python import cp_model as cp
@@ -171,9 +172,12 @@ class Planner:
                 return Proposal("PROPOSED", plan, monotonic() - start)
             if self._exhausted:
                 return Proposal("EXHAUSTED", None, monotonic() - start)
-        limit = {} if work_limit is None else {"max_deterministic_time": work_limit}
         status, solver = cpsat.solve(
-            self.model.cp, budget_s, workers=workers, random_seed=seed, **limit
+            self.model.cp,
+            budget_s,
+            workers=workers,
+            work_limit=inf if work_limit is None else work_limit,
+            random_seed=seed,
         )
         work = solver.response_proto.deterministic_time
         if status not in (cp.OPTIMAL, cp.FEASIBLE):

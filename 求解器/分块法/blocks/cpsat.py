@@ -1,23 +1,31 @@
 """所有 CP-SAT 求解都从这里走。判了无解要换一条求解路线复查，两次一致才采信。
 
 OR-Tools 偶尔把有解的模型报成无解，换随机种子查不出来，换预处理和搜索策略多半能查出来。
-复查没有算完时按未定处理。复查找到了解，就直接用这个解。
+复查没有算完时按未定处理。复查找到了解，就直接用这个解，并把模型留档。
 """
 
+from math import inf
 import os
-from tempfile import mkstemp
-from time import monotonic
+from pathlib import Path
+from time import monotonic, time_ns
 from warnings import warn
 
 from ortools.sat.python import cp_model as cp
 
-# 已知的误报多出在预处理，这里关掉其中两步，再同时跑几种搜索策略。用时和第一次相当。
-RECHECK = dict(num_workers=4, cp_model_use_sat_presolve=False, cp_model_probing_level=0)
+# 已知的误报多出在预处理，这里关掉其中两步，再改用随机搜索。用时和第一次相当。
+RECHECK = dict(
+    cp_model_use_sat_presolve=False,
+    cp_model_probing_level=0,
+    search_branching=cp.RANDOMIZED_SEARCH,
+)
+ARCHIVE = Path.home() / "zmd-work/runs/cpsat-误报无解"
 
 
-def _solve(model, budget_s, **parameters):
+def _solve(model, budget_s, workers, work_limit, parameters):
     solver = cp.CpSolver()
     solver.parameters.max_time_in_seconds = max(0, budget_s)
+    solver.parameters.num_workers = workers
+    solver.parameters.max_deterministic_time = work_limit
     for name, value in parameters.items():
         setattr(solver.parameters, name, value)
     status = solver.solve(model)
@@ -26,19 +34,36 @@ def _solve(model, budget_s, **parameters):
     return status, solver
 
 
-def solve(model: cp.CpModel, budget_s: float, *, workers: int = 1, **parameters):
-    """返回状态和对应的求解器。其余参数用 SatParameters 的字段名，只影响第一次求解。"""
+def solve(
+    model: cp.CpModel, budget_s: float, *, workers: int = 1, work_limit: float = inf, **parameters
+):
+    """返回状态和对应的求解器。
+
+    时限和确定性工作量上限由两次求解共用，求解器里的用时和工作量是两次合计。
+    其余参数用 SatParameters 的字段名，只影响第一次求解。
+    """
     deadline = monotonic() + budget_s
-    status, solver = _solve(model, budget_s, num_workers=workers, **parameters)
+    status, first = _solve(model, budget_s, workers, work_limit, parameters)
     if status != cp.INFEASIBLE:
-        return status, solver
-    remaining = deadline - monotonic()
-    if remaining <= 0:
-        return cp.UNKNOWN, solver
-    status, solver = _solve(model, remaining, **RECHECK)
+        return status, first
+    spent = first.response_proto
+    time_left, work_left = deadline - monotonic(), work_limit - spent.deterministic_time
+    if time_left <= 0 or work_left <= 0:
+        return cp.UNKNOWN, first
+    status, second = _solve(model, time_left, workers, work_left, RECHECK)
+    second.response_proto.wall_time += spent.wall_time
+    second.response_proto.deterministic_time += spent.deterministic_time
     if status in (cp.OPTIMAL, cp.FEASIBLE):
-        handle, path = mkstemp(prefix="cpsat-误报无解-", suffix=".pb")
-        os.close(handle)
-        model.export_to_file(path)
-        warn(f"OR-Tools 把有解的模型报成无解，已改用复查找到的解。模型存在 {path}", stacklevel=2)
-    return status, solver
+        _report(model, workers, parameters)
+    return status, second
+
+
+def _report(model, workers, parameters):
+    ARCHIVE.mkdir(parents=True, exist_ok=True)
+    path = ARCHIVE / f"{time_ns()}-{os.getpid()}.pb"
+    saved = f"模型存在 {path}" if model.export_to_file(str(path)) else "模型没能存下"
+    warn(
+        f"OR-Tools 把有解的模型报成无解，已改用复查找到的解。{saved}，"
+        f"第一次求解用 {workers} 个线程，参数 {parameters}",
+        stacklevel=3,
+    )

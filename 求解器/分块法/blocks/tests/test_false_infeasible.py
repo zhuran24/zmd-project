@@ -6,6 +6,7 @@
 
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from math import inf
 import os
 from pathlib import Path
 from random import Random
@@ -39,6 +40,7 @@ class Solved(NamedTuple):
     module: str
     model: cp.CpModel
     values: list[int]
+    workers: int
     parameters: dict
 
 
@@ -61,14 +63,14 @@ def record(monkeypatch) -> list[Solved]:
     solved = []
     real = cpsat._solve
 
-    def spy(model, budget_s, **parameters):
-        status, solver = real(model, budget_s, **parameters)
+    def spy(model, budget_s, workers, work_limit, parameters):
+        status, solver = real(model, budget_s, workers, work_limit, parameters)
         if status in (cp.OPTIMAL, cp.FEASIBLE):
             frame = sys._getframe(1)
             while not (module := module_name(Path(frame.f_code.co_filename))):
                 frame = frame.f_back
             values = list(solver.response_proto.solution)
-            solved.append(Solved(module, model.clone(), values, parameters))
+            solved.append(Solved(module, model.clone(), values, workers, parameters))
         return status, solver
 
     monkeypatch.setattr(cpsat, "_solve", spy)
@@ -92,8 +94,9 @@ def run_cases(monkeypatch):
         seal(q, g, 30)
     # 原生初摆平时在子进程里跑，而且贪心摆不下才求解。
     monkeypatch.setattr(placement, "_greedy", lambda *args: False)
-    pair = [Body("精炼炉", "甲"), Body("精炼炉", "乙")]
-    placement.positions(Rect(8, 10, 6, 3), Network(pair, [Wire(0, 1, "蓝铁块", 20)], 0), 3, 30)
+    furnaces = [Body("精炼炉", str(i)) for i in range(8)]
+    chain = [Wire(i, i + 1, "蓝铁块", 20) for i in range(7)]
+    placement.positions(Rect(8, 10, 13, 7), Network(furnaces, chain, 0), 3, 30)
 
 
 def wrongly_infeasible(case: Solved, share: float, seed: int) -> bool:
@@ -101,14 +104,17 @@ def wrongly_infeasible(case: Solved, share: float, seed: int) -> bool:
     for i, value in enumerate(case.values):
         if random.random() < share:
             model.add(model.get_int_var_from_proto_index(i) == value)
-    return cpsat._solve(model, 2, **case.parameters)[0] == cp.INFEASIBLE
+    return cpsat._solve(model, 2, case.workers, inf, case.parameters)[0] == cp.INFEASIBLE
 
 
 @pytest.mark.smoke
 def test_solver_never_calls_our_solvable_models_infeasible(monkeypatch):
+    alarms = []
     with monkeypatch.context() as patch:
         solved = record(patch)
+        patch.setattr(cpsat, "warn", lambda text, **_: alarms.append(text))
         run_cases(patch)
+    assert not alarms, "跑题时就遇到了误报"
     by_module = defaultdict(list)
     for case in solved:
         by_module[case.module].append(case)
@@ -128,7 +134,7 @@ def test_solver_never_calls_our_solvable_models_infeasible(monkeypatch):
 def test_the_check_reports_a_lying_solver(monkeypatch):
     model = cp.CpModel()
     model.add(model.new_int_var(0, 5, "") >= 3)
-    case = Solved("example.py", model, [4], {"num_workers": 1})
+    case = Solved("example.py", model, [4], 1, {})
     assert not wrongly_infeasible(case, 1, 0)
-    monkeypatch.setattr(cpsat, "_solve", lambda *_, **__: (cp.INFEASIBLE, None))
+    monkeypatch.setattr(cpsat, "_solve", lambda *_: (cp.INFEASIBLE, None))
     assert wrongly_infeasible(case, 1, 0)
