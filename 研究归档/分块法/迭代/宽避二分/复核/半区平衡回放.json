@@ -1,0 +1,76 @@
+{
+  "archived": {
+    "method": "竖带",
+    "knife": [
+      27
+    ],
+    "machines": [
+      31,
+      3
+    ],
+    "ratios": [
+      1.2481203007518797,
+      2.0
+    ],
+    "cross": 1,
+    "target_pct": 42
+  },
+  "十二代": {
+    "first": {
+      "method": "竖带",
+      "knife": [
+        27
+      ],
+      "machines": [
+        31,
+        3
+      ],
+      "ratios": [
+        1.2481203007518797,
+        2.0
+      ],
+      "cross": 1,
+      "target_pct": 42
+    },
+    "directions": [
+      [
+        "竖带",
+        "OPTIMAL"
+      ],
+      [
+        "横带",
+        "OPTIMAL"
+      ]
+    ],
+    "workers": 1
+  },
+  "十三代": {
+    "first": {
+      "method": "竖带",
+      "knife": [
+        19
+      ],
+      "machines": [
+        18,
+        16
+      ],
+      "ratios": [
+        1.2573839662447257,
+        1.4767932489451476
+      ],
+      "cross": 7,
+      "target_pct": 41
+    },
+    "directions": [
+      [
+        "竖带",
+        "OPTIMAL"
+      ],
+      [
+        "横带",
+        "OPTIMAL"
+      ]
+    ],
+    "workers": 1
+  }
+}

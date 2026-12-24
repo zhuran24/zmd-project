@@ -1,0 +1,1514 @@
+[
+  {
+    "case": "219-10",
+    "turn": 7,
+    "i": 0,
+    "tests": {
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.016267572063952684
+        }
+      ],
+      "5/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.022332178195938468
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.016296627931296825
+        }
+      ],
+      "5/A1转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.06412789900787175
+        }
+      ],
+      "5/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.07746908394619823
+        }
+      ],
+      "5/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.01968974689953029
+        }
+      ],
+      "5/A2转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.023447308922186494
+        }
+      ],
+      "5/A2flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.01566168083809316
+        }
+      ],
+      "5/A2flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.07072714506648481
+        }
+      ],
+      "5/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.04732224717736244
+        }
+      ],
+      "5/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.06223352300003171
+        }
+      ],
+      "5/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.15022589405998588
+        }
+      ],
+      "5/A2转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.020502049941569567
+        }
+      ],
+      "5/A1flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.12495504086837173
+        }
+      ],
+      "5/A1flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.018974059028550982
+        }
+      ],
+      "5/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.07276045205071568
+        }
+      ],
+      "5/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.047478382010012865
+        }
+      ],
+      "5/A1转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.07984274183399975
+        }
+      ],
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.015885781031101942
+        }
+      ],
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.015451383078470826
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 5,
+    "i": 5,
+    "tests": {
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004060883074998856
+        }
+      ],
+      "5/A2flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005449444986879826
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004421024117618799
+        }
+      ],
+      "5/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005762211978435516
+        }
+      ],
+      "5/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00577552686445415
+        }
+      ],
+      "5/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005428767995908856
+        }
+      ],
+      "5/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00564795988611877
+        }
+      ],
+      "5/A1转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005343360127881169
+        }
+      ],
+      "5/A1flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005167691968381405
+        }
+      ],
+      "5/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005223811138421297
+        }
+      ],
+      "5/A2转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005131014855578542
+        }
+      ],
+      "5/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0030912449583411217
+        }
+      ],
+      "5/A2转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0054845670238137245
+        }
+      ],
+      "5/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005389372119680047
+        }
+      ],
+      "5/A1flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005464473972097039
+        }
+      ],
+      "5/A2flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00536092696711421
+        }
+      ],
+      "5/A1转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005519790109246969
+        }
+      ],
+      "5/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0051463209092617035
+        }
+      ],
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003983946051448584
+        }
+      ],
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0038823119830340147
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 6,
+    "i": 6,
+    "tests": {
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00346611300483346
+        }
+      ],
+      "5/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004801758797839284
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003594574984163046
+        }
+      ],
+      "5/A1转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0047955450136214495
+        }
+      ],
+      "5/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.002148518105968833
+        }
+      ],
+      "5/A1flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004757375922054052
+        }
+      ],
+      "5/A1flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004744386998936534
+        }
+      ],
+      "5/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004741542041301727
+        }
+      ],
+      "5/A1转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.002137205097824335
+        }
+      ],
+      "5/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.002136223018169403
+        }
+      ],
+      "5/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0049918959848582745
+        }
+      ],
+      "5/A2转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005075738066807389
+        }
+      ],
+      "5/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0050858750473707914
+        }
+      ],
+      "5/A2flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0022585990373045206
+        }
+      ],
+      "5/A2转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005259774159640074
+        }
+      ],
+      "5/A2flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0023529031313955784
+        }
+      ],
+      "5/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004621090134605765
+        }
+      ],
+      "5/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004817289998754859
+        }
+      ],
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0035938231740146875
+        }
+      ],
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003453059121966362
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 9,
+    "i": 10,
+    "tests": {
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003959702095016837
+        }
+      ],
+      "5/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006134999915957451
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004118294920772314
+        }
+      ],
+      "5/A2flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00524918083101511
+        }
+      ],
+      "5/A2转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0058333848137408495
+        }
+      ],
+      "5/A2flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005213761935010552
+        }
+      ],
+      "5/A1转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005869901040568948
+        }
+      ],
+      "5/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005604112055152655
+        }
+      ],
+      "5/A1flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006364939967170358
+        }
+      ],
+      "5/A1flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005397203145548701
+        }
+      ],
+      "5/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0057050371542572975
+        }
+      ],
+      "5/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00518490094691515
+        }
+      ],
+      "5/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005460771964862943
+        }
+      ],
+      "5/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005143482005223632
+        }
+      ],
+      "5/A1转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005452979821711779
+        }
+      ],
+      "5/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005188099108636379
+        }
+      ],
+      "5/A2转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005758913001045585
+        }
+      ],
+      "5/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005261234939098358
+        }
+      ],
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003949557896703482
+        }
+      ],
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004140985896810889
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 10,
+    "i": 6,
+    "tests": {
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004040728090330958
+        }
+      ],
+      "5/A2flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0023719079326838255
+        }
+      ],
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00418694200925529
+        }
+      ],
+      "5/A2转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005416580941528082
+        }
+      ],
+      "5/A1flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005611359141767025
+        }
+      ],
+      "5/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0026313408743590117
+        }
+      ],
+      "5/A2flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0025500059127807617
+        }
+      ],
+      "5/A1转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.002544041955843568
+        }
+      ],
+      "5/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005671480903401971
+        }
+      ],
+      "5/A1flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005543367937207222
+        }
+      ],
+      "5/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005550332134589553
+        }
+      ],
+      "5/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00532690598629415
+        }
+      ],
+      "5/A1转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0055186760146170855
+        }
+      ],
+      "5/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.002390473149716854
+        }
+      ],
+      "5/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005330651067197323
+        }
+      ],
+      "5/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0056726771872490644
+        }
+      ],
+      "5/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005391574930399656
+        }
+      ],
+      "5/A2转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0057123079895973206
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004392965929582715
+        }
+      ],
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0041994620114564896
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 11,
+    "i": 9,
+    "tests": {
+      "3/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0014323531650006771
+        }
+      ],
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006540048168972135
+        }
+      ],
+      "3/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0012661130167543888
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006383490050211549
+        }
+      ],
+      "3/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003748140996322036
+        }
+      ],
+      "3/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003535505849868059
+        }
+      ],
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006294891936704516
+        }
+      ],
+      "3/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0013009440153837204
+        }
+      ],
+      "3/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0011822918895632029
+        }
+      ],
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006624214816838503
+        }
+      ],
+      "3/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003935912856832147
+        }
+      ],
+      "3/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003745384979993105
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 14,
+    "i": 6,
+    "tests": {
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005469190888106823
+        }
+      ],
+      "5/A1转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00685298815369606
+        }
+      ],
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005315833957865834
+        }
+      ],
+      "5/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006452128989621997
+        }
+      ],
+      "5/A2转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.007467217976227403
+        }
+      ],
+      "5/A2转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006769699044525623
+        }
+      ],
+      "5/A2flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003256232012063265
+        }
+      ],
+      "5/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.007132380036637187
+        }
+      ],
+      "5/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0031187599524855614
+        }
+      ],
+      "5/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006690086098387837
+        }
+      ],
+      "5/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006406027125194669
+        }
+      ],
+      "5/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006739312084391713
+        }
+      ],
+      "5/A2flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0030251271091401577
+        }
+      ],
+      "5/A1flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006897568004205823
+        }
+      ],
+      "5/A1flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.007032575784251094
+        }
+      ],
+      "5/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00695801991969347
+        }
+      ],
+      "5/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0031851991079747677
+        }
+      ],
+      "5/A1转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0030896600801497698
+        }
+      ],
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005088217090815306
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005144114140421152
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 15,
+    "i": 9,
+    "tests": {
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004399385070428252
+        }
+      ],
+      "5/A1转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005931498948484659
+        }
+      ],
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004124908009544015
+        }
+      ],
+      "5/A2转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.013437221990898252
+        }
+      ],
+      "5/A2转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.007221197010949254
+        }
+      ],
+      "5/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005599756026640534
+        }
+      ],
+      "5/A2flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005472315009683371
+        }
+      ],
+      "5/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0055350931361317635
+        }
+      ],
+      "5/A1flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.014050103025510907
+        }
+      ],
+      "5/A2flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0056382950861006975
+        }
+      ],
+      "5/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0058050069492310286
+        }
+      ],
+      "5/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005440148990601301
+        }
+      ],
+      "5/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005956598091870546
+        }
+      ],
+      "5/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005388322053477168
+        }
+      ],
+      "5/A1转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0058248520363122225
+        }
+      ],
+      "5/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.014072999823838472
+        }
+      ],
+      "5/A1flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005386187927797437
+        }
+      ],
+      "5/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005352295935153961
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004367514979094267
+        }
+      ],
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0043312618508934975
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 16,
+    "i": 8,
+    "tests": {
+      "3/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.002227491931989789
+        }
+      ],
+      "3/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0023192560765892267
+        }
+      ],
+      "3/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0010697830002754927
+        }
+      ],
+      "3/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0015339290257543325
+        }
+      ],
+      "3/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.002161020180210471
+        }
+      ],
+      "3/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0015828718896955252
+        }
+      ],
+      "3/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0023648180067539215
+        }
+      ],
+      "3/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0010768340434879065
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 18,
+    "i": 6,
+    "tests": {
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006818722002208233
+        }
+      ],
+      "5/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.009117702953517437
+        }
+      ],
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.007126895943656564
+        }
+      ],
+      "5/A1转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004745416808873415
+        }
+      ],
+      "5/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.008843501098453999
+        }
+      ],
+      "5/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.010039272019639611
+        }
+      ],
+      "5/A2转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.009050825145095587
+        }
+      ],
+      "5/A2转flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.009292823961004615
+        }
+      ],
+      "5/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004617884987965226
+        }
+      ],
+      "5/A1flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.009976638946682215
+        }
+      ],
+      "5/A2flip3": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004530652891844511
+        }
+      ],
+      "5/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0051613429095596075
+        }
+      ],
+      "5/A2flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.002286046976223588
+        }
+      ],
+      "5/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.009647893952205777
+        }
+      ],
+      "5/A1flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00952446786686778
+        }
+      ],
+      "5/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0025314909871667624
+        }
+      ],
+      "5/A1转flip2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00516350707039237
+        }
+      ],
+      "5/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0047517509665340185
+        }
+      ],
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0068661419209092855
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.007069848012179136
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 20,
+    "i": 10,
+    "tests": {
+      "3/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004087315872311592
+        }
+      ],
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00675584003329277
+        }
+      ],
+      "3/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.001231146976351738
+        }
+      ],
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006833272986114025
+        }
+      ],
+      "3/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004665024112910032
+        }
+      ],
+      "3/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004399184137582779
+        }
+      ],
+      "3/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004048660863190889
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006858147913590074
+        }
+      ],
+      "3/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0012290789745748043
+        }
+      ],
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.006713462993502617
+        }
+      ],
+      "3/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004394457908347249
+        }
+      ],
+      "3/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.005077428882941604
+        }
+      ]
+    }
+  },
+  {
+    "case": "219-12",
+    "turn": 25,
+    "i": 9,
+    "tests": {
+      "3/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0015521009918302298
+        }
+      ],
+      "4/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004470798186957836
+        }
+      ],
+      "3/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0015371749177575111
+        }
+      ],
+      "4/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00453843898139894
+        }
+      ],
+      "3/A2flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0030385160353034735
+        }
+      ],
+      "3/A2转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0029063760302960873
+        }
+      ],
+      "3/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0016260799020528793
+        }
+      ],
+      "3/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.0014754468575119972
+        }
+      ],
+      "4/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004486400866881013
+        }
+      ],
+      "3/A1flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.003056114073842764
+        }
+      ],
+      "3/A1转flip1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.002801370108500123
+        }
+      ],
+      "4/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.004498206079006195
+        }
+      ]
+    }
+  }
+]

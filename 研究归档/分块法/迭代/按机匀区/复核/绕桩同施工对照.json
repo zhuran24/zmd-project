@@ -1,0 +1,21 @@
+{
+  "before": "正式组装拒绝 施工第 98 项 格 (7,18) 被摆件 126 占用，和 131 重叠",
+  "after": {
+    "path": "归档回归/引线/同施工对照/叶/sealed.json",
+    "machines": 5,
+    "donated": 1,
+    "poles": 2,
+    "signature": "ab89776b3ecb9fb30bfd9d3a2d4b8c602298a6fa2226165d8a099141da9b14c5",
+    "bare": false,
+    "raw_zero": null
+  },
+  "cp": {
+    "mode": "self",
+    "status": "OPTIMAL",
+    "workers": 3,
+    "budget": 6.99999895086512,
+    "build": 0.04037073184736073,
+    "seconds": 0.8238910199142992
+  },
+  "normal_entry": true
+}

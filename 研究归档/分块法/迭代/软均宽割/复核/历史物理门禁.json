@@ -1,0 +1,23 @@
+{
+  "context": "c3acc873c61f1c639912fd70b9d50a838b7637331ce387f647d84fc5a2b8ece6",
+  "gate": {
+    "n": 2635,
+    "guards": 0,
+    "statuses": {
+      "L1-OPTIMAL": 2635,
+      "L2-OPTIMAL": 2620,
+      "L2-SKIPPED": 4,
+      "L2-UNKNOWN": 11
+    },
+    "failures": [],
+    "walls": 873,
+    "covered": 873,
+    "retry": {
+      "L2-SKIPPED-OPTIMAL": 4,
+      "L2-UNKNOWN-OPTIMAL": 11
+    }
+  },
+  "wall": {
+    "OPTIMAL": 2635
+  }
+}

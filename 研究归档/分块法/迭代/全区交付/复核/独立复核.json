@@ -1,0 +1,239 @@
+{
+  "resources": {
+    "44-2": {
+      "cpus": [
+        2,
+        3,
+        4
+      ],
+      "memory": 6442450944,
+      "seconds": 900,
+      "sources": "cd077a8846fbf6606fe8b64b12214d5bd28a452c282e7521e4536a8fb6f8d6a7"
+    },
+    "219-8": {
+      "cpus": [
+        0,
+        1,
+        5
+      ],
+      "memory": 6442450944,
+      "seconds": 1500,
+      "sources": "cd077a8846fbf6606fe8b64b12214d5bd28a452c282e7521e4536a8fb6f8d6a7"
+    },
+    "219-10": {
+      "cpus": [
+        7,
+        8,
+        9
+      ],
+      "memory": 6442450944,
+      "seconds": 1500,
+      "sources": "cd077a8846fbf6606fe8b64b12214d5bd28a452c282e7521e4536a8fb6f8d6a7"
+    },
+    "219-12": {
+      "cpus": [
+        6,
+        10,
+        11
+      ],
+      "memory": 6442450944,
+      "seconds": 1500,
+      "sources": "cd077a8846fbf6606fe8b64b12214d5bd28a452c282e7521e4536a8fb6f8d6a7"
+    }
+  },
+  "rounds": {
+    "交付分法": 481,
+    "预算截止前未启动摆块": 0,
+    "全区交付轮": 77
+  },
+  "ablation": {
+    "强制纯空块": {
+      "case": "219-8",
+      "source": "四档定稿/219-8/轮0001/区1/交付.json",
+      "topology": "A1转flip3",
+      "m": 6,
+      "results": {
+        "现行": {
+          "status": "OPTIMAL",
+          "seconds": 0.006579878041520715
+        },
+        "加回约束": {
+          "status": "INFEASIBLE",
+          "seconds": 0.003613342996686697
+        }
+      }
+    },
+    "核心正净余": {
+      "case": "219-8",
+      "source": "四档定稿/219-8/轮0002/区5/交付.json",
+      "topology": "A1转",
+      "m": 7,
+      "results": {
+        "现行": {
+          "status": "OPTIMAL",
+          "seconds": 0.0049797059036791325
+        },
+        "加回约束": {
+          "status": "OPTIMAL",
+          "seconds": 0.004973832983523607
+        }
+      }
+    },
+    "核心区含不足百分之一净余的叶": {
+      "case": "219-8",
+      "source": "四档定稿/219-8/轮0004/区6/交付.json",
+      "topology": "A1转flip5",
+      "m": 7,
+      "results": {
+        "现行": {
+          "status": "OPTIMAL",
+          "seconds": 0.005171458004042506
+        },
+        "加回约束": {
+          "status": "INFEASIBLE",
+          "seconds": 0.0031697279773652554
+        }
+      }
+    }
+  },
+  "maps": {
+    "叶": 1310,
+    "大区": 16,
+    "整图": 5
+  },
+  "unit_maps": [
+    {
+      "path": "单测实物/test_core_delivery_and_fallback/核心/sealed.json",
+      "machines": 1,
+      "donated": 0,
+      "poles": 1,
+      "signature": "8d7329f175e29eac63f00585688c2df380a901e90c3097269cc100d6b605a50e",
+      "bare": false,
+      "raw_zero": null
+    },
+    {
+      "path": "单测实物/test_core_twelve_real_ports/全端口/sealed.json",
+      "machines": 1,
+      "donated": 0,
+      "poles": 1,
+      "signature": "338f143798a5211bd631ab95f770ad30638a3108a518023f2d727f02e4de7358",
+      "bare": false,
+      "raw_zero": null
+    },
+    {
+      "path": "单测实物/test_fixture_stems/借桩/sealed.json",
+      "machines": 5,
+      "donated": 1,
+      "poles": 2,
+      "signature": "ab89776b3ecb9fb30bfd9d3a2d4b8c602298a6fa2226165d8a099141da9b14c5",
+      "bare": false,
+      "raw_zero": null
+    },
+    {
+      "path": "单测实物/test_mixed_reserve_both_engines/摆块/sealed.json",
+      "machines": 1,
+      "donated": 0,
+      "poles": 1,
+      "signature": "6a75dcbc7a4dbc7b450acea012ba25967e238353a2de3160f059d6829f561e62",
+      "bare": false,
+      "raw_zero": null
+    },
+    {
+      "path": "单测实物/test_mixed_reserve_both_engines/精确块/sealed.json",
+      "machines": 1,
+      "donated": 0,
+      "poles": 1,
+      "signature": "6a75dcbc7a4dbc7b450acea012ba25967e238353a2de3160f059d6829f561e62",
+      "bare": false,
+      "raw_zero": null
+    }
+  ],
+  "historical": 2085,
+  "batch": 613,
+  "unique": 2635,
+  "new": 550,
+  "levels": {
+    "4": 160,
+    "2": 353,
+    "1": 19
+  },
+  "leaf_sources": 532,
+  "heuristic_cuts": 0,
+  "workers": 1,
+  "sample": 25,
+  "cold": {
+    "INFEASIBLE": 75
+  },
+  "macro_sources": 12,
+  "macro_models": 204,
+  "reserve_ablation": {
+    "219-10": {
+      "source": "四档定稿/219-10/轮0013/区6/交付.json",
+      "i": 3,
+      "states": {
+        "原问": "INFEASIBLE",
+        "仅移除空地": "UNKNOWN",
+        "仅赠电": "INFEASIBLE"
+      }
+    },
+    "219-12": {
+      "source": "四档定稿/219-12/轮0022/区7/交付.json",
+      "i": 0,
+      "states": {
+        "原问": "INFEASIBLE",
+        "仅移除空地": "OPTIMAL",
+        "仅赠电": "INFEASIBLE"
+      }
+    },
+    "219-8": {
+      "source": "四档定稿/219-8/轮0014/区5/交付.json",
+      "i": 0,
+      "states": {
+        "原问": "INFEASIBLE",
+        "仅移除空地": "OPTIMAL",
+        "仅赠电": "INFEASIBLE"
+      }
+    }
+  },
+  "replay_maps": [
+    {
+      "path": "设施合同复验/四档定稿/219-12/核心/sealed.json",
+      "machines": 0,
+      "donated": 0,
+      "poles": 0,
+      "signature": "ee3eb6eb1a481f22324ffd3155553898cfd962b5633e6441c38a174373b338a6",
+      "bare": false,
+      "raw_zero": null
+    }
+  ],
+  "replay_gate": {
+    "n": 5,
+    "guards": 2769,
+    "statuses": {
+      "L1-OPTIMAL": 5,
+      "L2-SKIPPED": 3,
+      "L2-OPTIMAL": 2
+    },
+    "failures": [],
+    "walls": 1,
+    "covered": 1
+  },
+  "wall_replay": {
+    "OPTIMAL": 2635
+  },
+  "gate": {
+    "n": 2635,
+    "guards": 2769,
+    "statuses": {
+      "L1-OPTIMAL": 2635,
+      "L2-OPTIMAL": 2623,
+      "L2-SKIPPED": 4,
+      "L2-UNKNOWN": 8
+    },
+    "failures": [],
+    "walls": 873,
+    "covered": 873
+  },
+  "historical_points": 1249,
+  "point_hits": []
+}

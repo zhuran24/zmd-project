@@ -1,0 +1,153 @@
+{
+  "resources": {
+    "44-1": {
+      "start": 1797198358.0983284,
+      "end": 1797199569.4125745,
+      "cpus": [
+        0,
+        1,
+        2
+      ],
+      "peak": 738107392,
+      "budget": 600
+    },
+    "44-2": {
+      "start": 1797198358.0983531,
+      "end": 1797199767.5778184,
+      "cpus": [
+        3,
+        4,
+        5
+      ],
+      "peak": 714457088,
+      "budget": 750
+    },
+    "219-6": {
+      "start": 1797198358.1250834,
+      "end": 1797200158.2327013,
+      "cpus": [
+        6,
+        7,
+        8
+      ],
+      "peak": 874881024,
+      "budget": 1800
+    },
+    "219-8": {
+      "start": 1797198358.3044147,
+      "end": 1797200158.4960096,
+      "cpus": [
+        9,
+        10,
+        11
+      ],
+      "peak": 828010496,
+      "budget": 1800
+    },
+    "219-10": {
+      "start": 1797199569.935811,
+      "end": 1797201370.0452344,
+      "cpus": [
+        0,
+        1,
+        2
+      ],
+      "peak": 849211392,
+      "budget": 1800
+    }
+  },
+  "handoffs": {
+    "44-1": {},
+    "44-2": {
+      "段": 15,
+      "带": 35,
+      "子块配额": 345
+    },
+    "219-6": {},
+    "219-8": {},
+    "219-10": {}
+  },
+  "anchor_queries": 2,
+  "frontier": {
+    "shapes": 184,
+    "over_six": 100,
+    "largest": 44,
+    "dimensions": 1855088,
+    "differences": 0
+  },
+  "region_rules": 0,
+  "region_cold": 0,
+  "limit_fixture_cold": 2,
+  "historical": 6565,
+  "new": 336,
+  "union": 6901,
+  "maps": 481,
+  "historical_points": 1249,
+  "all_guards": 13544,
+  "sources": 429,
+  "levels": {
+    "4": 382,
+    "2": 14,
+    "1": 33
+  },
+  "novel": 349,
+  "cold": {
+    "INFEASIBLE": 75
+  },
+  "diagonals": {
+    "total": 25,
+    "levels": {
+      "1": 1,
+      "2": 2,
+      "4": 22
+    },
+    "statuses": {
+      "INFEASIBLE": 25
+    }
+  },
+  "heuristic_cuts": 0,
+  "timeout_cuts": 0,
+  "false_positives": 0,
+  "tilings_candidates": {
+    "直条": 1361,
+    "错缝": 1359,
+    "风车": 2
+  },
+  "tilings_evaluated": {
+    "直条": 1011,
+    "错缝": 370
+  },
+  "tilings_joined": {
+    "直条": 30,
+    "错缝": 1
+  },
+  "gears_triggered": {
+    "档0": 1056,
+    "档1": 111,
+    "档2": 98,
+    "档3": 116
+  },
+  "gear_shifts": {
+    "子块超时下调滑块": 531
+  },
+  "m_evaluated": {
+    "2": 961,
+    "3": 302,
+    "4": 106,
+    "5": 12
+  },
+  "gate_status": {
+    "L1-OPTIMAL": 6892,
+    "L2-OPTIMAL": 6845,
+    "L1-UNKNOWN": 9,
+    "L2-SKIPPED": 4,
+    "L2-UNKNOWN": 52
+  },
+  "retry": {
+    "L1-OPTIMAL": 9,
+    "L2-OPTIMAL": 52
+  },
+  "wall": {
+    "OPTIMAL": 6901
+  }
+}

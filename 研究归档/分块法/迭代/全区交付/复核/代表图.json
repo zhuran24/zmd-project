@@ -1,0 +1,149 @@
+{
+  "44-2": {
+    "最小整图": {
+      "record": {
+        "path": "四档定稿/44-2/轮0039/合拢/全厂/封口.json",
+        "machines": 44,
+        "donated": 0,
+        "poles": 12,
+        "signature": "9a3405db2b99747d3145d7de2bf08e78f586259ad1b9f4559638ddea63635f81",
+        "bare": true,
+        "raw_zero": false,
+        "kind": "整图",
+        "core": false,
+        "reserve": false
+      },
+      "image": "真图/44-2/最小整图/零步图.png"
+    },
+    "定稿大区": {
+      "record": {
+        "path": "四档定稿/44-2/轮0039/区1/内01/对口/大区/封口.json",
+        "machines": 22,
+        "donated": 0,
+        "poles": 6,
+        "signature": "963292f36847cfe5f9e36459caf9166e655c459d31974b0271ae9e68c7e46c35",
+        "bare": true,
+        "raw_zero": false,
+        "kind": "大区",
+        "core": false,
+        "reserve": false
+      },
+      "image": "真图/44-2/定稿大区/零步图.png"
+    }
+  },
+  "219-8": {
+    "制造叶": {
+      "record": {
+        "path": "四档定稿/219-8/轮0001/区2/内00/叶0/sealed.json",
+        "machines": 6,
+        "donated": 0,
+        "poles": 1,
+        "signature": "94bf890562252908bee03b8d4a0a5b6e67c19628db7fd7714895751991512939",
+        "bare": false,
+        "raw_zero": null,
+        "kind": "叶",
+        "core": false,
+        "reserve": false
+      },
+      "image": "真图/219-8/制造叶/零步图.png"
+    }
+  },
+  "219-10": {
+    "制造叶": {
+      "record": {
+        "path": "四档定稿/219-10/轮0003/区8/内00/叶3/sealed.json",
+        "machines": 6,
+        "donated": 0,
+        "poles": 1,
+        "signature": "a0d4e202b8d66ddd6cf2ed5554f180268fa2f9e444fa8cac63e807a8180508b4",
+        "bare": false,
+        "raw_zero": null,
+        "kind": "叶",
+        "core": false,
+        "reserve": false
+      },
+      "image": "真图/219-10/制造叶/零步图.png"
+    }
+  },
+  "219-12": {
+    "制造叶": {
+      "record": {
+        "path": "四档定稿/219-12/轮0003/区3/内00/叶1/sealed.json",
+        "machines": 6,
+        "donated": 0,
+        "poles": 1,
+        "signature": "8cf2678319b01e2b88cd6f1a047bc94b39abe7d7bbb98f4ff79029a66723906b",
+        "bare": false,
+        "raw_zero": null,
+        "kind": "叶",
+        "core": false,
+        "reserve": false
+      },
+      "image": "真图/219-12/制造叶/零步图.png"
+    }
+  },
+  "正式合同独立复验": {
+    "219-12-核心": {
+      "record": {
+        "path": "设施合同复验/四档定稿/219-12/核心/sealed.json",
+        "machines": 0,
+        "donated": 0,
+        "poles": 0,
+        "signature": "ee3eb6eb1a481f22324ffd3155553898cfd962b5633e6441c38a174373b338a6",
+        "bare": false,
+        "raw_zero": null
+      },
+      "image": "真图/正式合同复验/219-12-核心/零步图.png"
+    }
+  },
+  "独立单测": {
+    "全端口": {
+      "record": {
+        "path": "单测实物/test_core_twelve_real_ports/全端口/sealed.json",
+        "machines": 1,
+        "donated": 0,
+        "poles": 1,
+        "signature": "338f143798a5211bd631ab95f770ad30638a3108a518023f2d727f02e4de7358",
+        "bare": false,
+        "raw_zero": null
+      },
+      "image": "真图/独立单测/全端口/零步图.png"
+    },
+    "摆块": {
+      "record": {
+        "path": "单测实物/test_mixed_reserve_both_engines/摆块/sealed.json",
+        "machines": 1,
+        "donated": 0,
+        "poles": 1,
+        "signature": "6a75dcbc7a4dbc7b450acea012ba25967e238353a2de3160f059d6829f561e62",
+        "bare": false,
+        "raw_zero": null
+      },
+      "image": "真图/独立单测/摆块/零步图.png"
+    },
+    "精确块": {
+      "record": {
+        "path": "单测实物/test_mixed_reserve_both_engines/精确块/sealed.json",
+        "machines": 1,
+        "donated": 0,
+        "poles": 1,
+        "signature": "6a75dcbc7a4dbc7b450acea012ba25967e238353a2de3160f059d6829f561e62",
+        "bare": false,
+        "raw_zero": null
+      },
+      "image": "真图/独立单测/精确块/零步图.png"
+    },
+    "借桩": {
+      "record": {
+        "path": "单测实物/test_fixture_stems/借桩/sealed.json",
+        "machines": 5,
+        "donated": 1,
+        "poles": 2,
+        "signature": "ab89776b3ecb9fb30bfd9d3a2d4b8c602298a6fa2226165d8a099141da9b14c5",
+        "bare": false,
+        "raw_zero": null
+      },
+      "image": "真图/独立单测/借桩/零步图.png"
+    }
+  }
+}

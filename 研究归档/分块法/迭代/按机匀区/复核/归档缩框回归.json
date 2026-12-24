@@ -1,0 +1,74 @@
+[
+  {
+    "case": "44-2",
+    "source": "正式四档/44-2/轮0001/合拢/全厂",
+    "width": 36,
+    "max_body": 84,
+    "eligible": true,
+    "attempts": [
+      {
+        "width": 35,
+        "seconds": 0.18654750497080386,
+        "passed": true,
+        "replay": {
+          "path": "归档回归/缩框/44-2/36/35/封口.json",
+          "machines": 44,
+          "donated": 0,
+          "poles": 14,
+          "signature": "8eba6413704e33e1052daa6eb9166b7a2435725ddfc9aee2370a36be2430486b",
+          "bare": true,
+          "raw_zero": false
+        }
+      },
+      {
+        "width": 34,
+        "seconds": 0.545351882930845,
+        "passed": false
+      }
+    ]
+  },
+  {
+    "case": "44-2",
+    "source": "正式四档/44-2/轮0035/合拢/全厂",
+    "width": 34,
+    "max_body": 116,
+    "eligible": false,
+    "attempts": []
+  },
+  {
+    "case": "44-2",
+    "source": "正式四档/44-2/轮0040/合拢/全厂",
+    "width": 33,
+    "max_body": 108,
+    "eligible": true,
+    "attempts": [
+      {
+        "width": 32,
+        "seconds": 0.2184097981080413,
+        "passed": true,
+        "replay": {
+          "path": "归档回归/缩框/44-2/33/32/封口.json",
+          "machines": 44,
+          "donated": 0,
+          "poles": 14,
+          "signature": "e477a6c16ef830bb0486767bafdf24fbe375afc526738a3fcd67f88b6f138d3e",
+          "bare": true,
+          "raw_zero": false
+        }
+      },
+      {
+        "width": 31,
+        "seconds": 0.5127159520052373,
+        "passed": false
+      }
+    ]
+  },
+  {
+    "case": "44-2",
+    "source": "正式四档/44-2/轮0047/合拢/全厂",
+    "width": 32,
+    "max_body": 132,
+    "eligible": false,
+    "attempts": []
+  }
+]

@@ -1,0 +1,672 @@
+[
+  {
+    "id": "a1b664aa04474f094cc4601cb8a7d51bc2d269a2ccc6f755976c1f4e6f471838",
+    "level": 1,
+    "source": "正式五档/219-10/轮0019/区5/刀00/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.005204231943935156,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 3.5790302578825504,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "UNKNOWN",
+        "seconds": 5.155545556917787,
+        "budget": 5
+      },
+      {
+        "status": "INFEASIBLE",
+        "seconds": 9.795715839136392,
+        "budget": 20
+      }
+    ]
+  },
+  {
+    "id": "16a1d4bbd7a35171ef58f1e462335d36671b7e283847c10f3ddceeefd00d3d31",
+    "level": 2,
+    "source": "正式五档/219-8/轮0014/区1/刀01/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.07280154898762703,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "UNKNOWN",
+        "seconds": 5.13861791905947,
+        "budget": 5
+      },
+      {
+        "status": "INFEASIBLE",
+        "seconds": 8.634100410854444,
+        "budget": 20
+      }
+    ],
+    "free": [
+      {
+        "status": "UNKNOWN",
+        "seconds": 5.138112810906023,
+        "budget": 5
+      },
+      {
+        "status": "INFEASIBLE",
+        "seconds": 10.693791477940977,
+        "budget": 20
+      }
+    ]
+  },
+  {
+    "id": "9ee5e033ef9324ca8600d3d5b40fcdd7c76ea4066a577e7246de47e02a8e8f0c",
+    "level": 4,
+    "source": "正式五档/44-2/轮0021/区0/刀00/子1/刀03/子1/刀04/子1",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 1.0845749680884182,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 2.5138588207773864,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 2.5100062978453934,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "0798eda9baced3eeb6fb82f9e8c9d63d7980c9db0b18e217dce9b85bc3db5121",
+    "level": 4,
+    "source": "正式五档/219-10/轮0010/区1/刀02/子1/刀01/子1",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.8475869819521904,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.9058372247964144,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.8348926750477403,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "51730e309e194557640e35313284a35696c26a7e64daef11ea1c5906390cd6ee",
+    "level": 4,
+    "source": "正式五档/219-6/轮0002/区1/刀00/子1/刀02/子1/刀02/子1",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.24716793303377926,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.24176658503711224,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.2346687619574368,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "6517aab04cc6f9cf92d949d9ac3294c368560588959f3a7af2f81783cf3447a0",
+    "level": 4,
+    "source": "正式五档/44-2/轮0018/区1/刀00/子1/刀02/子0/刀01/子1/刀00/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 1.2717719869688153,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.0739991080481559,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.9015756919980049,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "e6a8c3f303a6a824e8b03c3dc97e6a9817583a475c772a836f25af75cf7c1358",
+    "level": 4,
+    "source": "正式五档/219-6/轮0014/区1/刀00/子0/刀00/子1/刀04/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.6182908548507839,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.5372661571018398,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.5282911360263824,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "b218dd0a256b6b9873425cfa06c641fb07d32e7fe00430cbe3ec388cdbbf3107",
+    "level": 4,
+    "source": "正式五档/44-2/轮0013/区1/刀00/子1/刀00/子0/刀01/子1/刀01/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.08631886402145028,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.0647436729632318,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.08301770314574242,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "bb693de01120752dd7f6a21e23b894a7075967142b97a9f56bf856cd8f1e5e0a",
+    "level": 4,
+    "source": "正式五档/219-8/轮0005/区5/刀00/子1/刀01/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 2.431138463784009,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.7416257848963141,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 2.86790417204611,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "b05151183a1f0d8b09e3f09285c7e30dc64aa44e5c9e0490b80bde536d541d90",
+    "level": 4,
+    "source": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子0/刀01/子1/刀02/子1",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.5407919140998274,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.17000795295462012,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.5345851539168507,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "70f136db4a8a6fa6a9c7ceb903ee17e1d738cfc2b3e9305878ed57308ead615a",
+    "level": 4,
+    "source": "正式五档/219-8/轮0004/区3/刀01/子1/刀03/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.01592184999026358,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.01618957403115928,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.015596054028719664,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "7e45fbae7191c3440e657fd6519f5110a253786225c3d299c1f14042fb6f869a",
+    "level": 4,
+    "source": "正式五档/219-10/轮0015/区6/刀02/子1/刀01/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.31717628217302263,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.3233628871385008,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.31495853583328426,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "6866f061efce5846dd5e55385d46ed6b82064a9d381c5352e695c4b1043b4b07",
+    "level": 4,
+    "source": "正式五档/44-2/轮0021/区0/刀00/子1/刀02/子1/刀03/子1",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.8812248329631984,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.23800646211020648,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 1.4301252239383757,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "6751914a1cab8b31f6369f90d22161b9678e16d6689252937593f35ed58cd270",
+    "level": 4,
+    "source": "正式五档/44-2/轮0017/区1/刀00/子0/刀01/子0/刀02/子1/刀03/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.09864590899087489,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.05888669122941792,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.10133128194138408,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "a5f8c1730157d4f56fc78b279b2c9467f513e3d6563c20f8f3d2bf88feed6f0d",
+    "level": 4,
+    "source": "正式五档/219-8/轮0004/区3/刀00/子1/刀01/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 1.5805473700165749,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 1.5707645239308476,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 1.548922502901405,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "c3dcc9f79ecfb7e7a3f93e9111abac82fac60d7b8a242ff39496e694596cdac5",
+    "level": 4,
+    "source": "正式五档/44-2/轮0021/区1/刀01/子0/刀00/子1/刀04/子1",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.012358715990558267,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.013044820167124271,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.01251983898691833,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "8782fe3c3073f97610dc95bf25bc05f6512f2cf9dee795177edfeacf51c5633f",
+    "level": 4,
+    "source": "正式五档/219-10/轮0011/区5/刀00/子1/刀03/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.33031563903205097,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.31763994903303683,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.32640916388481855,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "2ec03589766326bf9b4df409e80454255c1f8c3c831c0e2560996ad9f65df0db",
+    "level": 4,
+    "source": "正式五档/44-1/轮0008/区0/刀00/子0/刀01/子1/刀01/子1/刀04/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 3.100392509950325,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.28750665998086333,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 2.359912781044841,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "16a0a392abd6ca85a1edeef575e9f3eb7c11647ffba57eb8d1eb2682ca1ec756",
+    "level": 4,
+    "source": "正式五档/44-2/轮0013/区1/刀00/子1/刀00/子0/刀01/子1/刀00/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 1.8930683250073344,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.04494303907267749,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 2.200292922090739,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "cba5272dd448caa4c5571ede51d42111becfa41577c5a47b7cd3124002a658c7",
+    "level": 4,
+    "source": "正式五档/44-2/轮0022/区1/刀00/子1/刀00/子0/刀04/子1",
+    "guard": [
+      {
+        "status": "UNKNOWN",
+        "seconds": 5.002814574167132,
+        "budget": 5
+      },
+      {
+        "status": "INFEASIBLE",
+        "seconds": 10.43713839002885,
+        "budget": 20
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 1.45042270491831,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 4.711196774151176,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "aa99297bb4dd80b461eb08e8db37d071853d4f8e0f757a9435f88e880aea628a",
+    "level": 4,
+    "source": "正式五档/44-2/轮0025/区0/刀00/子1/刀03/子1/刀00/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.9182116729207337,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.1613068929873407,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.5756951849907637,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "910bf1b2759d315c09f5a2b31a031484326dac8185873e7896341b8ad25a86b0",
+    "level": 4,
+    "source": "正式五档/44-2/轮0016/区1/刀00/子0/刀01/子1/刀03/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.11887145601212978,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.13650303799659014,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.10150579479523003,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "22b0271aacf6bf9fd1bd8adc1cd4a814595412588309c2a2d3fd25d1e3824963",
+    "level": 4,
+    "source": "正式五档/219-6/轮0020/区1/刀00/子1/刀00/子1/刀00/子0",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.016878597903996706,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.018772308016195893,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.015945384046062827,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "73508d88fe1fd8b2ee9a09c53907b5d60cc258d75528ef385e9d386858f105a9",
+    "level": 4,
+    "source": "正式五档/44-2/轮0028/区1/刀00/子0/刀00/子0/刀04/子1",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.012163451872766018,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.013167704921215773,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.012353467987850308,
+        "budget": 5
+      }
+    ]
+  },
+  {
+    "id": "4ff4fc733e9060347b9f52be24a12732266f6760689e80ded88a703a72fe4e75",
+    "level": 4,
+    "source": "正式五档/219-8/轮0013/区5/刀00/子1/刀01/子1",
+    "guard": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.11350975395180285,
+        "budget": 5
+      }
+    ],
+    "outside": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.12203382304869592,
+        "budget": 5
+      }
+    ],
+    "free": [
+      {
+        "status": "INFEASIBLE",
+        "seconds": 0.11923540709540248,
+        "budget": 5
+      }
+    ]
+  }
+]

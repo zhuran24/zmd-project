@@ -1,0 +1,125 @@
+{
+  "resources": {
+    "44-1": {
+      "start": 1796916166.1710765,
+      "end": 1796917723.6775336,
+      "cpus": [
+        6,
+        10,
+        11
+      ],
+      "peak": 770904064,
+      "budget": 600
+    },
+    "44-2": {
+      "start": 1796916166.1013281,
+      "end": 1796919870.738975,
+      "cpus": [
+        0,
+        1,
+        2
+      ],
+      "peak": 759595008,
+      "budget": 750
+    },
+    "219-6": {
+      "start": 1796916166.1014385,
+      "end": 1796917966.209659,
+      "cpus": [
+        4,
+        5,
+        8
+      ],
+      "peak": 788254720,
+      "budget": 1800
+    },
+    "219-8": {
+      "start": 1796916166.1013281,
+      "end": 1796917966.2138743,
+      "cpus": [
+        3,
+        7,
+        9
+      ],
+      "peak": 872583168,
+      "budget": 1800
+    },
+    "219-10": {
+      "start": 1796917724.238689,
+      "end": 1796919524.3511424,
+      "cpus": [
+        6,
+        10,
+        11
+      ],
+      "peak": 848117760,
+      "budget": 1800
+    }
+  },
+  "handoffs": {
+    "44-1": {},
+    "44-2": {
+      "段": 20,
+      "带": 37,
+      "子块配额": 54
+    },
+    "219-6": {},
+    "219-8": {},
+    "219-10": {}
+  },
+  "anchor_queries": 0,
+  "frontier": {
+    "shapes": 155,
+    "over_six": 71,
+    "largest": 44,
+    "dimensions": 1562710,
+    "differences": 0
+  },
+  "region_rules": 0,
+  "region_cold": 0,
+  "limit_fixture_cold": 4,
+  "historical": 6150,
+  "new": 415,
+  "union": 6565,
+  "maps": 546,
+  "historical_points": 1249,
+  "all_guards": 13189,
+  "sources": 961,
+  "levels": {
+    "4": 908,
+    "2": 28,
+    "1": 25
+  },
+  "novel": 809,
+  "cold": {
+    "INFEASIBLE": 75
+  },
+  "diagonals": {
+    "total": 25,
+    "levels": {
+      "1": 1,
+      "2": 1,
+      "4": 23
+    },
+    "statuses": {
+      "INFEASIBLE": 25
+    }
+  },
+  "heuristic_cuts": 0,
+  "timeout_cuts": 0,
+  "false_positives": 0,
+  "gate_status": {
+    "L1-OPTIMAL": 6555,
+    "L2-OPTIMAL": 6510,
+    "L1-UNKNOWN": 10,
+    "L2-SKIPPED": 4,
+    "L2-UNKNOWN": 51
+  },
+  "retry": {
+    "L1-OPTIMAL": 10,
+    "L2-OPTIMAL": 51
+  },
+  "wall": {
+    "OPTIMAL": 6565
+  }
+}

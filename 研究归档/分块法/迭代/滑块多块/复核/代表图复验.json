@@ -1,0 +1,50 @@
+[
+  {
+    "path": "真图/44-1/封口.json",
+    "source": "正式五档/44-1/轮0007/全厂/封口.json",
+    "image": "34ebf919281d0376f1aa70018810120979488aa5b9a445d375b89e004bdbbdd0",
+    "status": "PASS"
+  },
+  {
+    "path": "真图/44-2/封口.json",
+    "source": "正式五档/44-2/轮0014/全厂/封口.json",
+    "image": "785d28d1f69297e74f641ce0b7f168b5c07fd2958b2a48f8bc16cc8e0f2dabd6",
+    "status": "PASS"
+  },
+  {
+    "path": "真图/五块风车/封口.json",
+    "source": "单测实物/五块风车合拢/刀00/对口/大区/封口.json",
+    "image": "6e9fd07b9e04345c7e01b32094e2fe56008614b9aac5ba9b149af3107a9a1261",
+    "status": "PASS"
+  },
+  {
+    "path": "真图/八至十台直解叶/封口.json",
+    "source": "正式五档/44-1/轮0008/区0/刀04/子1/叶/sealed.json",
+    "image": "b3b09b7d17ab7f30526fdba27571dba1cc408a72feb94be10a486e8e101dbf62",
+    "status": "PASS"
+  },
+  {
+    "path": "真图/多层子树/封口.json",
+    "source": "正式五档/44-2/轮0008/区1/刀01/对口/大区/封口.json",
+    "image": "f5c6da16dd3021fe9498df4222c505a55e57d316a549390f01a04223226b62f4",
+    "status": "PASS"
+  },
+  {
+    "path": "真图/整厂题直解叶/封口.json",
+    "source": "正式五档/219-6/轮0021/区3/刀01/子1/叶/sealed.json",
+    "image": "689f08b4295a98a0f5cd6b2999bea0911fe50071ad40c21b380c598a62609a80",
+    "status": "PASS"
+  },
+  {
+    "path": "真图/最大直解叶/封口.json",
+    "source": "正式五档/44-1/轮0001/区0/刀00/子0/叶/sealed.json",
+    "image": "f08e479a9837cb016a9d54d8f4e1f7455715fb6d1ececd09cc09cfff0aca49a3",
+    "status": "PASS"
+  },
+  {
+    "path": "真图/非贯通子树/封口.json",
+    "source": "正式五档/44-2/轮0018/区1/刀00/对口/大区/封口.json",
+    "image": "0dd7e380e3e774db0933e6af4eeb03f523174ba8b94385bf3564aa2f1a32c99c",
+    "status": "PASS"
+  }
+]

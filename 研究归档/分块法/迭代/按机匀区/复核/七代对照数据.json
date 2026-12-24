@@ -1,0 +1,389 @@
+{
+  "44-2": {
+    "macro_slack_range": [
+      9.15,
+      15.136363636363637
+    ],
+    "core_mixed": 0,
+    "core_splits": 0,
+    "max_body": 108,
+    "extra_manufacturing": {
+      "29": 13,
+      "30": 13,
+      "32": 16,
+      "31": 15,
+      "34": 5
+    },
+    "width_peak": {
+      "32": 26,
+      "34": 44,
+      "36": 44,
+      "29": 24,
+      "30": 32,
+      "31": 27
+    },
+    "cross_by_stage": {
+      "复问": {
+        "n": 7,
+        "median": 9,
+        "minimum": 8
+      },
+      "健康": {
+        "n": 291,
+        "median": 11,
+        "minimum": 7
+      }
+    },
+    "best": {
+      "turn": 1,
+      "macro": 0,
+      "complete": true,
+      "covered": 44,
+      "passed": 8,
+      "joined": 2,
+      "leaves": 8,
+      "cross": 18
+    },
+    "baseline_rounds": {
+      "32": 1,
+      "31": 1,
+      "30": 1,
+      "29": 1
+    },
+    "baseline_plans": {
+      "29": 1,
+      "31": 1,
+      "30": 1,
+      "32": 1
+    },
+    "comparable": 1,
+    "baseline": 0,
+    "full_checks": 1,
+    "peak": 44,
+    "turns": 56,
+    "elapsed": 3899.0044005909003,
+    "width_seconds": {
+      "36": 0.16,
+      "34": 301.69,
+      "32": 899.09,
+      "31": 900.03,
+      "30": 899.6,
+      "29": 898.44
+    },
+    "phase_a": 0.09668882982805371,
+    "actions": {
+      "临时规避来源": 227,
+      "保留兄弟叶轮": 50,
+      "严格零底线问": 0,
+      "额外摆通候选": 281,
+      "定口快搜": 2,
+      "定口零留桩": 2,
+      "定口快搜验通": 2,
+      "叶图": 717,
+      "大区图": 6
+    },
+    "reused": {
+      "归档重验": 3,
+      "平移": 2,
+      "精确": 6
+    },
+    "joined": [
+      {
+        "path": "四档定稿/44-2/轮0001/区0/平移/对口/大区/封口.json",
+        "machines": 22
+      },
+      {
+        "path": "四档定稿/44-2/轮0001/区1/平移/对口/大区/封口.json",
+        "machines": 22
+      },
+      {
+        "path": "四档定稿/44-2/轮0004/区1/内00/对口/大区/封口.json",
+        "machines": 23
+      },
+      {
+        "path": "四档定稿/44-2/轮0005/区0/平移/对口/大区/封口.json",
+        "machines": 22
+      },
+      {
+        "path": "四档定稿/44-2/轮0005/区1/平移/对口/大区/封口.json",
+        "machines": 22
+      },
+      {
+        "path": "四档定稿/44-2/轮0006/区1/平移/对口/大区/封口.json",
+        "machines": 20
+      }
+    ],
+    "successes": [
+      {
+        "turn": 1,
+        "width": 36,
+        "height": 36,
+        "area": 1296,
+        "path": "四档定稿/44-2/轮0001/合拢/全厂"
+      },
+      {
+        "width": 35,
+        "height": 36,
+        "area": 1260,
+        "path": "四档定稿/44-2/缩框/35"
+      },
+      {
+        "turn": 5,
+        "width": 34,
+        "height": 36,
+        "area": 1224,
+        "path": "四档定稿/44-2/轮0005/合拢/全厂"
+      },
+      {
+        "width": 33,
+        "height": 36,
+        "area": 1188,
+        "path": "四档定稿/44-2/缩框/33"
+      }
+    ]
+  },
+  "44-3": {
+    "macro_slack_range": [
+      13.25,
+      15.555555555555555
+    ],
+    "core_mixed": 0,
+    "core_splits": 0,
+    "max_body": 102,
+    "extra_manufacturing": {
+      "36": 7
+    },
+    "width_peak": {
+      "36": 44
+    },
+    "cross_by_stage": {
+      "健康": {
+        "n": 72,
+        "median": 2.0,
+        "minimum": 0
+      },
+      "复问": {
+        "n": 1,
+        "median": 13,
+        "minimum": 13
+      },
+      "正净余": {
+        "n": 2,
+        "median": 8.5,
+        "minimum": 7
+      }
+    },
+    "best": {
+      "turn": 6,
+      "macro": 18,
+      "complete": true,
+      "covered": 44,
+      "passed": 8,
+      "joined": 2,
+      "leaves": 8,
+      "cross": 37
+    },
+    "baseline_rounds": {
+      "36": 1
+    },
+    "baseline_plans": {
+      "36": 1
+    },
+    "comparable": 11,
+    "baseline": 1,
+    "full_checks": 11,
+    "peak": 44,
+    "turns": 15,
+    "elapsed": 899.3052289658226,
+    "width_seconds": {
+      "36": 899.31
+    },
+    "phase_a": 0.04629763192497194,
+    "actions": {
+      "临时规避来源": 40,
+      "保留兄弟叶轮": 8,
+      "严格零底线问": 20,
+      "额外摆通候选": 60,
+      "定口快搜": 25,
+      "定口零留桩": 25,
+      "定口快搜验通": 6,
+      "叶图": 183,
+      "大区图": 10
+    },
+    "reused": {
+      "精确": 16,
+      "归档重验": 4,
+      "平移": 2
+    },
+    "joined": [
+      {
+        "path": "四档定稿/44-3/轮0001/区0/内00/对口/大区/封口.json",
+        "machines": 18
+      },
+      {
+        "path": "四档定稿/44-3/轮0001/区2/内00/对口/大区/封口.json",
+        "machines": 18
+      },
+      {
+        "path": "四档定稿/44-3/轮0004/区1/平移/对口/大区/封口.json",
+        "machines": 16
+      },
+      {
+        "path": "四档定稿/44-3/轮0006/区2/内00/对口/大区/封口.json",
+        "machines": 11
+      },
+      {
+        "path": "四档定稿/44-3/轮0007/区1/平移/对口/大区/封口.json",
+        "machines": 15
+      },
+      {
+        "path": "四档定稿/44-3/轮0009/区2/平移/对口/大区/封口.json",
+        "machines": 12
+      },
+      {
+        "path": "四档定稿/44-3/轮0010/区1/内02/对口/大区/封口.json",
+        "machines": 12
+      },
+      {
+        "path": "四档定稿/44-3/轮0010/区2/平移/对口/大区/封口.json",
+        "machines": 15
+      },
+      {
+        "path": "四档定稿/44-3/轮0011/区1/平移/对口/大区/封口.json",
+        "machines": 12
+      },
+      {
+        "path": "四档定稿/44-3/轮0011/区2/平移/对口/大区/封口.json",
+        "machines": 15
+      }
+    ],
+    "successes": []
+  },
+  "219-6": {
+    "macro_slack_range": [
+      4.891891891891892,
+      13.5
+    ],
+    "core_mixed": 0,
+    "core_splits": 0,
+    "max_body": 108,
+    "extra_manufacturing": {
+      "70": 7
+    },
+    "width_peak": {
+      "70": 28
+    },
+    "cross_by_stage": {
+      "正净余": {
+        "n": 33,
+        "median": 29,
+        "minimum": 19
+      },
+      "健康": {
+        "n": 10,
+        "median": 14.5,
+        "minimum": 9
+      },
+      "复问": {
+        "n": 2,
+        "median": 35.0,
+        "minimum": 22
+      }
+    },
+    "best": null,
+    "baseline_rounds": {
+      "70": 1
+    },
+    "baseline_plans": {
+      "70": 1
+    },
+    "comparable": 0,
+    "baseline": 0,
+    "full_checks": 0,
+    "peak": 28,
+    "turns": 15,
+    "elapsed": 1199.5045057563111,
+    "width_seconds": {
+      "70": 1199.5
+    },
+    "phase_a": 0.2539745068643242,
+    "actions": {
+      "临时规避来源": 16,
+      "保留兄弟叶轮": 2,
+      "严格零底线问": 47,
+      "额外摆通候选": 4,
+      "叶图": 29,
+      "大区图": 1
+    },
+    "reused": {
+      "归档重验": 1,
+      "精确": 8
+    },
+    "joined": [
+      {
+        "path": "四档定稿/219-6/轮0001/区0/平移/对口/大区/封口.json",
+        "machines": 22
+      }
+    ],
+    "successes": []
+  },
+  "219-8": {
+    "macro_slack_range": [
+      4.933333333333334,
+      7.392857142857143
+    ],
+    "core_mixed": 0,
+    "core_splits": 0,
+    "max_body": 108,
+    "extra_manufacturing": {
+      "70": 20
+    },
+    "width_peak": {
+      "70": 9
+    },
+    "cross_by_stage": {
+      "正净余": {
+        "n": 66,
+        "median": 31.5,
+        "minimum": 13
+      },
+      "健康": {
+        "n": 38,
+        "median": 13.5,
+        "minimum": 5
+      },
+      "复问": {
+        "n": 3,
+        "median": 29,
+        "minimum": 14
+      }
+    },
+    "best": null,
+    "baseline_rounds": {
+      "70": 1
+    },
+    "baseline_plans": {
+      "70": 1
+    },
+    "comparable": 0,
+    "baseline": 0,
+    "full_checks": 0,
+    "peak": 9,
+    "turns": 15,
+    "elapsed": 1199.493505982682,
+    "width_seconds": {
+      "70": 1199.49
+    },
+    "phase_a": 0.24083073809742928,
+    "actions": {
+      "临时规避来源": 19,
+      "保留兄弟叶轮": 2,
+      "严格零底线问": 20,
+      "额外摆通候选": 5,
+      "叶图": 25
+    },
+    "reused": {},
+    "joined": [],
+    "successes": []
+  }
+}

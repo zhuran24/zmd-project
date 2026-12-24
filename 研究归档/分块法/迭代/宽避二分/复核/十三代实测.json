@@ -1,0 +1,3528 @@
+{
+  "44-1": {
+    "source_hash": "77ef81d5fcaeed1b0a9e0d7f01967c2e48ecbc264f8c48d512c3f3676f82ef8c",
+    "first_knives": [
+      {
+        "region": "区0",
+        "axis": "横带",
+        "children": [
+          22,
+          22
+        ],
+        "ratios": [
+          2.144,
+          2.144
+        ],
+        "cross": 0
+      }
+    ],
+    "mixed_tree": {
+      "sizes": [
+        7,
+        4
+      ],
+      "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀00/子0/刀00/对口/大区/封口.json",
+      "score": [
+        2,
+        2
+      ]
+    },
+    "rounds": 9,
+    "upper_feasible": 9,
+    "best": {
+      "turn": 7,
+      "width": 30,
+      "machines": 44,
+      "leaves": 4,
+      "joined": 1,
+      "accepted": true
+    },
+    "coverage": {
+      "turn": 7,
+      "width": 30,
+      "machines": 44,
+      "leaves": 4,
+      "joined": 1,
+      "accepted": true
+    },
+    "start": {
+      "turn": 1,
+      "width": 36,
+      "machines": 44,
+      "leaves": 2,
+      "joined": 1,
+      "accepted": true
+    },
+    "results": {
+      "turns": 9,
+      "successes": [
+        {
+          "turn": 1,
+          "width": 36,
+          "height": 36,
+          "area": 1296,
+          "path": "正式五档/44-1/轮0001/全厂"
+        },
+        {
+          "turn": 2,
+          "width": 35,
+          "height": 36,
+          "area": 1260,
+          "path": "正式五档/44-1/轮0002/全厂"
+        },
+        {
+          "turn": 3,
+          "width": 34,
+          "height": 36,
+          "area": 1224,
+          "path": "正式五档/44-1/轮0003/全厂"
+        },
+        {
+          "turn": 4,
+          "width": 33,
+          "height": 36,
+          "area": 1188,
+          "path": "正式五档/44-1/轮0004/全厂"
+        },
+        {
+          "turn": 5,
+          "width": 32,
+          "height": 36,
+          "area": 1152,
+          "path": "正式五档/44-1/轮0005/全厂"
+        },
+        {
+          "turn": 6,
+          "width": 31,
+          "height": 36,
+          "area": 1116,
+          "path": "正式五档/44-1/轮0006/全厂"
+        },
+        {
+          "turn": 7,
+          "width": 30,
+          "height": 36,
+          "area": 1080,
+          "path": "正式五档/44-1/轮0007/全厂"
+        }
+      ],
+      "columns": [
+        {
+          "width": 36,
+          "seconds": 1.3367494300473481,
+          "rounds": 1,
+          "best": {
+            "turn": 1,
+            "width": 36,
+            "upper": {
+              "method": "整框",
+              "status": "FEASIBLE"
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 44,
+                "leaves": 2,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 1,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 35,
+          "seconds": 1.4124667830765247,
+          "rounds": 1,
+          "best": {
+            "turn": 2,
+            "width": 35,
+            "upper": {
+              "method": "整框",
+              "status": "FEASIBLE"
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 44,
+                "leaves": 2,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 1,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 34,
+          "seconds": 1.2575909700244665,
+          "rounds": 1,
+          "best": {
+            "turn": 3,
+            "width": 34,
+            "upper": {
+              "method": "整框",
+              "status": "FEASIBLE"
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 44,
+                "leaves": 2,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 1,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 33,
+          "seconds": 1.2326308749616146,
+          "rounds": 1,
+          "best": {
+            "turn": 4,
+            "width": 33,
+            "upper": {
+              "method": "整框",
+              "status": "FEASIBLE"
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 44,
+                "leaves": 2,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 1,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 32,
+          "seconds": 1.1320133449044079,
+          "rounds": 1,
+          "best": {
+            "turn": 5,
+            "width": 32,
+            "upper": {
+              "method": "整框",
+              "status": "FEASIBLE"
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 44,
+                "leaves": 2,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 1,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 31,
+          "seconds": 1.0759120071306825,
+          "rounds": 1,
+          "best": {
+            "turn": 6,
+            "width": 31,
+            "upper": {
+              "method": "整框",
+              "status": "FEASIBLE"
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 44,
+                "leaves": 2,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 1,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 30,
+          "seconds": 349.9127733479254,
+          "rounds": 1,
+          "best": {
+            "turn": 7,
+            "width": 30,
+            "upper": {
+              "method": "整框",
+              "status": "FEASIBLE"
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 44,
+                "leaves": 4,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 1,
+            "leaves": 4
+          }
+        },
+        {
+          "width": 29,
+          "seconds": 600.0091922618449,
+          "rounds": 1,
+          "best": {
+            "turn": 8,
+            "width": 29,
+            "upper": {
+              "method": "整框",
+              "status": "FEASIBLE"
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "UNKNOWN",
+                "machines": 19,
+                "leaves": 4,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": false,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              }
+            ],
+            "scan": [],
+            "machines": 19,
+            "joined": 0,
+            "leaves": 4
+          }
+        },
+        {
+          "width": 28,
+          "seconds": 600.0253023090772,
+          "rounds": 1,
+          "best": {
+            "turn": 9,
+            "width": 28,
+            "upper": {
+              "method": "整框",
+              "status": "FEASIBLE"
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "UNKNOWN",
+                "machines": 15,
+                "leaves": 4,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": false,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              }
+            ],
+            "scan": [],
+            "machines": 15,
+            "joined": 0,
+            "leaves": 4
+          }
+        }
+      ]
+    },
+    "closed": 7,
+    "region_calls": 9,
+    "pinned": 0,
+    "hist": {
+      "22": 6,
+      "6": 7,
+      "3": 19,
+      "2": 22,
+      "4": 10,
+      "5": 7,
+      "1": 9,
+      "7": 6,
+      "15": 1,
+      "9": 2,
+      "0": 1,
+      "8": 1
+    },
+    "direct": {
+      "842ba7ebd8ac09ed35b5b4c7bd009d3d632c1a2eb540c7b7c98c21524fa7e601": {
+        "n": 22,
+        "path": "正式五档/44-1/轮0004/区0/刀00/子0/叶/sealed.json"
+      },
+      "1184ecbbed12ac013b4cfc6a67265eb2f0d8e957d789eb98f4630cee7a4caad6": {
+        "n": 22,
+        "path": "正式五档/44-1/轮0002/区0/刀00/子0/叶/sealed.json"
+      },
+      "c086293f36b3d6839695f8bd91f40bc02cec461929e8ca7f9bc337f6dbbc618c": {
+        "n": 6,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "5e1d5d12ad8054497de77f746926fb5db6e024b767f5b10207da2c00bfbb7ae0": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀00/子1/刀00/子1/叶/sealed.json"
+      },
+      "4bcca08d9f30e7057e12a49fd0e9744e45ecb63225a56e59de7856123973104c": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "a85653bcc67d7013d0a9ab0c580dc353a76f212ff24b2e61024aec4a74ba7c81": {
+        "n": 4,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "2f6976ffe3d71856e1118456526d0dd3db8bf17c1c1c5639b1535924f3f35404": {
+        "n": 4,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀00/子0/刀01/子0/刀04/子0/叶/sealed.json"
+      },
+      "a30f3b800e7b682112349a81c0f5707d79916e7a8f97e96a2c717efa9bf936d2": {
+        "n": 5,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀00/子0/刀02/子1/叶/sealed.json"
+      },
+      "355d348a9e45769eb4417d315c32ef87c0294ea4be3a036e75c83520ab40dc0b": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀00/子0/刀04/子0/刀01/子0/叶/sealed.json"
+      },
+      "b3eba36bdc5e19eec412db2ec93e7a6130691564b976d76d7cd6dc12671c5d7f": {
+        "n": 5,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子1/刀00/子0/叶/sealed.json"
+      },
+      "45cea733ee4741f90d3dc0757ec9df7a4e1f251141c1f689a8fbf6d4bc0b385b": {
+        "n": 1,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子1/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "21ea1f506b5d12eadf6b1adcb53e1a80b5a38e0cbb334ad9fbd3e15523473b66": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子1/刀00/子1/刀02/子0/刀02/子1/叶/sealed.json"
+      },
+      "8fcc5f9ea781b402010dc082bf39b5198c76121507de23f9ebbb4f8c359f5176": {
+        "n": 4,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子1/刀00/子1/刀03/子0/叶/sealed.json"
+      },
+      "983cec7eeae674484efa856bbb9ec60777ca45069bd18fee43bc2d5bbf4ff8b9": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子1/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "f32f6ff5803c0a3593f3515de2b7b35da1de99d6bc40b809982bced3ff6cb1ca": {
+        "n": 5,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子0/刀02/子0/叶/sealed.json"
+      },
+      "1639dbc46909fcc4e2193662423be34ff4c956e7b9e0be15311310f4b15a81be": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子0/刀03/子0/刀03/子0/叶/sealed.json"
+      },
+      "95f7bcc7759e637627ee4a5d581ead4cadc93397e97ea7c70eec3c0e4fa916e9": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子0/刀03/子0/刀03/子1/刀04/子0/叶/sealed.json"
+      },
+      "a46fd28e4363e898d0af921a04516bb11a8b2232efc483ab8adbd7a4cf6b96c7": {
+        "n": 1,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子0/刀03/子0/刀03/子1/刀04/子1/刀03/子1/叶/sealed.json"
+      },
+      "d698e4436fce920a18c5b23343817be81907d3064974723156ec1a35b7796ddd": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子0/刀04/子0/刀00/子1/叶/sealed.json"
+      },
+      "980096561daa256796bff4c1bc894a122697f0eb78e6343b16d7994bd996e374": {
+        "n": 1,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子0/刀04/子0/刀01/子1/叶/sealed.json"
+      },
+      "d3b6242dcc3b7d671078583007659b4b5aa989112e9a43f2de92af062ec3d4e4": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀01/子0/刀04/子0/刀03/子1/叶/sealed.json"
+      },
+      "d1b06d71b9776806a3299f7bfda242caa5a926f2e45ac99ce0a0a2b5e6d8c014": {
+        "n": 7,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀02/子0/叶/sealed.json"
+      },
+      "b7b72e163bc79810b307f6f25fbb7b4eaab3c3193a919333cc130ab55b64ae33": {
+        "n": 15,
+        "path": "正式五档/44-1/轮0007/区0/刀00/子0/刀02/子1/叶/sealed.json"
+      },
+      "330a4317e9929c81e019167878be6bf03cd5ace99c106080b8cf7b35ee8864d5": {
+        "n": 22,
+        "path": "正式五档/44-1/轮0003/区0/刀00/子0/叶/sealed.json"
+      },
+      "f59559f4ed2cada3080af7933f1cf5c97f30e96922d5caab9b9840aa64b207ff": {
+        "n": 5,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "a2e73afe04d702d1bf1e44515303a77337d102bb1abfdf224ccbba4ab7c5cda3": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀00/子0/刀00/子0/刀01/子0/叶/sealed.json"
+      },
+      "e24bd5f0089d689b7f572a6cd1bd61111b66dc22d8e3ab9dfadc14610aad61ff": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀00/子0/刀00/子0/刀04/子0/叶/sealed.json"
+      },
+      "30e88378335427dbd5325d34cff2470f8126b8143cb2283641cdf7adb10992d4": {
+        "n": 5,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀00/子0/刀03/子1/叶/sealed.json"
+      },
+      "7956e05f47d7c2aa1cdb26758dcfde5bc5933102f59cd9e47fe364b6bad20824": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀00/子0/刀03/子0/刀03/子0/叶/sealed.json"
+      },
+      "8b7a0eae59b2b047bf8d52fab088547d84c573ff523ffe9524f0b12934f39b00": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀01/子1/刀00/子1/刀02/子0/叶/sealed.json"
+      },
+      "3b1bcb286073ce25c49466697df264f9b1811a631804474278663e3c33d9ae17": {
+        "n": 1,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀01/子1/刀01/子0/刀03/子1/刀03/子1/叶/sealed.json"
+      },
+      "5c8075b6e4e9607bbc71acaa1369be342915653247427670241dab0e42d864c0": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀01/子1/刀03/子0/刀01/子1/叶/sealed.json"
+      },
+      "4c13bbed84f6d52059a16828d4a57613c89cc9df583952b5e2abb6c28060f4ff": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀01/子1/刀04/子1/刀02/子1/叶/sealed.json"
+      },
+      "4d8c48ef377e4055f0706d5c56bd35b10921d39bf0fe1d19da6268d89c9964b3": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀01/子1/刀04/子1/刀03/子1/叶/sealed.json"
+      },
+      "cfeb91fbf6cf786da2f961c23622938642a1dfd5dde1fe83aeeb3be067cae5fc": {
+        "n": 6,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀01/子0/刀00/子0/叶/sealed.json"
+      },
+      "5693c320bec3bf22137b5a3bbe8dc16f1bdb8bcaba7f33e02a798cccdb32d16a": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀01/子0/刀00/子1/叶/sealed.json"
+      },
+      "6a0b437ac480845208d388d0991b4a87147809f58d6ddc4d28f85a03b2bbffcf": {
+        "n": 9,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀02/子1/叶/sealed.json"
+      },
+      "c19fa81dfc2a59c7c1f0d3b780ec5c0fbb6f5aab58d3466e51ea3ad90bacc2d4": {
+        "n": 0,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀02/子0/刀02/子0/刀04/子1/叶/sealed.json"
+      },
+      "576e5966f6d9fdeb2a0448d60430fb41707930a6c3a2e200e8faa62c15683638": {
+        "n": 6,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀02/子0/刀03/子0/叶/sealed.json"
+      },
+      "25679963b3fa74d514071c96802d1e1c9b2a53019169149731877fe3b8bb0d48": {
+        "n": 7,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子1/叶/sealed.json"
+      },
+      "a58787010a04de2156a13041484c54b1b1722998adb76df905bd41b55d665182": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "4c1ac118bfed153fd9ee921204691cce484c22fad446b8703327a28162b03755": {
+        "n": 1,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀01/子1/刀00/子1/叶/sealed.json"
+      },
+      "88fa4d831f45c94b50080fe0949ec1606c36ecd6fa5b34ca14ffb582b3dea0d5": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀01/子1/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "67701e619ecf071d3c60cf03b4a3f5125ed456c0e932d064a059a5df0b8064f0": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀01/子1/刀04/子0/叶/sealed.json"
+      },
+      "f42cc688b6c255bb47bb4a77c524986ff63ef26f92de1c911550b59c46484c9a": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀02/子0/刀01/子1/刀03/子0/叶/sealed.json"
+      },
+      "c4db50c429e8dac457103364cef8a9015b47a4a6cfe2a62b1bd4fcfac2aeef0f": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀02/子0/刀02/子1/刀00/子0/叶/sealed.json"
+      },
+      "3bc8be1324716827fe971719504602b919cd36836a0e142757f53faecd1f6584": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀02/子0/刀02/子1/刀02/子0/叶/sealed.json"
+      },
+      "81535bdd523b418761f73cddb23db17c4ad150f647345fdc9a9f30ad05a70b64": {
+        "n": 1,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀02/子0/刀03/子1/刀02/子1/叶/sealed.json"
+      },
+      "62406a776abe03ff98e81af3e5701e004c2db2eb8c7cfc86543f3b2e44f71e97": {
+        "n": 7,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀03/子0/叶/sealed.json"
+      },
+      "1fef3ad32bb75a698ab54ec262aae82999aa3a3733e01368489b10f3fcc4cfdf": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀04/子1/刀00/子0/叶/sealed.json"
+      },
+      "7d279505866e902eae113891b59792503b0b452cb694c300dd54db3dbe77b621": {
+        "n": 1,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀04/子1/刀01/子1/叶/sealed.json"
+      },
+      "2febf472554fbfc76a4eba0376b62830e75fd6195618f250be0cbad66b30a3e5": {
+        "n": 1,
+        "path": "正式五档/44-1/轮0009/区0/刀00/子0/刀03/子0/刀04/子1/刀01/子0/刀03/子1/叶/sealed.json"
+      },
+      "6ab639f8223cdaed00cdc94677ac4a8ce5b5bbf75a58b5fbda5c2e114b264b2c": {
+        "n": 22,
+        "path": "正式五档/44-1/轮0001/区0/刀00/子0/叶/sealed.json"
+      },
+      "1e005221f8c9baf7b9c7f9335c4edc1701760cbc31336a21b9cf62c3deacd616": {
+        "n": 22,
+        "path": "正式五档/44-1/轮0006/区0/刀00/子0/叶/sealed.json"
+      },
+      "07039414d399cfaebbead234ea5570dc9eedf267911d9d23fa2a44aac1fdda0f": {
+        "n": 4,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀00/子1/刀04/子0/叶/sealed.json"
+      },
+      "9998ef8c6d92ded99bfe0f726c9d614875b1fe87eddd33d3de822756e501c7c6": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀00/子1/刀04/子1/刀03/子1/叶/sealed.json"
+      },
+      "ce14a85a4b2b1a78ac234655197613c568dc8ea11ec0a275b5548e0ea06c2b08": {
+        "n": 7,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "993c32d872ff35097db9fb0f4480ffdd628f9ca226d3e43afa50e1de4ff918f5": {
+        "n": 4,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "8d5db29ac12c5ead56757139290935a68b040f7de19b46e18ac92e1f91f02036": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀01/子1/刀00/子0/刀01/子1/刀00/子0/叶/sealed.json"
+      },
+      "094f38dcaafe874c86dc1be04c7c58edcc7ae767d67f16bc0452c233fe7ec457": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀01/子1/刀01/子1/刀04/子1/叶/sealed.json"
+      },
+      "2fc3554529c499de12b93273ddcb6ddc47751ae2b47a3f64fdd0ccba111c3eda": {
+        "n": 4,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀01/子1/刀02/子1/叶/sealed.json"
+      },
+      "e85419ae4356e1c5b3e467b98d358e8c4f3d617b7cf53b4f5fea84d65ce4e129": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀01/子1/刀04/子1/叶/sealed.json"
+      },
+      "0d519fcc6a5c379c14f0250b3a20c637adc0be900ad6b345a4acc9af076732ee": {
+        "n": 4,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀01/子1/刀04/子0/刀00/子1/叶/sealed.json"
+      },
+      "2139e5731fc2c9d33631a7b3cfd8b118d7948075160d5e19daba729e15da18e3": {
+        "n": 5,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀01/子0/刀00/子0/叶/sealed.json"
+      },
+      "456db56a3cd0b599b8643254fc129882716075a40c3618d5e93a4b1ffac98211": {
+        "n": 4,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀01/子0/刀00/子1/叶/sealed.json"
+      },
+      "db7548ac29888201d4b8263167f42a221e0c08b1c3eb42a2b6db221817bb31bc": {
+        "n": 6,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子1/叶/sealed.json"
+      },
+      "b3fc7ff753a442ddc6ab70e2453356a69d6a9021fdeece9efe4a25752cc577c5": {
+        "n": 7,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀00/子0/叶/sealed.json"
+      },
+      "831f2b28e25774ea354909f8ee98c9ac5298728734cd7a26a05d87a11e99ffe5": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "a306476e9787522371142d2e7d634c660f597d410945fab49b889a2bf37850d3": {
+        "n": 5,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀01/子0/叶/sealed.json"
+      },
+      "f489402dcc000b7a3e33bb0f008e093431c2a1a9eadf7961383beb52084c3d28": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀01/子1/刀03/子0/叶/sealed.json"
+      },
+      "99f19ce267f30a8cd5fd3edf114478587c95166a42dd445ac4d68e21d68f10ca": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀01/子1/刀03/子1/刀02/子1/叶/sealed.json"
+      },
+      "ad231b45c3511609d884805075bb4df9571249b69e1b4849361a2df49a92c31e": {
+        "n": 4,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀01/子1/刀03/子1/刀04/子0/叶/sealed.json"
+      },
+      "a993a8c6751fc7c175bdd208c1ed756d64ca0a0abf546b73c59570a395f75917": {
+        "n": 6,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀02/子1/叶/sealed.json"
+      },
+      "1ce6a25a422346b2cca9d580174bf44c966cef026acbe229856af317ebb474fa": {
+        "n": 8,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀03/子0/叶/sealed.json"
+      },
+      "b658905bba661d844b10a0d86240fd9a10d77f5c7f704ce243745bdb16fe5ebb": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀03/子1/刀00/子1/叶/sealed.json"
+      },
+      "74241fcfa816d117f8d9418aff9f259de98db653dc14ddfab7aa171dc10f1ecb": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀03/子1/刀00/子0/刀04/子0/叶/sealed.json"
+      },
+      "359d104c9b3f14b64c3cdc60e7fccfcbf73e1b87c56774b8f7f5a200c670e0a7": {
+        "n": 4,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀03/子1/刀02/子1/叶/sealed.json"
+      },
+      "6f32aaed51ca903e6dc75111357641ebe1166fafd67d237c88f644c9cf4429d5": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀02/子0/刀04/子1/刀00/子1/叶/sealed.json"
+      },
+      "83af3d589da1d39c5353ff55da8c89ca996d9487b28333dfd641471f3056ff0d": {
+        "n": 9,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子1/叶/sealed.json"
+      },
+      "173498f873cbfbe21300dbd8df2edd8dfc6ee46ce16a070d7b76b5e0707f5fcb": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子0/刀00/子1/刀01/子0/叶/sealed.json"
+      },
+      "f650e750222967d41ecb421a3af0b0fdd27e1ad15c3d3aec2daa8bd42f9a3e4d": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子0/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "c5acce57d4b6be061e90932a1cb856226675a1359d4f1a6b8116168952a3d66f": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子0/刀00/子1/刀04/子1/叶/sealed.json"
+      },
+      "0bdac76fb47df41a980afd87408be6f8a54e6327c72c75c1ddd0ea3b8d317304": {
+        "n": 6,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子0/刀01/子0/叶/sealed.json"
+      },
+      "a1dac5e78349316b34b748e848a22c8ecb1e20765dfbe689ba04aee547c803c7": {
+        "n": 3,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子0/刀01/子1/刀03/子0/叶/sealed.json"
+      },
+      "abd29d6201285f15f1a4092e48671be998d5bf712d824dc7131bd23b382de667": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子0/刀02/子1/刀02/子1/叶/sealed.json"
+      },
+      "197f8586d02a2555764194f09a554274b94aae824e6c64ebaf825754b1059f45": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子0/刀02/子1/刀03/子0/叶/sealed.json"
+      },
+      "31c14d0f2b08a8e51c24a061e15110b7a0f9e3a2700810da4f7c11042580e0c9": {
+        "n": 1,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子0/刀03/子0/刀03/子0/叶/sealed.json"
+      },
+      "967966415084186e804d0a6e2fb626750f05ae4ba5f89faf622e8909a2f9c247": {
+        "n": 6,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀03/子0/刀04/子1/叶/sealed.json"
+      },
+      "06aff34640156f8756691942c2f2078a07ab79bf60e006f72b7618c876e4a4eb": {
+        "n": 7,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀04/子1/叶/sealed.json"
+      },
+      "d5cf62b3296f06177fe82fcb312597c5d6072cb0417873e637e6152d7678d2b5": {
+        "n": 2,
+        "path": "正式五档/44-1/轮0008/区0/刀00/子0/刀04/子0/刀00/子1/叶/sealed.json"
+      },
+      "b45a4201182c490177e91a84ca87d182a3babaf15e91cc8ccbfe8914f11e2b85": {
+        "n": 22,
+        "path": "正式五档/44-1/轮0005/区0/刀00/子0/叶/sealed.json"
+      }
+    },
+    "stops": {
+      "22": 12,
+      "6": 7,
+      "3": 22,
+      "2": 30,
+      "4": 10,
+      "5": 7,
+      "1": 9,
+      "7": 6,
+      "15": 1,
+      "9": 2,
+      "0": 1,
+      "8": 1
+    },
+    "reasons": {
+      "子树合拢": 14,
+      "单块": 131,
+      "叶缓存": 17,
+      "子树缓存平移": 1,
+      "二分退出": 66,
+      "单块严格证死（无整面永久证明）": 11,
+      "单块严格证死": 186,
+      "快筛证死": 3
+    },
+    "macro_hit_ms": 37.07,
+    "child_status": {
+      "FEASIBLE": 116,
+      "UNKNOWN": 64,
+      "INFEASIBLE": 189,
+      "NO_POLE_ROOM": 51
+    },
+    "feedback": {
+      "重现相同已避合同": 0,
+      "严格割后续刀": 136,
+      "严格反馈后拼通": 1
+    },
+    "split": {
+      "横带": 109,
+      "竖带": 209
+    },
+    "joins": {
+      "对口": 14
+    },
+    "median_build_ms": 4.83
+  },
+  "44-2": {
+    "source_hash": "77ef81d5fcaeed1b0a9e0d7f01967c2e48ecbc264f8c48d512c3f3676f82ef8c",
+    "first_knives": [],
+    "mixed_tree": {
+      "sizes": [
+        7,
+        5,
+        9
+      ],
+      "path": "正式五档/44-2/轮0016/区1/刀00/对口/大区/封口.json",
+      "score": [
+        3,
+        3
+      ]
+    },
+    "rounds": 28,
+    "upper_feasible": 28,
+    "best": {
+      "turn": 1,
+      "width": 36,
+      "machines": 44,
+      "leaves": 2,
+      "joined": 2,
+      "accepted": true
+    },
+    "coverage": {
+      "turn": 1,
+      "width": 36,
+      "machines": 44,
+      "leaves": 2,
+      "joined": 2,
+      "accepted": true
+    },
+    "start": {
+      "turn": 1,
+      "width": 36,
+      "machines": 44,
+      "leaves": 2,
+      "joined": 2,
+      "accepted": true
+    },
+    "results": {
+      "turns": 28,
+      "successes": [
+        {
+          "turn": 1,
+          "width": 36,
+          "height": 36,
+          "area": 1296,
+          "path": "正式五档/44-2/轮0001/全厂"
+        },
+        {
+          "turn": 2,
+          "width": 35,
+          "height": 36,
+          "area": 1260,
+          "path": "正式五档/44-2/轮0002/全厂"
+        },
+        {
+          "turn": 3,
+          "width": 34,
+          "height": 36,
+          "area": 1224,
+          "path": "正式五档/44-2/轮0003/全厂"
+        },
+        {
+          "turn": 5,
+          "width": 33,
+          "height": 36,
+          "area": 1188,
+          "path": "正式五档/44-2/轮0005/全厂"
+        },
+        {
+          "turn": 10,
+          "width": 32,
+          "height": 36,
+          "area": 1152,
+          "path": "正式五档/44-2/轮0010/全厂"
+        }
+      ],
+      "columns": [
+        {
+          "width": 36,
+          "seconds": 0.28119978005997837,
+          "rounds": 1,
+          "best": {
+            "turn": 1,
+            "width": 36,
+            "upper": {
+              "status": "OPTIMAL",
+              "pilot": "OPTIMAL",
+              "pilot_hits": [],
+              "seconds": 0.026444536168128252,
+              "method": "横带",
+              "avoid": 0,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 22,
+                "leaves": 1,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "FEASIBLE",
+                "machines": 22,
+                "leaves": 1,
+                "path": "区1",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 1,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 2,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 35,
+          "seconds": 0.4563179360702634,
+          "rounds": 1,
+          "best": {
+            "turn": 2,
+            "width": 35,
+            "upper": {
+              "status": "OPTIMAL",
+              "pilot": "OPTIMAL",
+              "pilot_hits": [],
+              "seconds": 0.011898586992174387,
+              "method": "横带",
+              "avoid": 0,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 22,
+                "leaves": 1,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "FEASIBLE",
+                "machines": 22,
+                "leaves": 1,
+                "path": "区1",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 1,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 2,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 34,
+          "seconds": 0.3538833640050143,
+          "rounds": 1,
+          "best": {
+            "turn": 3,
+            "width": 34,
+            "upper": {
+              "status": "OPTIMAL",
+              "pilot": "OPTIMAL",
+              "pilot_hits": [],
+              "seconds": 0.019018125953152776,
+              "method": "横带",
+              "avoid": 0,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 22,
+                "leaves": 1,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "FEASIBLE",
+                "machines": 22,
+                "leaves": 1,
+                "path": "区1",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 1,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 2,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 33,
+          "seconds": 102.06357488990761,
+          "rounds": 2,
+          "best": {
+            "turn": 5,
+            "width": 33,
+            "upper": {
+              "status": "OPTIMAL",
+              "pilot": "OPTIMAL",
+              "pilot_hits": [],
+              "seconds": 0.014811753993853927,
+              "method": "横带",
+              "avoid": 1,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 22,
+                "leaves": 1,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "FEASIBLE",
+                "machines": 22,
+                "leaves": 1,
+                "path": "区1",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 1,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 2,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 32,
+          "seconds": 601.2972563570365,
+          "rounds": 5,
+          "best": {
+            "turn": 10,
+            "width": 32,
+            "upper": {
+              "status": "OPTIMAL",
+              "pilot": "OPTIMAL",
+              "pilot_hits": [],
+              "seconds": 0.017355944961309433,
+              "method": "横带",
+              "avoid": 5,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 22,
+                "leaves": 1,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "FEASIBLE",
+                "machines": 22,
+                "leaves": 1,
+                "path": "区1",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": true,
+            "screens": [
+              {
+                "i": 0,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 1,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [],
+            "machines": 44,
+            "joined": 2,
+            "leaves": 2
+          }
+        },
+        {
+          "width": 31,
+          "seconds": 750.0229788790457,
+          "rounds": 5,
+          "best": {
+            "turn": 13,
+            "width": 31,
+            "upper": {
+              "status": "OPTIMAL",
+              "pilot": "OPTIMAL",
+              "pilot_hits": [],
+              "seconds": 0.027054026955738664,
+              "method": "横带",
+              "avoid": 4,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "FEASIBLE",
+                "machines": 20,
+                "leaves": 1,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "UNKNOWN",
+                "machines": 17,
+                "leaves": 3,
+                "path": "区1",
+                "phase": "深攻",
+                "pins": 2
+              }
+            ],
+            "accepted": false,
+            "screens": [
+              {
+                "i": 0,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 1,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [],
+            "machines": 37,
+            "joined": 1,
+            "leaves": 4
+          }
+        },
+        {
+          "width": 30,
+          "seconds": 750.0379940751009,
+          "rounds": 5,
+          "best": {
+            "turn": 18,
+            "width": 30,
+            "upper": {
+              "status": "OPTIMAL",
+              "pilot": "OPTIMAL",
+              "pilot_hits": [],
+              "seconds": 0.024573798989877105,
+              "method": "横带",
+              "avoid": 3,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 1,
+                "status": "UNKNOWN",
+                "machines": 17,
+                "leaves": 5,
+                "path": "区1",
+                "phase": "深攻",
+                "pins": 0
+              },
+              {
+                "i": 0,
+                "status": "UNKNOWN",
+                "machines": 15,
+                "leaves": 4,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": false,
+            "screens": [
+              {
+                "i": 0,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 1,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [],
+            "machines": 32,
+            "joined": 0,
+            "leaves": 9
+          }
+        },
+        {
+          "width": 29,
+          "seconds": 750.014469509013,
+          "rounds": 4,
+          "best": {
+            "turn": 22,
+            "width": 29,
+            "upper": {
+              "status": "OPTIMAL",
+              "pilot": "OPTIMAL",
+              "pilot_hits": [],
+              "seconds": 0.027528533013537526,
+              "method": "横带",
+              "avoid": 2,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "UNKNOWN",
+                "machines": 13,
+                "leaves": 2,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "UNKNOWN",
+                "machines": 19,
+                "leaves": 5,
+                "path": "区1",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": false,
+            "screens": [
+              {
+                "i": 0,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 1,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [],
+            "machines": 32,
+            "joined": 0,
+            "leaves": 7
+          }
+        },
+        {
+          "width": 28,
+          "seconds": 750.0055959259626,
+          "rounds": 4,
+          "best": {
+            "turn": 25,
+            "width": 28,
+            "upper": {
+              "status": "OPTIMAL",
+              "pilot": "OPTIMAL",
+              "pilot_hits": [],
+              "seconds": 0.01254384615458548,
+              "method": "横带",
+              "avoid": 0,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 0,
+                "status": "UNKNOWN",
+                "machines": 13,
+                "leaves": 3,
+                "path": "区0",
+                "phase": "深攻",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "UNKNOWN",
+                "machines": 16,
+                "leaves": 4,
+                "path": "区1",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": false,
+            "screens": [
+              {
+                "i": 0,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 1,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [],
+            "machines": 29,
+            "joined": 0,
+            "leaves": 7
+          }
+        }
+      ]
+    },
+    "closed": 17,
+    "region_calls": 56,
+    "pinned": 37,
+    "hist": {
+      "9": 6,
+      "4": 30,
+      "2": 56,
+      "3": 37,
+      "7": 11,
+      "5": 14,
+      "6": 11,
+      "1": 26,
+      "8": 2,
+      "12": 1,
+      "22": 5,
+      "20": 2,
+      "11": 2,
+      "21": 1,
+      "10": 1
+    },
+    "direct": {
+      "bbf1f41e68b6a308765cb624efc26b92060a0929c76525cf0064a220c0310d70": {
+        "n": 9,
+        "path": "正式五档/44-2/轮0022/区0/刀00/子0/叶/sealed.json"
+      },
+      "d06865209148aab051a0de3c283d5bb624e39d1477f842bde341b8b0c7fe9faf": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0022/区0/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "81f0afa75cb8b1172b72ad0a2f69a431bda23e0a11774c9887fe3ae8c8af03df": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0022/区0/刀00/子1/刀02/子0/刀01/子1/叶/sealed.json"
+      },
+      "6746124cee7400c4c683f4dd679256f319fcaf78e366184288215ea073b0ec5e": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0022/区0/刀00/子1/刀03/子0/刀01/子1/叶/sealed.json"
+      },
+      "0971dc8b2845692505806268ee6c2e1ceee7f9f00437ee5789ce0d2e76e8b041": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0022/区1/刀00/子1/刀00/子0/刀01/子0/叶/sealed.json"
+      },
+      "54ea9da9035155663ab352e8f394170be21f3b9c21b1723a55f3e6ab18da1998": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0022/区1/刀00/子1/刀00/子0/刀03/子1/刀02/子1/叶/sealed.json"
+      },
+      "67c67c8b8a46bb34e5095e11c7945466bec63cf1e4430a415928e9f208de774d": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0022/区1/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "6c7ee27dffff5ccf5364a59e5f72794845c70572d265fff281f83fa10e930f52": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0022/区1/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "135ff7c69c36ca4f3974cd2d3e4ac2b5ba34c356f34153e557998503c33df296": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0018/区0/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "0f296b7fe7d0dac739647aad963243cf41815cf0606dcd670889b73d73820b7d": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0018/区0/刀00/子1/刀00/子1/叶/sealed.json"
+      },
+      "b992b16afd365db5fe9c26a31fa24c11bb8dc8f93253943085dd90c3499e50a6": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0018/区0/刀00/子0/刀00/子0/刀03/子0/刀01/子0/叶/sealed.json"
+      },
+      "d20fe4df74251c5e493d599cc3cd41a919a5e5d2d68f62d7432621d7f46e8ae9": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0018/区0/刀00/子0/刀00/子0/刀04/子1/刀02/子1/叶/sealed.json"
+      },
+      "054850da37d7cea2800c35d92b0604b53ea1956e6588bd9beaa65f165835f759": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0018/区0/刀00/子0/刀01/子0/刀01/子0/叶/sealed.json"
+      },
+      "953712e592a478c2497417ba13d8ff7e13b72be23c344bb1358eb072ecf1d8a3": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0018/区1/刀00/子1/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "2bd9fa2128bf951b755087084f9c0df94ac899bbfa472d089e3fa8cbe1f028f9": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0018/区1/刀00/子1/刀00/子1/刀04/子1/叶/sealed.json"
+      },
+      "9a9b3cdfa47990f33430ee28c35aa09009eb80a6e1bae76b626500673e078dfa": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0018/区1/刀00/子1/刀01/子0/刀00/子0/叶/sealed.json"
+      },
+      "1c553f2cf7d40e4c995ae27f6d55a8ce9eebb35848d4f4803d0d0d8a0da1be16": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0018/区1/刀00/子1/刀01/子0/刀01/子1/叶/sealed.json"
+      },
+      "b8604eb39685163d4bda45afb2722f0d6f57ceb495c3cf3fd187d3ddf86311cc": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0018/区1/刀00/子1/刀01/子0/刀03/子1/叶/sealed.json"
+      },
+      "2262803c0d02ce011275ba418a70e19406eae86913a0154e8eaafa655d2fad43": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0018/区1/刀00/子1/刀02/子0/刀01/子0/叶/sealed.json"
+      },
+      "f0afa8b6c16f4288983f92b991d31e8bf9c8d3dcc7c1e8d45039372c8f52b15a": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0018/区1/刀00/子1/刀02/子0/刀01/子1/刀00/子1/叶/sealed.json"
+      },
+      "b21d4c053e3adbd726bade0a29a58e677fd6b16117bfe440fc6169d02649960b": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0018/区1/刀00/子1/刀02/子0/刀01/子1/刀01/子0/叶/sealed.json"
+      },
+      "e3f0d72edbebe8df723797178656247c641170dbce1d0b423fe7e2fdc4c49b25": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0018/区1/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "3bc04d2aa21304ffc55774aacf03a6e45677fd9a8b14fe4ec75ab2c7c092859a": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0018/区1/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "1d71df9b20780660b8d91549919350e1bef6c09ac0b6cfd14a511e18320512ab": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0023/区0/刀00/子1/刀00/子1/叶/sealed.json"
+      },
+      "13f743bc5c003aee833ecade267bf9c2205ce63faeeb1704acd5b003ecbe8a2d": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0023/区0/刀00/子1/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "ebc024f36214961c7a4e5f784cf244635bbe069f3842b7590b63970f0b403807": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0023/区0/刀00/子1/刀00/子0/刀04/子0/叶/sealed.json"
+      },
+      "33252debb222d296098b73da729dfb9b5bdcd935bbebc18d29666a16b06ebd1c": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0023/区0/刀00/子1/刀01/子0/叶/sealed.json"
+      },
+      "03c8115de004904c36f5c101424f2f0cf88c7da28a927b12828ef96c844b3753": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0023/区0/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "dd9e9e5d3f12caa3964fdfcf922098eb68ed9afb6aeb1514f7b39b3aa485a7bd": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子1/刀00/子0/刀01/子1/刀02/子1/叶/sealed.json"
+      },
+      "a895bdacf1d2e74cdd6c5bcf800a66db52f25317b83867653608197dc4a6eb2d": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "5631a47b8f8634f35646a125d58cfdb10df8336852f60e3870aec3f121e65523": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀00/子1/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "01fd153a23dde985da493080e6548fa52ae7cb18213975c62205dd2b02f7fd8e": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀00/子1/刀00/子1/刀04/子1/叶/sealed.json"
+      },
+      "821fa006ca2f2902f6f8e7e2d1c1d65e2fcc6901b5c1e7ee7be315a7e4e4614c": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀00/子1/刀01/子0/叶/sealed.json"
+      },
+      "3992f3a67b7e4f7c866b626c83dc1d7fb0ad06e95031495c58b9c7092b056e93": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "b940a2ec09407b8dd7fc8e9482ef4fe537600cb1d3bd1f55113e8271c912087c": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀00/子1/刀03/子0/叶/sealed.json"
+      },
+      "b5aa26a0b5d77c4b260ef9f29c031462ced885fda6702ae4251ace1ec87442ee": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "00bb71bc3f4ba556e605be1400b3bdaa4021e5de7c2b1f08aad3c9fb567c38db": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "ff40fa34155d6db0ed2512f71e023f90ac73dcfc9da69ed4ad2bd962a300e362": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "b5740f09c0dbd124dbb4639dedd0f7a76c602b6f3c474a97b55b63ad65ce771d": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀00/子0/刀04/子0/叶/sealed.json"
+      },
+      "dda7f508dc5db7b4a0e53407fe61b569ff96a52a01793c8b283101b7ffb9b25b": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀01/子0/叶/sealed.json"
+      },
+      "6c012a0069c38e35780d2ad71f85e852fd4bdd535ac2b0e172189642d9c71b27": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0023/区1/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "14eabfa3d6866173f71ab422b907a1b3270eb77de08e5c58343afaadf542e620": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0028/区0/刀00/子0/刀04/子0/叶/sealed.json"
+      },
+      "509fdf2e52917dd79888cddf497c096e1d823b63e054e0c5f32ea177b04de3f3": {
+        "n": 9,
+        "path": "正式五档/44-2/轮0028/区1/刀00/子1/叶/sealed.json"
+      },
+      "e92d2bcb7b3b597fee79431c2a414efac7a924cd663831da135fe3c4637cccf5": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0028/区1/刀00/子0/刀00/子0/刀02/子0/叶/sealed.json"
+      },
+      "efebaaeed555ef29967c2133c892aa9a4e702675520fa83f292cb87290e54c83": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0028/区1/刀00/子0/刀02/子0/刀03/子0/叶/sealed.json"
+      },
+      "2019b5c5143f20258584a3fbda33f774a6b4517364375cd76dda5f540a28db3d": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0024/区0/刀00/子0/刀03/子0/叶/sealed.json"
+      },
+      "c0b630b63510e74f0553b22e6034bf0c729e305d0cfd6923ab722e4188e4a83b": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0024/区1/刀00/子1/刀01/子0/刀01/子0/叶/sealed.json"
+      },
+      "a3f99fe6b271a00acb194e53eba22b42556b2f04378ccdf30d1e499e2e4f22a5": {
+        "n": 8,
+        "path": "正式五档/44-2/轮0024/区1/刀01/子1/叶/sealed.json"
+      },
+      "f3d2670a0ae98ec4c982ab3ce0fcd150e8c797c007dfac43c85115ff9c552331": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0004/区0/刀00/子1/刀02/子0/刀01/子0/叶/sealed.json"
+      },
+      "72b6f9beee84a9eacaff6e901db208203bab6124bb40e03550b266fe4388e048": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0004/区0/刀00/子1/刀02/子0/刀01/子1/叶/sealed.json"
+      },
+      "1a5a1a1a464f2e2c6f91fe13bcf5d724a880ae20c701406a539104eec77d32cc": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0004/区0/刀00/子1/刀03/子0/叶/sealed.json"
+      },
+      "ac84216969e1b0f3e19533aa42b779ef31eaf3986884f989585bb3e55720c0f8": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0004/区0/刀00/子1/刀04/子0/叶/sealed.json"
+      },
+      "633f1a80978343b1ebeda85ee22334e6b7c3f87cc869fd0fdcc11e829eec95b9": {
+        "n": 8,
+        "path": "正式五档/44-2/轮0004/区1/刀00/子0/叶/sealed.json"
+      },
+      "2eb626996945aee9615b41a938b7b583d2774f9988f9f740ad74ac4425433841": {
+        "n": 12,
+        "path": "正式五档/44-2/轮0004/区1/刀00/子1/叶/sealed.json"
+      },
+      "154d25538ad04f4beae5cd6cbfff449922f8382363977a66996e8bd292d1d30b": {
+        "n": 9,
+        "path": "正式五档/44-2/轮0020/区1/刀00/子0/叶/sealed.json"
+      },
+      "b4fc625ee8681b0eaf8e955b156b24b28bb1e20c45b25ef4dd4b54ed29f40a2a": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0011/区0/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "2d93056079695e04a37aabef4d0c94f87fcea4888102cfee87084d003693469d": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0011/区0/刀00/子1/刀00/子1/叶/sealed.json"
+      },
+      "5af9e262def5638c569fec1fdc54e8b3e03619ecd40ffe8631abc72ab5196936": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0011/区0/刀00/子0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "5eff93752e35945a2c0bd19316ca6a8c89ca0161abc8e7526267df8d60fe204f": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0011/区0/刀00/子0/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "90b2bbd475f254be43f901565fbfff5cf334fcc786d3e278ba8dd0985706b89a": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0011/区0/刀00/子0/刀00/子0/刀01/子0/刀00/子0/叶/sealed.json"
+      },
+      "50aa56687781a494a0ad5bb347f6baf13b6c051337e73e57326821efbd2a7925": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0011/区0/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "ab3bc4d1e11b1a1845c8ecc25f9f53ae56f281aab6ba5cbd9b067526caf31cd3": {
+        "n": 9,
+        "path": "正式五档/44-2/轮0011/区1/刀00/子0/叶/sealed.json"
+      },
+      "82d87abba497d8079b70ec2f36e2a6216e49caac423401740bcf3ed9ed9aac92": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0011/区1/刀00/子1/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "65ba030d09f81dee92560f452485876547d1e6e635b234be481c41a162468a32": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0011/区1/刀00/子1/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "76f72996d6e4153caa48f89d52940a7de94cb1fb9df80dce3199376efb852ec6": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0011/区1/刀00/子1/刀01/子0/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "06ae897eb6f4bfb96ffdff35a6d6d14e19912cb0659b954b255d0b24a6d3e1e1": {
+        "n": 22,
+        "path": "正式五档/44-2/轮0002/区0/叶/sealed.json"
+      },
+      "1c0496ab4bfedf8a9f3b9f5dc6e58eac762275035dc4716712f2201474abb7cd": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0007/区0/刀00/子1/叶/sealed.json"
+      },
+      "2c827fa4adea7745532a8b6e92eb3cfc7ceefda0a2c2a1d4b970790082197ff6": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0007/区0/刀00/子0/刀00/子0/刀02/子1/叶/sealed.json"
+      },
+      "34a74b8930ec6a544add2fff98537beae5605e0b5a6bc56cf210d32820af483d": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0007/区0/刀00/子0/刀00/子0/刀02/子0/刀00/子0/叶/sealed.json"
+      },
+      "8581da828e82c14782292bd4544006c41d13d3cf052e8d39aac004c91e39c75e": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0007/区0/刀00/子0/刀00/子0/刀03/子0/刀01/子0/叶/sealed.json"
+      },
+      "8298f03609ecb6c0365642a02e0270d89fa3c628a3ab09a965f4afa8ee922911": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0007/区0/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "e85928e1a9d408370c65ca385d44c04c9317b71c6730f3aeb1658cd239e8dc2a": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0007/区0/刀00/子0/刀01/子0/刀04/子0/叶/sealed.json"
+      },
+      "a826b3dbb9f302ee74e0e4fdbd73a46153e18b4994e633bcabdebd6e037a38c5": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0007/区1/刀00/子1/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "b7ddaf20a67651330c56ef50aa52f8260a17e53edb7df97ed7d1e840950f80ca": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0007/区1/刀00/子1/刀00/子0/刀04/子0/刀01/子1/叶/sealed.json"
+      },
+      "6940529e9764c8e96608d7365375b7c48d37f6fccc4d0f7e1f64a959afb4760e": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0007/区1/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "cfcfbb396be5de1d304d4bf5f7a343268f4836a13b7d5683f4eedf57bc5e2d8f": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0007/区1/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "cfea8c5c43b0d51f18d5e85f829a41b6be17961337832f9de2af43e598cb33a4": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0007/区1/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "0badf5369f52b1ca4b3e29108d6437adc78f8e2c4ccec948b95fd0c005ef23d2": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0007/区1/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "0d9f11d9072c019bce7cb143fb5598cb92a0b4ae8611497cbea11b483d52b1cd": {
+        "n": 22,
+        "path": "正式五档/44-2/轮0003/区0/叶/sealed.json"
+      },
+      "174161590a995ae4c84f922dce24a3f003209b172128de39d2c5092f085a3954": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0026/区0/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "957a651653263225dc8a272a6616c9e95edde7033a006be99c0b046e6c4a176d": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0026/区0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "6e58b01313cf6cc619a46a4aaa4f5691ed11d3d9c027641f1f6e47dc77f22be9": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0026/区0/刀01/子1/叶/sealed.json"
+      },
+      "c8e4ba02b4e93dcb27badbf86200e090d6bd690a24392068acbf1b3491dff289": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0026/区0/刀01/子0/刀00/子0/刀03/子0/叶/sealed.json"
+      },
+      "dcfa870b7b4787f4c08156dd94b61645bb86824c21b15f6784f9aa53469b4def": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0026/区0/刀01/子0/刀01/子1/叶/sealed.json"
+      },
+      "a3090e5789bec785f5d4ee3e2efaeecd56070e8f6b400f362de8f2252dbc5b7b": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0026/区1/刀00/子1/刀01/子1/刀03/子1/叶/sealed.json"
+      },
+      "171b7387fb88eac09a5dc6d120cb015479438c0da8a4b68a8e2d09a91981d73f": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0026/区1/刀00/子1/刀02/子0/刀01/子1/叶/sealed.json"
+      },
+      "32a6f3e9863c4651dc4a3e5893a80335d2180051362f9e08ec4be82983a68245": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0026/区1/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "76fac209b6268e0722a938548d3d731dadf1e90a706404f661ccce68d2f61f14": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0026/区1/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "6fce52ede7514860b030f111d701f1995c1b5e147af40b6c8d04cf15d601a4cc": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0019/区0/刀00/子1/叶/sealed.json"
+      },
+      "d17ed605e1292b56d2f2c39da0cf8187b80ffc927e417a4f84160c3e83b9f274": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0019/区0/刀00/子0/刀00/子1/刀02/子0/叶/sealed.json"
+      },
+      "34a8c04980c9d04a17a63fdffef905c783aaa9e99a9011642d87b8902b9b52de": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0019/区0/刀00/子0/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "9cd7fd794c27a6589bd58fd3cc227df888a15301736d3fbe34592b4f09193ff5": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0019/区0/刀00/子0/刀00/子1/刀04/子0/叶/sealed.json"
+      },
+      "5743a1ef9c542ebbebcbd3c18915f1206269a6b1aed2588760dd30c6b934d8eb": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0019/区0/刀00/子0/刀01/子0/叶/sealed.json"
+      },
+      "b881f5300efb2d7ceacbb946848dcaae60c44c4b7641af6699073eed944d50e9": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0019/区0/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "75e3e44b45ec532afa46ec04f6221a7414786ea21941a7ec7ad2ddf492137d81": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0019/区1/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "044e46ebe7f2f098b94f129cbbf50e06b7b175521cc9673007177ee8abe9dba9": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0019/区1/刀00/子0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "676e2c2df4abc98ee4e45cc44de102efac9b80bfbe9546f2486e9570b64c3a66": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0019/区1/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "8021597f053a2edbf3128713e47d7b487edef705c9779d9228c1e39dd8a8d36d": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0019/区1/刀00/子0/刀01/子0/刀00/子1/叶/sealed.json"
+      },
+      "83db9c846dd462947c5288a388075585f502a15d7d03850caf7106c487794245": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0019/区1/刀00/子0/刀01/子0/刀03/子1/叶/sealed.json"
+      },
+      "6b0777d6f36f0d3d16501023460e177d16a7c64a5c162693211fe7d204e8b0f9": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0019/区1/刀00/子0/刀02/子1/叶/sealed.json"
+      },
+      "52dd69904d6dd811f753feebe76614d35da9ce5ab71cd999aa8480c7becd2730": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0019/区1/刀00/子0/刀02/子0/刀02/子1/叶/sealed.json"
+      },
+      "29f241e9ac62af5249b0dbab84a49f0cd8282d0d4f362f2df603ccad98341f98": {
+        "n": 20,
+        "path": "正式五档/44-2/轮0013/区0/叶/sealed.json"
+      },
+      "51cd46310a73a22260602b05bd98d2fa9306c18e8636968db7bad0e53256635b": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0013/区1/刀00/子1/刀00/子0/刀01/子1/刀03/子0/叶/sealed.json"
+      },
+      "70d5c8533c4b8d59b5b0699fcca218f5b3b2cc9ad398d69778a6f3a724cde6ff": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0013/区1/刀00/子1/刀00/子0/刀01/子1/刀04/子1/叶/sealed.json"
+      },
+      "7f6cef9410c05ae4330feb3771b5f54f55581383ad3692b1168383a7fbbeecd0": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0013/区1/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "39b4245f8b2fb7f74358bac0072e9ac35d9002a627117e24d54cb3a51bf3987c": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0013/区1/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "10bd27e4e9bf6f01b3ec7273c97a99a657660c3b9e84bd08f8040d3e1be73213": {
+        "n": 11,
+        "path": "正式五档/44-2/轮0027/区0/刀00/子1/叶/sealed.json"
+      },
+      "9a5ffe24572092b570c09c744f2d402a7756dd4211b752c8a12cd126e10d6fb0": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0027/区0/刀00/子0/刀03/子0/刀00/子0/叶/sealed.json"
+      },
+      "126027574937588d9ceed74ffa27709bc60b1f0f664e4115c882b2291614974b": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0027/区1/刀00/子1/刀01/子0/刀00/子0/叶/sealed.json"
+      },
+      "46a30c27b5ae49fe072943830c489541f8a80400731499bcdebae056d6fa32f7": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0027/区1/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "0974cb2d73799be1bfeee15fecfeadd8c63654fc7d5bb459f681d04f4cbb8f4c": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0027/区1/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "b2f569f3d49955de77b116075338e7e0cafd91604d2c8a0bc8f05b37097db42a": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0021/区0/刀00/子1/刀02/子1/刀00/子0/叶/sealed.json"
+      },
+      "8f16b778702f481f3dd640cb3ceb3e6453bd9f239d8108ce53fc673572dbd92e": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0021/区0/刀00/子1/刀02/子1/刀04/子1/叶/sealed.json"
+      },
+      "b0539f55ec6966a710cbbe0db3d1f0fd16b33b736d3f249f3eae3f3fa3bba812": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0021/区0/刀00/子1/刀03/子1/刀03/子0/叶/sealed.json"
+      },
+      "b5eb44e4dd02545e566a86a844e2f5c0f5d7ea140196729f45cab4cbe84316eb": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0021/区0/刀00/子1/刀04/子0/叶/sealed.json"
+      },
+      "d118c8e056fd88b475d36fcd46ff53f02333ada917ff63312d55f4bce762aee2": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0021/区0/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "fd93d552b9da855581ce7037c77f0641ef5eb32d08f8d371845fd0385634be64": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0021/区0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "79e015b6f5435a3d5c44770e0bd1ef63421e833a678c37e5d941ca89800b7e95": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0021/区1/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "3068bbdcfdea7b08d3b5bff09fee5e7261dd339e89527e3b62a57198d0dea9bd": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0021/区1/刀00/子1/刀00/子1/叶/sealed.json"
+      },
+      "0f2cb221dd4c13552f781516b3f1c44f9421c3e750b9f4795ededc5a2ffbd821": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0021/区1/刀00/子0/刀02/子0/叶/sealed.json"
+      },
+      "581da30f57bee7c9ca064db3d8cff2b6dcdaae872838490c3c58fcaa18ce40f7": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0021/区1/刀01/子1/刀00/子0/叶/sealed.json"
+      },
+      "f01f14a1baa0465c07440b80922d5ed735535098297487b0afca5d45f69f52c4": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0021/区1/刀01/子1/刀00/子1/叶/sealed.json"
+      },
+      "a3b4cb4d9e45a85efff127ca8cc246ca7edfe8af1e8886db1839a39d1026c8b8": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0021/区1/刀01/子0/刀00/子1/刀03/子0/叶/sealed.json"
+      },
+      "521ab06c071ac37136a2bbf056cb98ade326531962275a4df91410d152e006b4": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0015/区0/刀00/子1/刀00/子1/刀02/子0/叶/sealed.json"
+      },
+      "f8884a7e66f0d6cbcaffa5965a2f3d5eaa14ad4abb52212f0e9d96d3e69e3786": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0015/区0/刀00/子1/刀00/子1/刀04/子1/叶/sealed.json"
+      },
+      "7682bd896ac8c3807d0d4d7db16917ac47dfb04fd975356755ae1897eba896dc": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0015/区0/刀00/子1/刀01/子0/刀01/子1/刀00/子0/叶/sealed.json"
+      },
+      "d040e374c11ebcf89be8ad3f3fd9a69244026ab172561b2af55b567602d57dc0": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0015/区0/刀00/子1/刀01/子0/刀01/子1/刀01/子0/叶/sealed.json"
+      },
+      "1023c340d8f09bcd61329fab2df682d3f11f2261b8943f899f559fea71ca27ae": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0015/区1/刀00/子1/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "d752512124070546784564d7d6ef42c00aa9fa12fe09c033dcf0bb225f80eba6": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0015/区1/刀00/子1/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "abf3852c25bd4bc5ee96514e4ee121cbd631ebaa663598c469b8acc9605ab38c": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0015/区1/刀00/子1/刀01/子0/刀00/子1/刀02/子0/叶/sealed.json"
+      },
+      "aef06b74653b405add9a41fce66ddbc49bda400b0046f080a9ac6ece4d1904c7": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0015/区1/刀00/子1/刀01/子0/刀00/子1/刀04/子0/叶/sealed.json"
+      },
+      "7f559459652e8b9d9cadba54e5aa64313c0d8c6097923619b4d0b3a9b185d2e2": {
+        "n": 9,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子0/叶/sealed.json"
+      },
+      "3c409fd2fbf0f7c88b1b7fb3e9b76683bb83212ff65ef116037c1b6beb3ee3be": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子1/刀00/子1/叶/sealed.json"
+      },
+      "62e1072da9ee2dee48befa3df4e55621b829c6c8bb33faa3f0024b4f39fdf544": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子1/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "2ca7ad842f55e1a61f66c01ee3cb52aa8dd4113647224c2c2b12bb62b458beda": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子1/刀00/子0/刀01/子0/叶/sealed.json"
+      },
+      "bff50bfd542ce16def98d98019b143d07ebff77dadf497710d397bbbb36069a7": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子1/刀00/子0/刀01/子1/刀00/子0/叶/sealed.json"
+      },
+      "4d9589e0ee1c6ae61324c14548e554839aab266ec000f753656dd300ef8ccae7": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子1/刀00/子0/刀01/子1/刀01/子0/叶/sealed.json"
+      },
+      "577e3eb463ef754be502b72b039d76e61e1b6a48189b7e019502a3e41ed97e59": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子1/刀00/子0/刀01/子1/刀04/子1/叶/sealed.json"
+      },
+      "da97208cbbc26f5ba88c44cf8123e7761e26613c3241f3d68f01aa1448b098ac": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子1/刀00/子0/刀04/子0/叶/sealed.json"
+      },
+      "70000446c184d360b2de3f2e0510449c8e726f07077005becb3c9095ae4d62ac": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子1/刀00/子0/刀04/子1/刀00/子0/叶/sealed.json"
+      },
+      "0dc0cc033c0eb63847960e8b9955d724548923e4e15b640a6aeb8726f039c739": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子1/刀00/子0/刀04/子1/刀03/子0/叶/sealed.json"
+      },
+      "82e29717f85b940014b685857b01c4b6078e6e05c053bd1962ebfa4f9885a92d": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0009/区0/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "8b5851794027af815c32b5a2c5a86a290846838183022b393da7348586ab874b": {
+        "n": 11,
+        "path": "正式五档/44-2/轮0009/区1/刀00/子0/叶/sealed.json"
+      },
+      "977533fddcf0dd9cbdff1c9e5b40661adf6990e27cc81248b2875bcef280599b": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0009/区1/刀00/子1/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "685ba3d1b26d9525e9a71710e0094ee5128de006f7e1c6c3ea85b3f79eaeec24": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0009/区1/刀00/子1/刀01/子0/刀03/子1/刀00/子0/叶/sealed.json"
+      },
+      "a9571c86117b62a1be5c0e0e4834b666b89848567882597d7fa2da211a42b8c1": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0009/区1/刀00/子1/刀01/子0/刀03/子1/刀01/子0/叶/sealed.json"
+      },
+      "be521c45a7316d7a6419c93efdf699cbafa909fa8af8c1c66c5e870f293b9b64": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0009/区1/刀00/子1/刀01/子0/刀03/子1/刀02/子0/叶/sealed.json"
+      },
+      "1ee2e182ed3fbf8853a7d868a365ab5353d69c8146389019364f6d55041d690a": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0009/区1/刀00/子1/刀01/子0/刀03/子1/刀03/子0/叶/sealed.json"
+      },
+      "84cfc1861e79e67fa6003c6a0523b6804ed10ca880cd0bd6d6c36d3e899817dc": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0025/区0/刀00/子1/刀01/子0/刀00/子1/叶/sealed.json"
+      },
+      "d828275033de09163b73585d3146bce9a61068652981845111bc299f4a40afe4": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0025/区0/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "fe5285234ea700c80e420c00d2f87c1cd1bd821489b92bd15a37bb43903a2773": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0025/区0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "64a65b1f7f550d7d5a3d066e3c220c218e0389a3d4ce33c662a755ed91d3d3f9": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0025/区0/刀01/子1/刀00/子0/叶/sealed.json"
+      },
+      "726e2bed036085d2451618d33ef692d91c23bb98724d0baf488a71adec454151": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0025/区0/刀01/子1/刀00/子1/叶/sealed.json"
+      },
+      "1e0b006d3e18f92692a44d3715ff5a7635aff94eb8a60eca5765a94f30395c56": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0025/区1/刀00/子1/刀01/子0/刀00/子1/叶/sealed.json"
+      },
+      "1fd2dc8481318115f3c21a44da8103ef9539546c1fdb4b6fb4e649ec420a13d0": {
+        "n": 22,
+        "path": "正式五档/44-2/轮0001/区0/叶/sealed.json"
+      },
+      "d679a4b6b4ae848c3e43b33849fc57c7dbf34b1f67d673d51dc79c55d2a48d51": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0017/区0/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "9ec189f55540ac2084e81e71688bfb3f68959e239dc55fcf92a89ef209f4ae1d": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0017/区0/刀00/子1/刀00/子1/叶/sealed.json"
+      },
+      "97933ec5c2d425bb9edb98ec91648b0c62db266501f8555324a01a93590c3f0c": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0017/区0/刀00/子0/刀00/子0/刀01/子0/叶/sealed.json"
+      },
+      "f1c58dd7e5a1b2b60fd00c7bd1372ec7c463deffd9f1f174820f69fb08c7fff6": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0017/区0/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "a57f556f11f68d366ccb503c9f525bcb303b9b411b92be6774368632309afd51": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0017/区0/刀00/子0/刀01/子0/刀03/子1/刀03/子1/叶/sealed.json"
+      },
+      "3546ee761962d200215b2799036474c11b2141fa3e1cc2fc0c74d726fc850085": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0017/区1/刀00/子0/刀01/子0/刀02/子1/刀02/子0/叶/sealed.json"
+      },
+      "9e13b83a7cdbe70a07bbf5c98b4aa252bb1304c5f05cae833d467551380dda00": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0017/区1/刀00/子0/刀01/子0/刀02/子1/刀04/子1/叶/sealed.json"
+      },
+      "55677da4dbd816f490964290606190c50bf70605ce7502772cd2518f22a694cb": {
+        "n": 22,
+        "path": "正式五档/44-2/轮0006/区1/叶/sealed.json"
+      },
+      "66ec86a91eddd62a7d623cf3fc5460dfced8f53db063035509fd3d9a88f799ff": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0006/区0/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "23878334bd3f19aafef5476ce09775d55d6d66b88199444b23f16fe32b82f215": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0006/区0/刀00/子1/刀00/子1/叶/sealed.json"
+      },
+      "f52381d7aa1f01726f27714e76de70d41781c73af72411293815012e1d0cdfba": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0006/区0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "0d461405e080e6275ba89e8637a06871bbe7c3972f7c0567955222f86640d3b0": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0006/区0/刀00/子0/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "e408ffdbd5b736caf697e76dd1118b62e8505e82a38fb950f40e9632826b4867": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0006/区0/刀00/子0/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "dca76a5508852e04d21a7b0d0e078861ac4c6773fc9f585b2be1a8e7c1434ba8": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0006/区0/刀00/子0/刀00/子0/刀01/子0/刀04/子0/叶/sealed.json"
+      },
+      "d01129926bc8a907d0d267bf4255cd7bea06d97ab5fb427bd1f9c61c860ec270": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0006/区0/刀00/子0/刀00/子0/刀02/子0/叶/sealed.json"
+      },
+      "f891e93a51681cd3f858f44d9b7f92237c2fb6dbfb4b01b3f96cfe9d7e9eb48f": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0006/区0/刀00/子0/刀00/子0/刀02/子1/刀00/子1/叶/sealed.json"
+      },
+      "dc634b78feddcdee1f0299ab7b34214d3d2d1512239abd9973ca5dd46abd85f0": {
+        "n": 21,
+        "path": "正式五档/44-2/轮0008/区1/叶/sealed.json"
+      },
+      "eb3d69ad4aaa30fab8a4a48ec026d961ba2236f63628bb10279f47a4f91ad0ba": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0008/区0/刀00/子1/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "fc29a88a2b5a324e129ab3cecb2ea0797693287ea8ff3c27cb400ccbb7e64ffe": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0008/区0/刀00/子1/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "41c98a0fa19b6491e48adfad21441a1be1f0db23cc3c948e315076401ed43b61": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0008/区0/刀00/子1/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "b249a38bb4b241b08f15412a066dd34379d2afa0f55c691a10e66daee7eff356": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0008/区0/刀00/子1/刀00/子1/刀04/子1/叶/sealed.json"
+      },
+      "51749401511874a5eafed6b8a2524c0f9f99a96ef8282e6bb48c8d8d7b815c57": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0008/区0/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "24d2968585bb62adb14cd5bcd84eb6f37bf5597e9b8741b592246e1c95e94d36": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0008/区0/刀00/子1/刀01/子0/刀00/子1/叶/sealed.json"
+      },
+      "c4fb897f08e83b3730052fb6b543cc0de397c8f598b321f202d54fcf6682833d": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0008/区0/刀00/子1/刀01/子0/刀02/子1/叶/sealed.json"
+      },
+      "77c43a94320691b1e0c9c13ffae3e671a81bf10ac017a97b8fc6e2a2d7432dee": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0008/区0/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "043ac9f31342a0b6e2fd5138d6b3f7ebef07f18ce2754d23f711462803634273": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0008/区0/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "d9548e8d58e0977a09d25ebf294043f3cfb2b238241b22c3112b9fd687f7898c": {
+        "n": 22,
+        "path": "正式五档/44-2/轮0005/区0/叶/sealed.json"
+      },
+      "e83af911742840bbae62a5b4e04de2de5f0e444be2229a1e1f8560d42863b378": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0012/区0/刀00/子0/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "b7b3c4499e7e58981090a3a6fa2639e2c5a8b4528fbf0c8bf01dcb3bf013338c": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0012/区0/刀00/子0/刀00/子1/刀03/子0/叶/sealed.json"
+      },
+      "96d340f4b590062a21af896b08f6cbe5cfcbac5c71ff72a79ebb5ef8c3964c13": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0012/区0/刀00/子0/刀02/子0/叶/sealed.json"
+      },
+      "836a7238ba2b9b20bd3728cb15c37da0d5a9f11d31259f47b59bbea8c343c3d9": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0012/区0/刀00/子0/刀03/子1/叶/sealed.json"
+      },
+      "702d0e33b3f74fd3ae8d6bbf77c2b51b56aa1e9bbd73948305baaad06e741d36": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0012/区0/刀00/子0/刀03/子0/刀01/子0/叶/sealed.json"
+      },
+      "6edd687681d30ba1c8d08701bc252c2111723fc0da0b93f7dbdcce9d02ae5720": {
+        "n": 10,
+        "path": "正式五档/44-2/轮0012/区1/刀00/子0/叶/sealed.json"
+      },
+      "1c0b131a7e9ffdd629afcca3735ce8c5c0b3327612f6ea07114bc89eb9e44899": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0012/区1/刀00/子1/刀01/子0/叶/sealed.json"
+      },
+      "77cc0dea99994596afdc6f72e15cb84cea56d226d97c850722717aa9aa72c792": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0012/区1/刀00/子1/刀01/子1/刀04/子1/叶/sealed.json"
+      },
+      "0fa59df5c1d9c470600a23027b2c411cd68d9e4ffaefba0b81550fd4f2a0e2a3": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0016/区0/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "9fe3f56faa3e1b4125835449918b35bdf5c751abc6d5d997246a1196f9079cb6": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0016/区0/刀00/子0/刀00/子1/刀01/子0/叶/sealed.json"
+      },
+      "8dbb7d0fc970071c271465f6261ad468f6620ee3547d5177cd9567c83d4b248a": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0016/区0/刀01/子1/刀00/子1/刀01/子0/叶/sealed.json"
+      },
+      "e038f863dbbcea0e78c10e93e72722ca18b0a689b22909625e371c63534df03e": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0016/区0/刀01/子1/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "a3ea3cb1daf918e9023ad42ac9254a17cdd623e69c63ae1495df4a806068c2bd": {
+        "n": 9,
+        "path": "正式五档/44-2/轮0016/区1/刀00/子1/叶/sealed.json"
+      },
+      "9d515d9b62f7f61e508a897216f7563691bb538c960399c4e5bed82e97108146": {
+        "n": 6,
+        "path": "正式五档/44-2/轮0016/区1/刀00/子0/刀00/子0/叶/sealed.json"
+      },
+      "70d4082307034c3750be302f8166ea33aee7b59f9a24a9436e17f3c400e7f645": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0016/区1/刀00/子0/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "e5f406bcf3c02f120142620ad1d67159776a76958f7aa97b1ef0f7390632f355": {
+        "n": 3,
+        "path": "正式五档/44-2/轮0016/区1/刀00/子0/刀00/子1/刀04/子0/叶/sealed.json"
+      },
+      "e87563d0eed12338ede5f983e0005f7fea5c42d9183e013c3642cbbf2b6d601f": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0016/区1/刀00/子0/刀01/子1/刀04/子0/叶/sealed.json"
+      },
+      "885f88e9cf845eed46b118c3dc19c9401073610de74265738adc645055466ba5": {
+        "n": 1,
+        "path": "正式五档/44-2/轮0016/区1/刀00/子0/刀02/子1/刀04/子1/叶/sealed.json"
+      },
+      "b902d73abacf930b8424b9b95f3c72409ecb93a7f69371dfd9b754207c96072a": {
+        "n": 7,
+        "path": "正式五档/44-2/轮0016/区1/刀00/子0/刀03/子0/叶/sealed.json"
+      },
+      "00f4e2b3fabff56bdb0303a727ad0bbf95210d70eaf31220d2c20554e710f7d8": {
+        "n": 5,
+        "path": "正式五档/44-2/轮0016/区1/刀00/子0/刀03/子1/叶/sealed.json"
+      },
+      "ddc0cf992cd1b35004015c1971473c0fff8492be244be5ca06379855022e4b0c": {
+        "n": 20,
+        "path": "正式五档/44-2/轮0014/区0/叶/sealed.json"
+      },
+      "323435d11158690903d718b6f24ad6451ff9907f9565194a8856e2133f0af410": {
+        "n": 4,
+        "path": "正式五档/44-2/轮0014/区1/刀00/子0/刀02/子0/刀02/子0/叶/sealed.json"
+      },
+      "4f522013ebbf940a7f8220a0970f8421dadacaefd1bae3b466d97838ca2f4a23": {
+        "n": 2,
+        "path": "正式五档/44-2/轮0014/区1/刀00/子0/刀02/子0/刀03/子1/叶/sealed.json"
+      }
+    },
+    "stops": {
+      "9": 8,
+      "4": 33,
+      "2": 90,
+      "3": 40,
+      "7": 11,
+      "5": 14,
+      "6": 11,
+      "1": 32,
+      "8": 2,
+      "12": 1,
+      "22": 11,
+      "20": 2,
+      "11": 2,
+      "21": 1,
+      "10": 1
+    },
+    "reasons": {
+      "二分退出": 252,
+      "单块": 282,
+      "单块严格证死": 474,
+      "叶缓存": 48,
+      "子树合拢": 25,
+      "单块严格证死（无整面永久证明）": 16,
+      "快筛证死": 5,
+      "大区单叶缓存平移": 5,
+      "大区单叶缓存精确": 1,
+      "子树缓存平移": 2
+    },
+    "macro_hit_ms": 10.47,
+    "child_status": {
+      "FEASIBLE": 269,
+      "UNKNOWN": 213,
+      "INFEASIBLE": 479,
+      "NO_POLE_ROOM": 93
+    },
+    "feedback": {
+      "重现相同已避合同": 0,
+      "严格割后续刀": 323,
+      "严格反馈后拼通": 2
+    },
+    "split": {
+      "横带": 289,
+      "竖带": 521
+    },
+    "joins": {
+      "对口": 25
+    },
+    "median_build_ms": 2.93
+  },
+  "219-6": {
+    "source_hash": "77ef81d5fcaeed1b0a9e0d7f01967c2e48ecbc264f8c48d512c3f3676f82ef8c",
+    "first_knives": [
+      {
+        "region": "区3",
+        "axis": "横带",
+        "children": [
+          12,
+          14
+        ],
+        "ratios": [
+          1.348,
+          1.399
+        ],
+        "cross": 1
+      }
+    ],
+    "mixed_tree": {
+      "sizes": [
+        7,
+        4
+      ],
+      "path": "正式五档/219-6/轮0003/区3/刀01/子1/刀00/对口/大区/封口.json",
+      "score": [
+        2,
+        2
+      ]
+    },
+    "rounds": 25,
+    "upper_feasible": 25,
+    "best": {
+      "turn": 11,
+      "width": 70,
+      "machines": 16,
+      "leaves": 2,
+      "joined": 0,
+      "accepted": false
+    },
+    "coverage": {
+      "turn": 11,
+      "width": 70,
+      "machines": 16,
+      "leaves": 2,
+      "joined": 0,
+      "accepted": false
+    },
+    "start": {
+      "turn": 11,
+      "width": 70,
+      "machines": 16,
+      "leaves": 2,
+      "joined": 0,
+      "accepted": false
+    },
+    "results": {
+      "turns": 25,
+      "successes": [],
+      "columns": [
+        {
+          "width": 70,
+          "seconds": 1800.0076136759017,
+          "rounds": 25,
+          "best": {
+            "turn": 11,
+            "width": 70,
+            "upper": {
+              "status": "FEASIBLE",
+              "pilot": "FEASIBLE",
+              "pilot_hits": [],
+              "seconds": 14.002835884923115,
+              "method": "A2",
+              "avoid": 6,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 3,
+                "status": "UNKNOWN",
+                "machines": 16,
+                "leaves": 2,
+                "path": "区3",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": false,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              },
+              {
+                "i": 1,
+                "status": "UNKNOWN"
+              },
+              {
+                "i": 2,
+                "status": "UNKNOWN"
+              },
+              {
+                "i": 3,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 4,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 5,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [
+              {
+                "i": 0,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区0",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区1",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 2,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区2",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 3,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区3",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 4,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区4",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 5,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区5",
+                "phase": "快扫",
+                "pins": 0
+              }
+            ],
+            "scan_machines": 0,
+            "scan_seconds": 3.100398554932326,
+            "first_failure": {
+              "i": 3,
+              "status": "UNKNOWN",
+              "expiry": 17
+            },
+            "machines": 16,
+            "joined": 0,
+            "leaves": 2
+          }
+        }
+      ]
+    },
+    "closed": 0,
+    "region_calls": 24,
+    "pinned": 0,
+    "hist": {
+      "0": 4,
+      "9": 2,
+      "2": 10,
+      "10": 3,
+      "6": 3,
+      "5": 2,
+      "4": 5,
+      "1": 9,
+      "11": 1,
+      "7": 1,
+      "3": 4
+    },
+    "direct": {
+      "00188beadd1d6ab80c37cc0a400b343bc5f82ae0260d148cd872c7a6b8d8eea4": {
+        "n": 0,
+        "path": "正式五档/219-6/轮0018/区1/刀00/子0/刀00/子1/刀04/子1/叶/sealed.json"
+      },
+      "081461e3458ff9f305be8590f15d30a1b087ed59295336c2b488f3d3766b8733": {
+        "n": 9,
+        "path": "正式五档/219-6/轮0024/区2/刀00/子1/叶/sealed.json"
+      },
+      "6db567e095e8c1c9bc74e60f10dacc671b5197cc45031424490699d3d5dfe97e": {
+        "n": 2,
+        "path": "正式五档/219-6/轮0004/区2/刀00/子1/刀02/子1/刀03/子0/叶/sealed.json"
+      },
+      "29e64e8b4fa5b72dcf0d7988bb45670c8e25bc67c9f59856e523750397408f52": {
+        "n": 2,
+        "path": "正式五档/219-6/轮0004/区2/刀00/子1/刀02/子1/刀04/子0/叶/sealed.json"
+      },
+      "0a25dac706166765fcc5b3b2a72481dcfd0bcfbfcc7e36005a784ef83a9783cf": {
+        "n": 10,
+        "path": "正式五档/219-6/轮0011/区3/刀00/子1/叶/sealed.json"
+      },
+      "8cb97f5f64f9793390b2c97e20a96efc787fc2972ac96fe312bd2f4242db67a9": {
+        "n": 10,
+        "path": "正式五档/219-6/轮0011/区3/刀01/子1/叶/sealed.json"
+      },
+      "25a789758edf950df3755f8cc6e8452928900fa8d481081ad3f994fac4e07ff8": {
+        "n": 6,
+        "path": "正式五档/219-6/轮0011/区3/刀01/子0/刀00/子1/叶/sealed.json"
+      },
+      "bb15b5efd53f0376d0e256bd2b4bc3575838d72f4d6b312faa1b042bb1b097b9": {
+        "n": 5,
+        "path": "正式五档/219-6/轮0002/区1/刀00/子1/刀02/子0/叶/sealed.json"
+      },
+      "f5851ff9300903683215ed8b3417774e14633431960d6df55a09d41870347071": {
+        "n": 4,
+        "path": "正式五档/219-6/轮0002/区1/刀00/子1/刀02/子1/刀00/子1/叶/sealed.json"
+      },
+      "062645b68f8a9179c39d362a1c2ae5e45c536093ac26adb2792a684c2beebfd1": {
+        "n": 1,
+        "path": "正式五档/219-6/轮0007/区3/刀00/子0/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "0a313f9fd8105e44c3226e9281a027fe884fef57c50e6ee26d9cd7341f61ad67": {
+        "n": 11,
+        "path": "正式五档/219-6/轮0003/区3/刀00/子1/叶/sealed.json"
+      },
+      "a3c7c9ad061ecbfffcb54ef743f6a70fb847324297fc625284188ca5156562d3": {
+        "n": 1,
+        "path": "正式五档/219-6/轮0003/区3/刀00/子0/刀03/子0/刀03/子0/叶/sealed.json"
+      },
+      "a237528a72f6e5fa649481597fcd865b6528baea2da9575558bbcd38dab36ef6": {
+        "n": 2,
+        "path": "正式五档/219-6/轮0003/区3/刀00/子0/刀03/子0/刀04/子1/叶/sealed.json"
+      },
+      "d527912ab626308f518953f2061ccc90a7cc842e9059d5e84df2ee4d8562816b": {
+        "n": 7,
+        "path": "正式五档/219-6/轮0003/区3/刀01/子1/刀00/子0/叶/sealed.json"
+      },
+      "167d91af6cb2bcc74b48b0cd9509f5efe9c4f654e5db052245c9a9b86d775521": {
+        "n": 4,
+        "path": "正式五档/219-6/轮0003/区3/刀01/子1/刀00/子1/叶/sealed.json"
+      },
+      "827d55d510b37fbe4dfc7da0bb29484f0e19ca7047de915003190068480447a9": {
+        "n": 6,
+        "path": "正式五档/219-6/轮0013/区3/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "4ef5134da1aa9f9cb906b1cdc0d6ca45c873b44b67aabacef4917f814b27f6f6": {
+        "n": 5,
+        "path": "正式五档/219-6/轮0015/区3/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "8e46ac6bcabfb1e22826b0b284d8a1bf0ca82c34ce40bf2c6b995e70c07b215f": {
+        "n": 2,
+        "path": "正式五档/219-6/轮0015/区3/刀00/子1/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "29f6aaf663116d8beaf3addbc2d6322bbc1ee69c66b2dd5370f6bf0aeeed56ed": {
+        "n": 1,
+        "path": "正式五档/219-6/轮0015/区3/刀00/子1/刀00/子1/刀02/子0/叶/sealed.json"
+      },
+      "f84a2f28b4a561d2149167489b2384e2c1bc0b38e1d985cfbdcf46c6d171c0a2": {
+        "n": 0,
+        "path": "正式五档/219-6/轮0015/区3/刀00/子1/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "e586b538b00afb74bf6b9fed0457f6f7df8e75366b9dadf72aa2f77f026cb345": {
+        "n": 6,
+        "path": "正式五档/219-6/轮0015/区3/刀00/子1/刀01/子0/叶/sealed.json"
+      },
+      "eae4e43d64a6ccdb49950f1b69f5855166a6cf176a156ea5291d8643c2416571": {
+        "n": 4,
+        "path": "正式五档/219-6/轮0015/区3/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "9f79a8aeb2222d2ffae771a116da7066b8b4998e4d1bb5b014faa892dd5323eb": {
+        "n": 3,
+        "path": "正式五档/219-6/轮0015/区3/刀00/子0/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "66017d352f326e9d15ec64ab54c09ecbaa8f27f2a54e70ee0199d91d1021ce7f": {
+        "n": 2,
+        "path": "正式五档/219-6/轮0009/区3/刀00/子1/刀00/子1/刀04/子0/叶/sealed.json"
+      },
+      "0c27cdc82e2f883d974b9d22c1fe42ef3f9e609b52ca97117b21cde649fe50fc": {
+        "n": 2,
+        "path": "正式五档/219-6/轮0009/区3/刀00/子1/刀01/子1/刀03/子1/叶/sealed.json"
+      },
+      "39819728a82218492fdce75fd9da132fb675c242c3ad5f9013ab5d1e51172f6c": {
+        "n": 0,
+        "path": "正式五档/219-6/轮0009/区3/刀00/子1/刀01/子1/刀04/子0/叶/sealed.json"
+      },
+      "1be0d10fcbd242735a5bd737213c8eb5a42b4a1b66c47fb7cb628f06b739a716": {
+        "n": 1,
+        "path": "正式五档/219-6/轮0017/区4/刀00/子1/刀00/子0/刀02/子0/叶/sealed.json"
+      },
+      "ede064a64cb095e4c58dee6e3a3731eaed0a53e2d88ecd17d8e1640f85006136": {
+        "n": 1,
+        "path": "正式五档/219-6/轮0017/区4/刀00/子1/刀00/子0/刀02/子1/刀01/子0/叶/sealed.json"
+      },
+      "2369be8f6d4258a4acb197435eefbdd68fe2daadc5a5e0b6093fb11ba2188ef3": {
+        "n": 1,
+        "path": "正式五档/219-6/轮0017/区4/刀00/子1/刀00/子0/刀02/子1/刀03/子0/叶/sealed.json"
+      },
+      "45e80f77520e3b1e605eb578e857b967679573a97d752a6105de3bd840deb38f": {
+        "n": 2,
+        "path": "正式五档/219-6/轮0017/区4/刀00/子1/刀00/子0/刀02/子1/刀04/子0/叶/sealed.json"
+      },
+      "8eec9a9bf9113b880408a9429dcd4437337f03c9e515e46c9cb432514ba2f833": {
+        "n": 1,
+        "path": "正式五档/219-6/轮0017/区4/刀00/子1/刀00/子0/刀03/子0/叶/sealed.json"
+      },
+      "74412e4ef8fb451137709ed235901f755dd7e08f74352dd15dead64d9c3017cb": {
+        "n": 2,
+        "path": "正式五档/219-6/轮0008/区2/刀00/子1/刀01/子1/刀01/子0/叶/sealed.json"
+      },
+      "d7700035a3c8ea66f8646e972c7e46bd2386a44e20ca524096c008708a0b6462": {
+        "n": 1,
+        "path": "正式五档/219-6/轮0008/区2/刀00/子1/刀01/子1/刀02/子0/叶/sealed.json"
+      },
+      "d65c3343bc6eb610fc09ca4dd1513e5c3a1ff7125ed64665f61eef472c493df2": {
+        "n": 0,
+        "path": "正式五档/219-6/轮0008/区2/刀00/子1/刀01/子1/刀04/子0/叶/sealed.json"
+      },
+      "af938cae359eefd885db5ca3cd45aad83bd72a8650718455d91a721fd97c515b": {
+        "n": 9,
+        "path": "正式五档/219-6/轮0005/区4/刀00/子1/叶/sealed.json"
+      },
+      "e86f03a19f2eee6a4e5abe830a67efffe9888515ac243e6f7c7375402deb2aaf": {
+        "n": 4,
+        "path": "正式五档/219-6/轮0005/区4/刀00/子0/刀00/子1/刀01/子1/叶/sealed.json"
+      },
+      "07d03b9d1972c0c718f018a556b33d0ba4fbc5d21abc96b37cbcc7571b88e2ca": {
+        "n": 3,
+        "path": "正式五档/219-6/轮0005/区4/刀00/子0/刀01/子1/刀01/子1/叶/sealed.json"
+      },
+      "3437127755d7f178c303c0536de03e21fffbc424d40bd86e78702c2f2b830ece": {
+        "n": 2,
+        "path": "正式五档/219-6/轮0005/区4/刀00/子0/刀01/子1/刀01/子0/刀03/子0/叶/sealed.json"
+      },
+      "a363e85cdccaaaa674a2418ff4a03bb2e036fba58d5814769204f0b37d76c1fe": {
+        "n": 4,
+        "path": "正式五档/219-6/轮0005/区4/刀00/子0/刀01/子1/刀02/子1/叶/sealed.json"
+      },
+      "b30b5f2a2785d0640d1ac117fbb4d717d33c579116ea0aa594d695ae2290dd28": {
+        "n": 3,
+        "path": "正式五档/219-6/轮0016/区2/刀00/子1/刀00/子0/刀01/子1/叶/sealed.json"
+      },
+      "68f82e5a5e8814ae9b11d69e548849b1133ca630c4a16db0c4b2798eda68b865": {
+        "n": 1,
+        "path": "正式五档/219-6/轮0016/区2/刀00/子1/刀00/子0/刀04/子1/叶/sealed.json"
+      },
+      "db36b7eb7ce71d077fd8678de9722978c53f179e4abddc864f1db043e58c53d2": {
+        "n": 3,
+        "path": "正式五档/219-6/轮0016/区2/刀00/子1/刀01/子1/刀04/子1/叶/sealed.json"
+      },
+      "4cbe1259bee480e1bf6381ed1bfde77e7c6d85bb1fd0b951274918a4c95f8bd6": {
+        "n": 10,
+        "path": "正式五档/219-6/轮0014/区1/刀00/子1/叶/sealed.json"
+      },
+      "d857a096016341f964f551431b784b699bcaf4de4ad68c4f4407f4a802f609cb": {
+        "n": 2,
+        "path": "正式五档/219-6/轮0014/区1/刀00/子0/刀02/子1/刀03/子1/叶/sealed.json"
+      }
+    },
+    "stops": {
+      "1": 10,
+      "0": 4,
+      "9": 2,
+      "2": 11,
+      "10": 3,
+      "6": 3,
+      "5": 2,
+      "4": 5,
+      "11": 1,
+      "7": 1,
+      "3": 4
+    },
+    "reasons": {
+      "二分退出": 120,
+      "单块严格证死": 151,
+      "快摆扫描": 144,
+      "单块": 82,
+      "叶缓存": 2,
+      "单块严格证死（无整面永久证明）": 8,
+      "快筛证死": 12,
+      "子树合拢": 2,
+      "deadline": 1
+    },
+    "macro_hit_ms": null,
+    "child_status": {
+      "UNKNOWN": 97,
+      "INFEASIBLE": 163,
+      "NO_POLE_ROOM": 46,
+      "FEASIBLE": 48
+    },
+    "feedback": {
+      "重现相同已避合同": 0,
+      "严格割后续刀": 157
+    },
+    "split": {
+      "横带": 158,
+      "竖带": 150
+    },
+    "joins": {
+      "对口": 2
+    },
+    "median_build_ms": 3.48
+  },
+  "219-8": {
+    "source_hash": "77ef81d5fcaeed1b0a9e0d7f01967c2e48ecbc264f8c48d512c3f3676f82ef8c",
+    "first_knives": [
+      {
+        "region": "区5",
+        "axis": "竖带",
+        "children": [
+          12,
+          10
+        ],
+        "ratios": [
+          1.358,
+          1.349
+        ],
+        "cross": 2
+      }
+    ],
+    "mixed_tree": null,
+    "rounds": 26,
+    "upper_feasible": 26,
+    "best": {
+      "turn": 21,
+      "width": 70,
+      "machines": 8,
+      "leaves": 2,
+      "joined": 0,
+      "accepted": false
+    },
+    "coverage": {
+      "turn": 21,
+      "width": 70,
+      "machines": 8,
+      "leaves": 2,
+      "joined": 0,
+      "accepted": false
+    },
+    "start": {
+      "turn": 21,
+      "width": 70,
+      "machines": 8,
+      "leaves": 2,
+      "joined": 0,
+      "accepted": false
+    },
+    "results": {
+      "turns": 26,
+      "successes": [],
+      "columns": [
+        {
+          "width": 70,
+          "seconds": 1800.0107104340568,
+          "rounds": 26,
+          "best": {
+            "turn": 5,
+            "width": 70,
+            "upper": {
+              "status": "FEASIBLE",
+              "pilot": "FEASIBLE",
+              "pilot_hits": [],
+              "seconds": 14.007750109070912,
+              "method": "A1",
+              "avoid": 4,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 5,
+                "status": "UNKNOWN",
+                "machines": 8,
+                "leaves": 1,
+                "path": "区5",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": false,
+            "screens": [
+              {
+                "i": 0,
+                "status": "UNKNOWN"
+              },
+              {
+                "i": 1,
+                "status": "UNKNOWN"
+              },
+              {
+                "i": 2,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 3,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 4,
+                "status": "UNKNOWN"
+              },
+              {
+                "i": 5,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 6,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 7,
+                "status": "UNKNOWN"
+              }
+            ],
+            "scan": [
+              {
+                "i": 0,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区0",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区1",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 2,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区2",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 3,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区3",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 4,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区4",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 5,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区5",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 6,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区6",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 7,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区7",
+                "phase": "快扫",
+                "pins": 0
+              }
+            ],
+            "scan_machines": 0,
+            "scan_seconds": 4.082259089918807,
+            "first_failure": {
+              "i": 5,
+              "status": "UNKNOWN",
+              "expiry": 11
+            },
+            "machines": 8,
+            "joined": 0,
+            "leaves": 1
+          }
+        }
+      ]
+    },
+    "closed": 0,
+    "region_calls": 25,
+    "pinned": 0,
+    "hist": {
+      "3": 8,
+      "4": 4,
+      "1": 3,
+      "2": 10,
+      "6": 1,
+      "5": 1,
+      "0": 2,
+      "8": 1
+    },
+    "direct": {
+      "d6ad84cbc3e4edc8f403e8be039c6cadeadcecf8e8346bec7fc85426fb0410b8": {
+        "n": 3,
+        "path": "正式五档/219-8/轮0018/区3/刀00/子1/刀02/子0/叶/sealed.json"
+      },
+      "b992de72d1513639fcc3fff9dd523b8b6c09aeb0f7b6e8a4588a18a7773acecf": {
+        "n": 4,
+        "path": "正式五档/219-8/轮0020/区0/刀02/子0/叶/sealed.json"
+      },
+      "07a18fda9fe78636d39b9db208aab60bb40c369a0fe8f79b639beb510f230b34": {
+        "n": 3,
+        "path": "正式五档/219-8/轮0002/区1/刀00/子1/刀03/子0/叶/sealed.json"
+      },
+      "2fa2a4d5a6d94c110784c69c4275380b0fda4c174a5a8145fe0331f6e807ae7f": {
+        "n": 1,
+        "path": "正式五档/219-8/轮0002/区1/刀00/子1/刀03/子1/刀04/子0/叶/sealed.json"
+      },
+      "6bd35cef3a830f0f9ddaff7de9381ef05622c780b9fda68a786a3532039b0014": {
+        "n": 2,
+        "path": "正式五档/219-8/轮0002/区1/刀02/子1/刀00/子1/叶/sealed.json"
+      },
+      "76d4740b8a181563ab4a6d40624892a807b268d0dbd4d17df76f2cdfa171193c": {
+        "n": 3,
+        "path": "正式五档/219-8/轮0003/区5/刀01/子1/刀04/子1/叶/sealed.json"
+      },
+      "6ee8988f78cfa3c73bdf38a024fa032493902f028955e01dfd6054c34fcb2f18": {
+        "n": 4,
+        "path": "正式五档/219-8/轮0013/区5/刀00/子1/刀02/子0/叶/sealed.json"
+      },
+      "68717a877ac8accb78ffc2253ab6d3761d5442ed97f65f9b31a8df909508498a": {
+        "n": 2,
+        "path": "正式五档/219-8/轮0013/区5/刀00/子1/刀02/子1/刀04/子1/叶/sealed.json"
+      },
+      "1e65c1b8a4cbacd35422d26f022075e758fa06ca8ee038147515875d742b0822": {
+        "n": 6,
+        "path": "正式五档/219-8/轮0021/区5/刀00/子1/叶/sealed.json"
+      },
+      "c40c67ce8d2b559b2197e7fe665fe9c1cb1e7ef9a79a704fbc463ed2f1d50b7a": {
+        "n": 2,
+        "path": "正式五档/219-8/轮0021/区5/刀00/子0/刀00/子1/叶/sealed.json"
+      },
+      "f44384b5bc8392892fc33dac4421440b0c42b7099c2718169ad723e087000c88": {
+        "n": 3,
+        "path": "正式五档/219-8/轮0009/区6/刀00/子1/刀04/子0/叶/sealed.json"
+      },
+      "3ad20174eed2aea7f04cfb4acb22b2fa3349014c7173794a55a5ca6b8950445b": {
+        "n": 4,
+        "path": "正式五档/219-8/轮0001/区5/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "6cb48842e369f8174fa17c85b9c1c23ed0535bedd2a61047a1deb5daecc175a2": {
+        "n": 5,
+        "path": "正式五档/219-8/轮0001/区5/刀01/子1/刀02/子1/叶/sealed.json"
+      },
+      "a6ae9e284a5434f2fe76f6d7c66d99e13be096f78af17b8e0862ec71a5db2876": {
+        "n": 3,
+        "path": "正式五档/219-8/轮0008/区2/刀00/子1/刀02/子1/叶/sealed.json"
+      },
+      "01852c946d88fcf474112d67c680f417b24a0dc9e304b114cf5fa971b534bfe7": {
+        "n": 2,
+        "path": "正式五档/219-8/轮0008/区2/刀00/子1/刀02/子0/刀01/子1/叶/sealed.json"
+      },
+      "40b9f3f2cc2967ad4900186bb531544050025c2448d3617fb302c4e0d8d37ce9": {
+        "n": 3,
+        "path": "正式五档/219-8/轮0008/区2/刀00/子1/刀03/子1/叶/sealed.json"
+      },
+      "581855fa9d3abf0cab3d297a6a579441947eb95386b82019b4f35b455243ff10": {
+        "n": 2,
+        "path": "正式五档/219-8/轮0008/区2/刀00/子1/刀03/子0/刀03/子0/叶/sealed.json"
+      },
+      "889eba600f9401d75812171b96dee002d91c448914e269f20eef5764b4d92161": {
+        "n": 0,
+        "path": "正式五档/219-8/轮0008/区2/刀00/子1/刀03/子0/刀04/子1/叶/sealed.json"
+      },
+      "8b2abaf34ad70c65af7d75567ea50d0a3b38df2964314798500120a2eff06100": {
+        "n": 3,
+        "path": "正式五档/219-8/轮0005/区5/刀00/子1/刀02/子0/叶/sealed.json"
+      },
+      "4a76560b05e0584fe1e2c635e63ed6fbbc3ea6bc2964a788e7da33bdcf0eb834": {
+        "n": 2,
+        "path": "正式五档/219-8/轮0005/区5/刀00/子1/刀02/子1/刀00/子0/叶/sealed.json"
+      },
+      "23fe2bfdc6162596d01ae968965f2572830d8d2829d37acee0d03d75b71d0ee8": {
+        "n": 4,
+        "path": "正式五档/219-8/轮0005/区5/刀00/子1/刀04/子0/叶/sealed.json"
+      },
+      "6e520aafbbca360b757e0df927db4016f4be16dea8ea6e9d10dea35d22247b51": {
+        "n": 2,
+        "path": "正式五档/219-8/轮0005/区5/刀00/子1/刀04/子1/刀01/子0/叶/sealed.json"
+      },
+      "f3821f5815ad52ccd1081bdc056ca18f5f3f11cacdc9822c152913ef19540e60": {
+        "n": 2,
+        "path": "正式五档/219-8/轮0005/区5/刀00/子1/刀04/子1/刀02/子0/叶/sealed.json"
+      },
+      "984f1e41a7175b2e9e8c2038fb4258fbbc98a9f5478890a4e7429c7676bda52d": {
+        "n": 1,
+        "path": "正式五档/219-8/轮0005/区5/刀00/子1/刀04/子1/刀03/子1/叶/sealed.json"
+      },
+      "b1d2a4e18dc130bbccc68e0292f2e7473b5f1523ddc80eac06c6ce52b3725970": {
+        "n": 1,
+        "path": "正式五档/219-8/轮0005/区5/刀00/子1/刀04/子1/刀04/子0/叶/sealed.json"
+      },
+      "ea02d26ad09d3141d3b2f7415df825d0882a439051c6140455d6baa787fbc342": {
+        "n": 8,
+        "path": "正式五档/219-8/轮0005/区5/刀01/子1/叶/sealed.json"
+      },
+      "4ef444fdc1e9194dc4fb44c0beda1a2438264699e1cb563b07191c3ca065f18b": {
+        "n": 2,
+        "path": "正式五档/219-8/轮0016/区3/刀01/子1/刀01/子1/叶/sealed.json"
+      },
+      "8a70459162ce59aa6b25db1fae521b31c755738985d39319c7a1667d3c18ce58": {
+        "n": 2,
+        "path": "正式五档/219-8/轮0016/区3/刀01/子1/刀01/子0/刀01/子1/叶/sealed.json"
+      },
+      "870d371f0cd295051467c0b7c3a785d5d938c31d9e12dd50ada7ac4fc8e845c0": {
+        "n": 0,
+        "path": "正式五档/219-8/轮0016/区3/刀01/子1/刀01/子0/刀03/子1/叶/sealed.json"
+      },
+      "76cb327d3f759282309d8dd58c9dc5a0f256057db80e3cf25b725cee401bfb55": {
+        "n": 3,
+        "path": "正式五档/219-8/轮0014/区1/刀00/子1/刀02/子1/叶/sealed.json"
+      }
+    },
+    "stops": {
+      "3": 9,
+      "4": 4,
+      "1": 3,
+      "2": 10,
+      "6": 1,
+      "5": 1,
+      "0": 2,
+      "8": 1
+    },
+    "reasons": {
+      "二分退出": 113,
+      "单块严格证死": 183,
+      "快摆扫描": 207,
+      "单块": 61,
+      "快筛证死": 22,
+      "单块严格证死（无整面永久证明）": 6,
+      "叶缓存": 1
+    },
+    "macro_hit_ms": null,
+    "child_status": {
+      "UNKNOWN": 89,
+      "INFEASIBLE": 205,
+      "NO_POLE_ROOM": 36,
+      "FEASIBLE": 31
+    },
+    "feedback": {
+      "重现相同已避合同": 0,
+      "严格割后续刀": 197
+    },
+    "split": {
+      "竖带": 162,
+      "横带": 168
+    },
+    "joins": {},
+    "median_build_ms": 3.88
+  },
+  "219-10": {
+    "source_hash": "77ef81d5fcaeed1b0a9e0d7f01967c2e48ecbc264f8c48d512c3f3676f82ef8c",
+    "first_knives": [
+      {
+        "region": "区0",
+        "axis": "横带",
+        "children": [
+          10,
+          1
+        ],
+        "ratios": [
+          1.06,
+          6.889
+        ],
+        "cross": 3
+      }
+    ],
+    "mixed_tree": null,
+    "rounds": 28,
+    "upper_feasible": 28,
+    "best": {
+      "turn": 2,
+      "width": 70,
+      "machines": 8,
+      "leaves": 2,
+      "joined": 0,
+      "accepted": false
+    },
+    "coverage": {
+      "turn": 2,
+      "width": 70,
+      "machines": 8,
+      "leaves": 2,
+      "joined": 0,
+      "accepted": false
+    },
+    "start": {
+      "turn": 2,
+      "width": 70,
+      "machines": 8,
+      "leaves": 2,
+      "joined": 0,
+      "accepted": false
+    },
+    "results": {
+      "turns": 28,
+      "successes": [],
+      "columns": [
+        {
+          "width": 70,
+          "seconds": 1800.011100797914,
+          "rounds": 28,
+          "best": {
+            "turn": 2,
+            "width": 70,
+            "upper": {
+              "status": "FEASIBLE",
+              "pilot": "FEASIBLE",
+              "pilot_hits": [],
+              "seconds": 14.004132179077715,
+              "method": "A1转",
+              "avoid": 1,
+              "cuts": 0
+            },
+            "states": [
+              {
+                "i": 2,
+                "status": "UNKNOWN",
+                "machines": 8,
+                "leaves": 2,
+                "path": "区2",
+                "phase": "深攻",
+                "pins": 0
+              }
+            ],
+            "accepted": false,
+            "screens": [
+              {
+                "i": 0,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 1,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 2,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 3,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 4,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 5,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 6,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 7,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 8,
+                "status": "OPTIMAL"
+              },
+              {
+                "i": 9,
+                "status": "OPTIMAL"
+              }
+            ],
+            "scan": [
+              {
+                "i": 0,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区0",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 1,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区1",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 2,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区2",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 3,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区3",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 4,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区4",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 5,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区5",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 6,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区6",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 7,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区7",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 8,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区8",
+                "phase": "快扫",
+                "pins": 0
+              },
+              {
+                "i": 9,
+                "status": "UNKNOWN",
+                "machines": 0,
+                "leaves": 0,
+                "path": "快扫/区9",
+                "phase": "快扫",
+                "pins": 0
+              }
+            ],
+            "scan_machines": 0,
+            "scan_seconds": 4.861567046958953,
+            "first_failure": {
+              "i": 2,
+              "status": "UNKNOWN",
+              "expiry": 8
+            },
+            "machines": 8,
+            "joined": 0,
+            "leaves": 2
+          }
+        }
+      ]
+    },
+    "closed": 0,
+    "region_calls": 27,
+    "pinned": 0,
+    "hist": {
+      "3": 5,
+      "4": 6,
+      "6": 3,
+      "7": 1,
+      "1": 15,
+      "2": 8,
+      "5": 1
+    },
+    "direct": {
+      "679cd4c2172f22e1a72c3d2d323bb7e86530d94a80979c129d1b44e2940c4289": {
+        "n": 3,
+        "path": "正式五档/219-10/轮0004/区4/刀01/子1/叶/sealed.json"
+      },
+      "52f20e7b11e711dd84bc6447845406cec722cbcc64806c8e4e517883d3f52acf": {
+        "n": 4,
+        "path": "正式五档/219-10/轮0004/区4/刀01/子0/刀02/子0/叶/sealed.json"
+      },
+      "de16e35f3bf9acd4d90ad0e74f6f20bcf8b65d68be5a71d49cb02816fea0205b": {
+        "n": 3,
+        "path": "正式五档/219-10/轮0004/区4/刀02/子1/刀00/子1/叶/sealed.json"
+      },
+      "99fefa9210441366928285fdb09ed303cdbeb01c045cce4f298aff3ac3051c2b": {
+        "n": 4,
+        "path": "正式五档/219-10/轮0020/区2/刀00/子1/刀00/子0/叶/sealed.json"
+      },
+      "d1b83750017af7407acc2179dbcda963121bdfaa950ef8a9a8a01e0b6f023290": {
+        "n": 6,
+        "path": "正式五档/219-10/轮0011/区5/刀00/子0/叶/sealed.json"
+      },
+      "316ea452c0a3e1057912a37ebb2821eb78a34bb79e5510b65487cc43c238c865": {
+        "n": 7,
+        "path": "正式五档/219-10/轮0011/区5/刀01/子0/叶/sealed.json"
+      },
+      "8d48052ccf69eca75b870676be89a2f78dff0c3920d72ae2c26892da0d3deb00": {
+        "n": 6,
+        "path": "正式五档/219-10/轮0002/区2/刀00/子1/叶/sealed.json"
+      },
+      "07d93d6bc7b82c632458d337d559af1625ebc81c24056e3d9502b2ed8e37e19c": {
+        "n": 6,
+        "path": "正式五档/219-10/轮0002/区2/刀01/子1/叶/sealed.json"
+      },
+      "93607cd82dd9a093276d2b89579a6d1f0e1ab0801be60da3d8e05ec5e5fc0872": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0002/区2/刀01/子0/刀00/子1/叶/sealed.json"
+      },
+      "78cf055bddd5065eb32fd0a4c0cd67cf235eb5402798d1bb544b9392677433d6": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0002/区2/刀01/子0/刀03/子1/刀02/子0/叶/sealed.json"
+      },
+      "c9d536762635b9b269c4bbb9b8c2324108ace036db168ed1e77a7bcf6f096256": {
+        "n": 2,
+        "path": "正式五档/219-10/轮0002/区2/刀01/子0/刀03/子1/刀03/子0/叶/sealed.json"
+      },
+      "1ad374ca4613e0efc2dc65efa0b9c9b3fc0204240765674cadf7547de0894550": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0013/区0/刀07/子0/刀01/子0/叶/sealed.json"
+      },
+      "810cb80f3f415a626f9de974132f7a796776cd4d66461a89f9db4ebfe9ee4de3": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0009/区6/刀00/子1/叶/sealed.json"
+      },
+      "6909db8be01276779227158b267dd050da8e8bf4cd9cb04b689e58abea9f3b41": {
+        "n": 4,
+        "path": "正式五档/219-10/轮0009/区6/刀00/子0/刀02/子1/叶/sealed.json"
+      },
+      "85742e93a34c6d28e32897ac7eb76c36c2218710293704d7337b597e5d7e674a": {
+        "n": 5,
+        "path": "正式五档/219-10/轮0009/区6/刀01/子1/叶/sealed.json"
+      },
+      "63da34bd79d55f122e7010758ded0f02b8a84fb53f21fc4a5e72f27f4417c391": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0009/区6/刀02/子1/刀00/子1/叶/sealed.json"
+      },
+      "d99a884c0cd286a76d8534a3677f409b73804e8afaa0bbff1a6a55cd646fdbac": {
+        "n": 2,
+        "path": "正式五档/219-10/轮0009/区6/刀02/子1/刀04/子0/叶/sealed.json"
+      },
+      "cbef2e6b7a5d399afd785e799329df8a41808c050b843c2947dc8d3e2200b2f8": {
+        "n": 4,
+        "path": "正式五档/219-10/轮0009/区6/刀03/子1/叶/sealed.json"
+      },
+      "46008a36ba72eeefc1fb570aebb54cf552fb42392f4a0f804a023fed779d4262": {
+        "n": 3,
+        "path": "正式五档/219-10/轮0017/区7/刀01/子1/刀03/子0/叶/sealed.json"
+      },
+      "cfeb62eef32a8f5675bc5926bca75760c4e02581857ec2b51e4c15f23895f645": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0017/区7/刀01/子1/刀04/子0/叶/sealed.json"
+      },
+      "93995ea2e6eba7b9625796f128b4add7d89bff4f5a7a2daa9043d3fced173e09": {
+        "n": 4,
+        "path": "正式五档/219-10/轮0006/区0/刀01/子1/叶/sealed.json"
+      },
+      "7b97d98c938836dd4575387198183ef59b20d1f142cf63a1f7342e1f3de337e2": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0006/区0/刀01/子0/刀00/子1/叶/sealed.json"
+      },
+      "642b242d6848bdcffeb5161fe7083e964064a53ff44e4f80ebb12753b136d358": {
+        "n": 2,
+        "path": "正式五档/219-10/轮0006/区0/刀01/子0/刀00/子0/刀03/子0/叶/sealed.json"
+      },
+      "360206a5c2a86916204faddf3125c9bdf2922e86f90eb22f716642d191fbfa70": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0006/区0/刀01/子0/刀00/子0/刀04/子0/叶/sealed.json"
+      },
+      "897627490b4f52b882ae3ee499c0116504330c3ebb22f5eba9d2df3b40404a30": {
+        "n": 3,
+        "path": "正式五档/219-10/轮0006/区0/刀02/子1/刀00/子0/叶/sealed.json"
+      },
+      "f15db5e6c4c69d484186d80ac87d389fee7e9112e6bc0fe0cabe11222c5246b0": {
+        "n": 2,
+        "path": "正式五档/219-10/轮0008/区4/刀01/子1/刀03/子1/叶/sealed.json"
+      },
+      "53e8658a710b37ee9671be1d113f52b84a3d7e38c9cb9af188237eaabc812551": {
+        "n": 2,
+        "path": "正式五档/219-10/轮0005/区0/刀02/子1/叶/sealed.json"
+      },
+      "7fc16af5a30fa0762333446b507b5f95ee3d7c7b82db71860564405e58b1e79b": {
+        "n": 3,
+        "path": "正式五档/219-10/轮0012/区0/刀00/子0/叶/sealed.json"
+      },
+      "9465c2cd00965d9c5902ec1d7b459651bac82e2d73a03dd6c6c7d6d6800e7bbd": {
+        "n": 2,
+        "path": "正式五档/219-10/轮0012/区0/刀03/子0/叶/sealed.json"
+      },
+      "23cfaf13b9eb9f8bf8768b9f9dba108bb4dc564a4f89746ac7e4bda4c775bae9": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0012/区0/刀03/子1/刀01/子1/刀00/子0/叶/sealed.json"
+      },
+      "6e715b1eba2b6186850f30892f452f5fe48b581fdb188f6a94ec6a97e64d599f": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0012/区0/刀03/子1/刀01/子1/刀01/子0/叶/sealed.json"
+      },
+      "0f7cc9803c49f3a0bacb084894b61762bbd15186806b4a8715dcc9a342109404": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0012/区0/刀03/子1/刀01/子1/刀02/子0/叶/sealed.json"
+      },
+      "9fe94d6bc4a4fde68308c1f694d66ff7754464a955194c0b18bccbfca5f87829": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0012/区0/刀03/子1/刀01/子1/刀03/子0/叶/sealed.json"
+      },
+      "a63f3f69b7a52d05b612858eb42ca40128b2c466046b9d62a133085a0883b123": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0012/区0/刀03/子1/刀01/子1/刀04/子0/叶/sealed.json"
+      },
+      "6b7dfdf70f76ff5f8c1216b7b528d0fdc59f85deb05d6ad233247f903ca2b63a": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0012/区0/刀03/子1/刀02/子1/叶/sealed.json"
+      },
+      "522726eb2642190878a195b58ef697dbd1ccb8a59f9cb8528148005b4a25dea8": {
+        "n": 4,
+        "path": "正式五档/219-10/轮0016/区7/刀01/子1/叶/sealed.json"
+      },
+      "bdcd3d585a7904d263b65cad0c85216a83d9c314bfbe22248088140757865c4a": {
+        "n": 1,
+        "path": "正式五档/219-10/轮0014/区2/刀00/子1/叶/sealed.json"
+      },
+      "a56094f491c2a8a8d1210db7aeed9371ecbe4cfa7de1cc965d713c2b83d724e7": {
+        "n": 2,
+        "path": "正式五档/219-10/轮0014/区2/刀00/子0/刀02/子1/叶/sealed.json"
+      },
+      "f7206157c224b7a6e8da22c41d8e519926435da59b5dc0be3d853330437b6a83": {
+        "n": 2,
+        "path": "正式五档/219-10/轮0014/区2/刀01/子1/刀03/子0/叶/sealed.json"
+      }
+    },
+    "stops": {
+      "3": 5,
+      "4": 6,
+      "6": 3,
+      "7": 1,
+      "1": 15,
+      "2": 9,
+      "5": 1
+    },
+    "reasons": {
+      "二分退出": 100,
+      "快摆扫描": 270,
+      "单块严格证死": 167,
+      "单块": 63,
+      "单块严格证死（无整面永久证明）": 4,
+      "快筛证死": 11,
+      "双向无刀后免费供电证否": 1,
+      "叶缓存": 1
+    },
+    "macro_hit_ms": null,
+    "child_status": {
+      "UNKNOWN": 75,
+      "INFEASIBLE": 179,
+      "FEASIBLE": 40,
+      "NO_POLE_ROOM": 26
+    },
+    "feedback": {
+      "重现相同已避合同": 0,
+      "严格割后续刀": 169
+    },
+    "split": {
+      "竖带": 160,
+      "横带": 120
+    },
+    "joins": {},
+    "median_build_ms": 4.95
+  }
+}

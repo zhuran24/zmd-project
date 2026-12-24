@@ -1,0 +1,67 @@
+[
+  {
+    "id": "82522fd842d7dbb88ad7d51f4c027d957c37ed5dc361b214e24c9981506e21fc",
+    "case": "219-6",
+    "turn": 2,
+    "kind": "trees",
+    "tests": {
+      "8/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.012780433986335993
+        }
+      ],
+      "8/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.00798481609672308
+        }
+      ],
+      "8/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.008760711876675487
+        }
+      ],
+      "9/A1": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.015322619117796421
+        }
+      ],
+      "8/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.012380633968859911
+        }
+      ],
+      "9/A2": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.015722926007583737
+        }
+      ],
+      "9/A1转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.009835638105869293
+        }
+      ],
+      "9/A2转": [
+        {
+          "limit": 5,
+          "status": "INFEASIBLE",
+          "seconds": 0.014270711923018098
+        }
+      ]
+    },
+    "positive_hits": []
+  }
+]

@@ -1,0 +1,1508 @@
+{
+  "all": {
+    "摆出": {
+      "count": 188,
+      "pins": [
+        9.2872,
+        8.0
+      ],
+      "adjacency": [
+        0.6789,
+        0.8819
+      ],
+      "corner": [
+        0.2187,
+        0.1667
+      ],
+      "span": [
+        0.4524,
+        0.4747
+      ],
+      "max_run": [
+        4.1809,
+        3.0
+      ],
+      "shared": [
+        0.0319,
+        0.0
+      ],
+      "fixed_floor_delta": [
+        14.5213,
+        7.0
+      ],
+      "fixed_floor_remain": [
+        95.6809,
+        71.5
+      ],
+      "shift": [
+        4.2932,
+        3.55
+      ],
+      "blocked_machine": [
+        0.516,
+        0.0
+      ],
+      "dist_delta": [
+        6.5106,
+        3.0
+      ],
+      "witness_distance": [
+        13.5585,
+        10.0
+      ],
+      "detour": [
+        0.9894,
+        1.0
+      ],
+      "no_route": [
+        0.6649,
+        0.0
+      ],
+      "relay": [
+        3.0585,
+        2.0
+      ],
+      "ratio": [
+        4.6319,
+        2.899
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          2549,
+          509
+        ],
+        "dist_delta": [
+          1224,
+          509
+        ],
+        "detour": [
+          186,
+          509
+        ],
+        "no_route": [
+          125,
+          509
+        ]
+      }
+    },
+    "证无解": {
+      "count": 357,
+      "pins": [
+        15.1681,
+        12
+      ],
+      "adjacency": [
+        0.7938,
+        0.9412
+      ],
+      "corner": [
+        0.1551,
+        0.1429
+      ],
+      "span": [
+        0.5553,
+        0.5625
+      ],
+      "max_run": [
+        6.5182,
+        5
+      ],
+      "shared": [
+        0.056,
+        0
+      ],
+      "fixed_floor_delta": [
+        15.3025,
+        9
+      ],
+      "fixed_floor_remain": [
+        37.3922,
+        26
+      ],
+      "shift": [
+        5.0603,
+        3.7727
+      ],
+      "blocked_machine": [
+        2.9188,
+        3
+      ],
+      "dist_delta": [
+        18.7227,
+        12
+      ],
+      "witness_distance": [
+        16.8123,
+        13
+      ],
+      "detour": [
+        2.8627,
+        2
+      ],
+      "no_route": [
+        2.5434,
+        2
+      ],
+      "relay": [
+        4.8375,
+        3
+      ],
+      "ratio": [
+        3.3999,
+        2.2857
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          6002,
+          1859
+        ],
+        "dist_delta": [
+          6684,
+          1859
+        ],
+        "detour": [
+          1022,
+          1859
+        ],
+        "no_route": [
+          908,
+          1859
+        ]
+      }
+    },
+    "没结论": {
+      "count": 11,
+      "pins": [
+        11.7273,
+        10
+      ],
+      "adjacency": [
+        0.7649,
+        1.0
+      ],
+      "corner": [
+        0.1405,
+        0.1538
+      ],
+      "span": [
+        0.4527,
+        0.4093
+      ],
+      "max_run": [
+        6,
+        6
+      ],
+      "shared": [
+        0,
+        0
+      ],
+      "fixed_floor_delta": [
+        32,
+        0
+      ],
+      "fixed_floor_remain": [
+        175.9091,
+        68
+      ],
+      "shift": [
+        7.7224,
+        7
+      ],
+      "blocked_machine": [
+        2.6364,
+        2
+      ],
+      "dist_delta": [
+        28.1818,
+        24
+      ],
+      "witness_distance": [
+        31.1818,
+        35
+      ],
+      "detour": [
+        3.6364,
+        3
+      ],
+      "no_route": [
+        3.3636,
+        3
+      ],
+      "relay": [
+        2.2727,
+        1
+      ],
+      "ratio": [
+        3.5846,
+        2.112
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          343,
+          67
+        ],
+        "dist_delta": [
+          310,
+          67
+        ],
+        "detour": [
+          40,
+          67
+        ],
+        "no_route": [
+          37,
+          67
+        ]
+      }
+    }
+  },
+  "hold": {
+    "摆出": {
+      "count": 65,
+      "pins": [
+        9.3385,
+        8
+      ],
+      "adjacency": [
+        0.7179,
+        1.0
+      ],
+      "corner": [
+        0.2327,
+        0.2
+      ],
+      "span": [
+        0.4566,
+        0.4375
+      ],
+      "max_run": [
+        4.4615,
+        3
+      ],
+      "shared": [
+        0,
+        0
+      ],
+      "fixed_floor_delta": [
+        14.9231,
+        7
+      ],
+      "fixed_floor_remain": [
+        95.6,
+        72
+      ],
+      "shift": [
+        4.2069,
+        3.5
+      ],
+      "blocked_machine": [
+        0.4308,
+        0
+      ],
+      "dist_delta": [
+        7.3385,
+        5
+      ],
+      "witness_distance": [
+        13.3385,
+        10
+      ],
+      "detour": [
+        0.8923,
+        1
+      ],
+      "no_route": [
+        0.5692,
+        0
+      ],
+      "relay": [
+        2.8462,
+        2
+      ],
+      "ratio": [
+        4.9314,
+        2.8889
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          867,
+          185
+        ],
+        "dist_delta": [
+          477,
+          185
+        ],
+        "detour": [
+          58,
+          185
+        ],
+        "no_route": [
+          37,
+          185
+        ]
+      }
+    },
+    "证无解": {
+      "count": 134,
+      "pins": [
+        14.8209,
+        12.0
+      ],
+      "adjacency": [
+        0.7508,
+        0.906
+      ],
+      "corner": [
+        0.1587,
+        0.1429
+      ],
+      "span": [
+        0.5629,
+        0.5688
+      ],
+      "max_run": [
+        6.3657,
+        4.0
+      ],
+      "shared": [
+        0.0522,
+        0.0
+      ],
+      "fixed_floor_delta": [
+        13.3209,
+        8.5
+      ],
+      "fixed_floor_remain": [
+        32.2313,
+        24.0
+      ],
+      "shift": [
+        5.4585,
+        3.8452
+      ],
+      "blocked_machine": [
+        3.1791,
+        3.0
+      ],
+      "dist_delta": [
+        19.8881,
+        14.0
+      ],
+      "witness_distance": [
+        14.9552,
+        12.0
+      ],
+      "detour": [
+        3.0896,
+        3.0
+      ],
+      "no_route": [
+        2.791,
+        2.0
+      ],
+      "relay": [
+        4.6269,
+        3.0
+      ],
+      "ratio": [
+        2.758,
+        2.1944
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          2004,
+          711
+        ],
+        "dist_delta": [
+          2665,
+          711
+        ],
+        "detour": [
+          414,
+          711
+        ],
+        "no_route": [
+          374,
+          711
+        ]
+      }
+    },
+    "没结论": {
+      "count": 4,
+      "pins": [
+        15.25,
+        15.5
+      ],
+      "adjacency": [
+        0.9875,
+        1.0
+      ],
+      "corner": [
+        0.1376,
+        0.1224
+      ],
+      "span": [
+        0.4237,
+        0.3542
+      ],
+      "max_run": [
+        8.5,
+        8.5
+      ],
+      "shared": [
+        0,
+        0.0
+      ],
+      "fixed_floor_delta": [
+        48,
+        1.5
+      ],
+      "fixed_floor_remain": [
+        255.25,
+        198.0
+      ],
+      "shift": [
+        9.0237,
+        9.7179
+      ],
+      "blocked_machine": [
+        3.25,
+        3.5
+      ],
+      "dist_delta": [
+        24.5,
+        5.0
+      ],
+      "witness_distance": [
+        33.5,
+        42.5
+      ],
+      "detour": [
+        3,
+        1.5
+      ],
+      "no_route": [
+        3,
+        1.5
+      ],
+      "relay": [
+        3.75,
+        4.0
+      ],
+      "ratio": [
+        2.1297,
+        2.0995
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          134,
+          23
+        ],
+        "dist_delta": [
+          98,
+          23
+        ],
+        "detour": [
+          12,
+          23
+        ],
+        "no_route": [
+          12,
+          23
+        ]
+      }
+    }
+  },
+  "with_machine": {
+    "摆出": {
+      "count": 135,
+      "pins": [
+        8.5926,
+        8
+      ],
+      "adjacency": [
+        0.6475,
+        0.75
+      ],
+      "corner": [
+        0.2487,
+        0.2
+      ],
+      "span": [
+        0.4763,
+        0.5
+      ],
+      "max_run": [
+        3.837,
+        3
+      ],
+      "shared": [
+        0.037,
+        0
+      ],
+      "fixed_floor_delta": [
+        9.7185,
+        3
+      ],
+      "fixed_floor_remain": [
+        84.2667,
+        68
+      ],
+      "shift": [
+        4.3922,
+        3.5
+      ],
+      "blocked_machine": [
+        0.7185,
+        0
+      ],
+      "dist_delta": [
+        9.0667,
+        8
+      ],
+      "witness_distance": [
+        18.8815,
+        15
+      ],
+      "detour": [
+        1.3778,
+        1
+      ],
+      "no_route": [
+        0.9259,
+        1
+      ],
+      "relay": [
+        2.2815,
+        1
+      ],
+      "ratio": [
+        6.4504,
+        4.2593
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          2549,
+          509
+        ],
+        "dist_delta": [
+          1224,
+          509
+        ],
+        "detour": [
+          186,
+          509
+        ],
+        "no_route": [
+          125,
+          509
+        ]
+      }
+    },
+    "证无解": {
+      "count": 341,
+      "pins": [
+        14.5806,
+        12
+      ],
+      "adjacency": [
+        0.7881,
+        0.9231
+      ],
+      "corner": [
+        0.1581,
+        0.1429
+      ],
+      "span": [
+        0.5554,
+        0.5625
+      ],
+      "max_run": [
+        6.1994,
+        5
+      ],
+      "shared": [
+        0.0587,
+        0
+      ],
+      "fixed_floor_delta": [
+        13.7478,
+        9
+      ],
+      "fixed_floor_remain": [
+        36.5484,
+        26
+      ],
+      "shift": [
+        4.8916,
+        3.75
+      ],
+      "blocked_machine": [
+        3.0557,
+        3
+      ],
+      "dist_delta": [
+        19.6012,
+        13
+      ],
+      "witness_distance": [
+        17.6012,
+        14
+      ],
+      "detour": [
+        2.9971,
+        3
+      ],
+      "no_route": [
+        2.6628,
+        2
+      ],
+      "relay": [
+        4.4516,
+        3
+      ],
+      "ratio": [
+        3.5594,
+        2.4375
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          6002,
+          1859
+        ],
+        "dist_delta": [
+          6684,
+          1859
+        ],
+        "detour": [
+          1022,
+          1859
+        ],
+        "no_route": [
+          908,
+          1859
+        ]
+      }
+    },
+    "没结论": {
+      "count": 10,
+      "pins": [
+        10.7,
+        10.0
+      ],
+      "adjacency": [
+        0.7464,
+        1.0
+      ],
+      "corner": [
+        0.1455,
+        0.1603
+      ],
+      "span": [
+        0.4264,
+        0.3922
+      ],
+      "max_run": [
+        5.5,
+        4.5
+      ],
+      "shared": [
+        0,
+        0.0
+      ],
+      "fixed_floor_delta": [
+        16.3,
+        0.0
+      ],
+      "fixed_floor_remain": [
+        137.4,
+        68.0
+      ],
+      "shift": [
+        7.0537,
+        6.25
+      ],
+      "blocked_machine": [
+        2.9,
+        3.0
+      ],
+      "dist_delta": [
+        31,
+        25.0
+      ],
+      "witness_distance": [
+        34.3,
+        35.5
+      ],
+      "detour": [
+        4,
+        3.5
+      ],
+      "no_route": [
+        3.7,
+        3.0
+      ],
+      "relay": [
+        1.8,
+        0.5
+      ],
+      "ratio": [
+        3.9431,
+        2.206
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          343,
+          67
+        ],
+        "dist_delta": [
+          310,
+          67
+        ],
+        "detour": [
+          40,
+          67
+        ],
+        "no_route": [
+          37,
+          67
+        ]
+      }
+    }
+  },
+  "machine_hold": {
+    "摆出": {
+      "count": 49,
+      "pins": [
+        7.9592,
+        8
+      ],
+      "adjacency": [
+        0.6538,
+        0.6667
+      ],
+      "corner": [
+        0.2599,
+        0.25
+      ],
+      "span": [
+        0.4811,
+        0.5
+      ],
+      "max_run": [
+        3.551,
+        3
+      ],
+      "shared": [
+        0,
+        0
+      ],
+      "fixed_floor_delta": [
+        7.1837,
+        3
+      ],
+      "fixed_floor_remain": [
+        79.0612,
+        68
+      ],
+      "shift": [
+        4.0026,
+        3.25
+      ],
+      "blocked_machine": [
+        0.5714,
+        0
+      ],
+      "dist_delta": [
+        9.7347,
+        9
+      ],
+      "witness_distance": [
+        17.6939,
+        16
+      ],
+      "detour": [
+        1.1837,
+        1
+      ],
+      "no_route": [
+        0.7551,
+        0
+      ],
+      "relay": [
+        1.9592,
+        1
+      ],
+      "ratio": [
+        6.5416,
+        4.3333
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          867,
+          185
+        ],
+        "dist_delta": [
+          477,
+          185
+        ],
+        "detour": [
+          58,
+          185
+        ],
+        "no_route": [
+          37,
+          185
+        ]
+      }
+    },
+    "证无解": {
+      "count": 127,
+      "pins": [
+        13.5984,
+        12
+      ],
+      "adjacency": [
+        0.7371,
+        0.8571
+      ],
+      "corner": [
+        0.1648,
+        0.1429
+      ],
+      "span": [
+        0.5619,
+        0.5682
+      ],
+      "max_run": [
+        5.6693,
+        4
+      ],
+      "shared": [
+        0.0551,
+        0
+      ],
+      "fixed_floor_delta": [
+        9.8898,
+        8
+      ],
+      "fixed_floor_remain": [
+        32.3622,
+        24
+      ],
+      "shift": [
+        5.0908,
+        3.7778
+      ],
+      "blocked_machine": [
+        3.3543,
+        3
+      ],
+      "dist_delta": [
+        20.9843,
+        15
+      ],
+      "witness_distance": [
+        15.7795,
+        12
+      ],
+      "detour": [
+        3.2598,
+        3
+      ],
+      "no_route": [
+        2.9449,
+        3
+      ],
+      "relay": [
+        3.937,
+        3
+      ],
+      "ratio": [
+        2.91,
+        2.2222
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          2004,
+          711
+        ],
+        "dist_delta": [
+          2665,
+          711
+        ],
+        "detour": [
+          414,
+          711
+        ],
+        "no_route": [
+          374,
+          711
+        ]
+      }
+    },
+    "没结论": {
+      "count": 3,
+      "pins": [
+        13,
+        13
+      ],
+      "adjacency": [
+        1.0,
+        1.0
+      ],
+      "corner": [
+        0.1531,
+        0.1538
+      ],
+      "span": [
+        0.3264,
+        0.3333
+      ],
+      "max_run": [
+        7.6667,
+        7
+      ],
+      "shared": [
+        0,
+        0
+      ],
+      "fixed_floor_delta": [
+        1,
+        0
+      ],
+      "fixed_floor_remain": [
+        153.3333,
+        128
+      ],
+      "shift": [
+        7.2286,
+        8.6667
+      ],
+      "blocked_machine": [
+        4.3333,
+        5
+      ],
+      "dist_delta": [
+        32.6667,
+        10
+      ],
+      "witness_distance": [
+        44.6667,
+        49
+      ],
+      "detour": [
+        4,
+        2
+      ],
+      "no_route": [
+        4,
+        2
+      ],
+      "relay": [
+        2.6667,
+        1
+      ],
+      "ratio": [
+        2.8397,
+        2.112
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          134,
+          23
+        ],
+        "dist_delta": [
+          98,
+          23
+        ],
+        "detour": [
+          12,
+          23
+        ],
+        "no_route": [
+          12,
+          23
+        ]
+      }
+    }
+  },
+  "zero": {
+    "摆出": {
+      "count": 53,
+      "pins": [
+        11.0566,
+        10
+      ],
+      "adjacency": [
+        0.7591,
+        0.9615
+      ],
+      "corner": [
+        0.1424,
+        0.125
+      ],
+      "span": [
+        0.3915,
+        0.4306
+      ],
+      "max_run": [
+        5.0566,
+        4
+      ],
+      "shared": [
+        0.0189,
+        0
+      ],
+      "fixed_floor_delta": [
+        26.7547,
+        15
+      ],
+      "fixed_floor_remain": [
+        124.7547,
+        94
+      ],
+      "shift": [
+        4.0409,
+        3.625
+      ],
+      "blocked_machine": [
+        0,
+        0
+      ],
+      "dist_delta": [
+        0,
+        0
+      ],
+      "witness_distance": [
+        0,
+        0
+      ],
+      "detour": [
+        0,
+        0
+      ],
+      "no_route": [
+        0,
+        0
+      ],
+      "relay": [
+        5.0377,
+        4
+      ],
+      "ratio": [
+        0,
+        0
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          0,
+          0
+        ],
+        "dist_delta": [
+          0,
+          0
+        ],
+        "detour": [
+          0,
+          0
+        ],
+        "no_route": [
+          0,
+          0
+        ]
+      }
+    },
+    "证无解": {
+      "count": 16,
+      "pins": [
+        27.6875,
+        32.0
+      ],
+      "adjacency": [
+        0.9149,
+        1.0
+      ],
+      "corner": [
+        0.0897,
+        0.0679
+      ],
+      "span": [
+        0.5531,
+        0.5694
+      ],
+      "max_run": [
+        13.3125,
+        12.0
+      ],
+      "shared": [
+        0,
+        0.0
+      ],
+      "fixed_floor_delta": [
+        48.4375,
+        48.0
+      ],
+      "fixed_floor_remain": [
+        55.375,
+        39.0
+      ],
+      "shift": [
+        8.6553,
+        9.048
+      ],
+      "blocked_machine": [
+        0,
+        0.0
+      ],
+      "dist_delta": [
+        0,
+        0.0
+      ],
+      "witness_distance": [
+        0,
+        0.0
+      ],
+      "detour": [
+        0,
+        0.0
+      ],
+      "no_route": [
+        0,
+        0.0
+      ],
+      "relay": [
+        13.0625,
+        15.5
+      ],
+      "ratio": [
+        0,
+        0.0
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          0,
+          0
+        ],
+        "dist_delta": [
+          0,
+          0
+        ],
+        "detour": [
+          0,
+          0
+        ],
+        "no_route": [
+          0,
+          0
+        ]
+      }
+    },
+    "没结论": {
+      "count": 1,
+      "pins": [
+        22,
+        22
+      ],
+      "adjacency": [
+        0.95,
+        0.95
+      ],
+      "corner": [
+        0.0909,
+        0.0909
+      ],
+      "span": [
+        0.7157,
+        0.7157
+      ],
+      "max_run": [
+        11,
+        11
+      ],
+      "shared": [
+        0,
+        0
+      ],
+      "fixed_floor_delta": [
+        189,
+        189
+      ],
+      "fixed_floor_remain": [
+        561,
+        561
+      ],
+      "shift": [
+        14.4091,
+        14.4091
+      ],
+      "blocked_machine": [
+        0,
+        0
+      ],
+      "dist_delta": [
+        0,
+        0
+      ],
+      "witness_distance": [
+        0,
+        0
+      ],
+      "detour": [
+        0,
+        0
+      ],
+      "no_route": [
+        0,
+        0
+      ],
+      "relay": [
+        7,
+        7
+      ],
+      "ratio": [
+        0,
+        0
+      ],
+      "per_mouth": {
+        "witness_distance": [
+          0,
+          0
+        ],
+        "dist_delta": [
+          0,
+          0
+        ],
+        "detour": [
+          0,
+          0
+        ],
+        "no_route": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "paired_keys": 1,
+  "paired_mean_difference_fail_minus_pass": {
+    "adjacency": 0.15384615384615385,
+    "corner": 0.0625,
+    "fixed_floor_delta": -1,
+    "shift": -0.1875,
+    "dist_delta": 0,
+    "blocked_machine": 0
+  },
+  "conflict": {
+    "all": {
+      "n": 188,
+      "core_pins": [
+        1233,
+        3322
+      ],
+      "core_counts": [
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          13
+        ],
+        [
+          3,
+          61
+        ],
+        [
+          4,
+          20
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          6,
+          18
+        ],
+        [
+          7,
+          16
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          11,
+          6
+        ],
+        [
+          12,
+          5
+        ],
+        [
+          13,
+          6
+        ],
+        [
+          14,
+          3
+        ],
+        [
+          15,
+          4
+        ],
+        [
+          17,
+          2
+        ],
+        [
+          18,
+          4
+        ],
+        [
+          19,
+          2
+        ],
+        [
+          21,
+          2
+        ],
+        [
+          22,
+          1
+        ],
+        [
+          26,
+          1
+        ],
+        [
+          27,
+          1
+        ]
+      ],
+      "corners": [
+        177.0,
+        154.6985
+      ],
+      "side_adjacent_pairs": [
+        714,
+        448.5156
+      ]
+    },
+    "machine": {
+      "n": 173,
+      "core_pins": [
+        1089,
+        2889
+      ],
+      "core_counts": [
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          13
+        ],
+        [
+          3,
+          58
+        ],
+        [
+          4,
+          19
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          6,
+          16
+        ],
+        [
+          7,
+          13
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          11,
+          5
+        ],
+        [
+          12,
+          5
+        ],
+        [
+          13,
+          6
+        ],
+        [
+          14,
+          2
+        ],
+        [
+          15,
+          4
+        ],
+        [
+          17,
+          2
+        ],
+        [
+          18,
+          1
+        ],
+        [
+          19,
+          1
+        ],
+        [
+          21,
+          2
+        ],
+        [
+          22,
+          1
+        ],
+        [
+          26,
+          1
+        ],
+        [
+          27,
+          1
+        ]
+      ],
+      "corners": [
+        169.0,
+        145.5294
+      ],
+      "side_adjacent_pairs": [
+        602,
+        398.5215
+      ]
+    }
+  }
+}

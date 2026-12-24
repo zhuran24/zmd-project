@@ -1,0 +1,148 @@
+{
+  "resources": {
+    "44-2": {
+      "cpus": [
+        0,
+        1,
+        2
+      ],
+      "memory": 6442450944,
+      "seconds": 900,
+      "sources": "80dd106013de9a5de2d70b0838e37dae2e35af791b2599d2075863ba4759d9b0",
+      "peak": 904445952
+    },
+    "219-8": {
+      "cpus": [
+        3,
+        4,
+        5
+      ],
+      "memory": 6442450944,
+      "seconds": 1800,
+      "sources": "80dd106013de9a5de2d70b0838e37dae2e35af791b2599d2075863ba4759d9b0",
+      "peak": 817926144
+    },
+    "219-9": {
+      "cpus": [
+        6,
+        7,
+        8
+      ],
+      "memory": 6442450944,
+      "seconds": 1800,
+      "sources": "80dd106013de9a5de2d70b0838e37dae2e35af791b2599d2075863ba4759d9b0",
+      "peak": 756080640
+    },
+    "219-12": {
+      "cpus": [
+        9,
+        10,
+        11
+      ],
+      "memory": 6442450944,
+      "seconds": 1800,
+      "sources": "80dd106013de9a5de2d70b0838e37dae2e35af791b2599d2075863ba4759d9b0",
+      "peak": 778981376
+    }
+  },
+  "rounds": {
+    "交付分法": 622,
+    "预算截止前未启动摆块": 0,
+    "全区交付轮": 115
+  },
+  "inner": {
+    "预筛退回": 646,
+    "短期规避": 372,
+    "跨拓扑规避重用": 1830,
+    "总内轮": 1974,
+    "实解内轮": 1151
+  },
+  "maps": {
+    "叶": 1934,
+    "缩框": 2,
+    "大区": 17,
+    "整图": 2
+  },
+  "unit_maps": [
+    {
+      "path": "单测实物/借桩绕封/sealed.json",
+      "machines": 5,
+      "donated": 1,
+      "poles": 2,
+      "signature": "ab89776b3ecb9fb30bfd9d3a2d4b8c602298a6fa2226165d8a099141da9b14c5",
+      "bare": false,
+      "raw_zero": null
+    },
+    {
+      "path": "单测实物/定机重连/sealed.json",
+      "machines": 1,
+      "donated": 0,
+      "poles": 1,
+      "signature": "f93be3858e9907690d2b8995780e9112e1f04dd35a3d2ddcaa46939ef4a6abce",
+      "bare": false,
+      "raw_zero": null
+    },
+    {
+      "path": "单测实物/紧叶/sealed.json",
+      "machines": 2,
+      "donated": 1,
+      "poles": 0,
+      "signature": "3a1bb1772f364265e0664be5bb101dcc8c9aaf3cd48c2deca981572096a96c0a",
+      "bare": false,
+      "raw_zero": null
+    }
+  ],
+  "historical": 2635,
+  "batch": 1088,
+  "unique": 3672,
+  "new": 1034,
+  "unit_contracts": 3,
+  "levels": {
+    "4": 871,
+    "2": 1424,
+    "1": 18
+  },
+  "leaf_sources": 2313,
+  "heuristic_cuts": 0,
+  "workers": 1,
+  "diagonals": {
+    "total": 6,
+    "levels": {
+      "4": 5,
+      "3": 1
+    },
+    "statuses": {
+      "INFEASIBLE": 6
+    }
+  },
+  "novel": 2179,
+  "sample": 25,
+  "cold": {
+    "INFEASIBLE": 75
+  },
+  "macro_sources": 0,
+  "macro_models": 0,
+  "wall_replay": {
+    "OPTIMAL": 3672
+  },
+  "gate": {
+    "n": 3672,
+    "guards": 6714,
+    "variants": 11300,
+    "statuses": {
+      "L1-OPTIMAL": 3672,
+      "L2-OPTIMAL": 3653,
+      "L2-SKIPPED": 4,
+      "L2-UNKNOWN": 15
+    },
+    "failures": [],
+    "retry": {
+      "L2-SKIPPED-OPTIMAL": 4,
+      "L2-UNKNOWN-OPTIMAL": 15
+    },
+    "walls": 1122,
+    "covered": 1122
+  },
+  "historical_points": 1249,
+  "point_hits": []
+}

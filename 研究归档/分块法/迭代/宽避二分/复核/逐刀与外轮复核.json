@@ -1,0 +1,141 @@
+{
+  "44-1": {
+    "before": {
+      "lazy_region_hits": 0,
+      "knives": 396,
+      "seam_repeat": 0,
+      "failed_children": 382,
+      "proposed_again": 132,
+      "asked_again": 122,
+      "same_box_asked": 95
+    },
+    "after": {
+      "lazy_region_hits": 0,
+      "knives": 318,
+      "seam_repeat": 0,
+      "failed_children": 304,
+      "limit_checks": 54,
+      "limit_proved": 0
+    },
+    "scheduler": {
+      "deep_visits": 9,
+      "deep_closed": 7,
+      "scan_median_s": null
+    }
+  },
+  "44-2": {
+    "before": {
+      "lazy_region_hits": 0,
+      "knives": 448,
+      "seam_repeat": 0,
+      "failed_children": 428,
+      "proposed_again": 168,
+      "asked_again": 160,
+      "same_box_asked": 127
+    },
+    "after": {
+      "lazy_region_hits": 0,
+      "knives": 810,
+      "seam_repeat": 0,
+      "failed_children": 785,
+      "limit_checks": 111,
+      "limit_proved": 0
+    },
+    "scheduler": {
+      "pilot_hits": 0,
+      "deep_visits": 56,
+      "deep_closed": 17,
+      "scan_median_s": null
+    }
+  },
+  "219-6": {
+    "before": {
+      "lazy_region_hits": 0,
+      "knives": 474,
+      "seam_repeat": 0,
+      "failed_children": 474,
+      "proposed_again": 188,
+      "asked_again": 182,
+      "same_box_asked": 157
+    },
+    "after": {
+      "lazy_region_hits": 0,
+      "knives": 308,
+      "seam_repeat": 0,
+      "failed_children": 306,
+      "limit_checks": 38,
+      "limit_proved": 0
+    },
+    "scheduler": {
+      "pilot_hits": 0,
+      "full_scans": 24,
+      "scan_visits": 144,
+      "scan_closed": 0,
+      "scan_peak": 0,
+      "deep_stops": 24,
+      "deep_visits": 24,
+      "deep_closed": 0,
+      "scan_median_s": 3.135170291061513
+    }
+  },
+  "219-8": {
+    "before": {
+      "lazy_region_hits": 0,
+      "knives": 560,
+      "seam_repeat": 0,
+      "failed_children": 560,
+      "proposed_again": 206,
+      "asked_again": 203,
+      "same_box_asked": 184
+    },
+    "after": {
+      "lazy_region_hits": 0,
+      "knives": 330,
+      "seam_repeat": 0,
+      "failed_children": 330,
+      "limit_checks": 39,
+      "limit_proved": 0
+    },
+    "scheduler": {
+      "pilot_hits": 0,
+      "full_scans": 25,
+      "scan_visits": 207,
+      "scan_closed": 0,
+      "scan_peak": 0,
+      "deep_stops": 25,
+      "deep_visits": 25,
+      "deep_closed": 0,
+      "scan_median_s": 4.05214025801979
+    }
+  },
+  "219-10": {
+    "before": {
+      "lazy_region_hits": 0,
+      "knives": 528,
+      "seam_repeat": 0,
+      "failed_children": 527,
+      "proposed_again": 228,
+      "asked_again": 226,
+      "same_box_asked": 209
+    },
+    "after": {
+      "lazy_region_hits": 0,
+      "knives": 280,
+      "seam_repeat": 0,
+      "failed_children": 280,
+      "limit_checks": 31,
+      "limit_proved": 0
+    },
+    "scheduler": {
+      "pilot_hits": 0,
+      "full_scans": 27,
+      "scan_visits": 270,
+      "scan_closed": 0,
+      "scan_peak": 0,
+      "deep_stops": 27,
+      "deep_visits": 27,
+      "deep_closed": 0,
+      "scan_median_s": 4.939738394925371
+    }
+  }
+}
