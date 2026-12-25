@@ -15,7 +15,10 @@ def locate(parent, name):
     """旧证据写的是原仓库绝对路径。复核副本始终使用本目录树中的数据。"""
     path = Path(name)
     if path.is_relative_to(ORIGINAL):
-        return ROOT / path.relative_to(ORIGINAL)
+        inside = path.relative_to(ORIGINAL)
+        if inside.is_relative_to("求解器/会议成果"):  # 2026-12-25 整个目录搬到了 研究归档/
+            inside = Path("研究归档", *inside.parts[1:])
+        return ROOT / inside
     return parent / path
 
 
